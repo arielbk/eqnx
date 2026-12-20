@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { Link } from "react-router";
 import { AccountMenu } from "./AccountMenu.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
@@ -10,6 +11,7 @@ export function AppHeader({
   bordered = true,
   aside,
   showAccount = true,
+  standalone = false,
 }: {
   project?: string;
   projectHref?: string;
@@ -19,7 +21,11 @@ export function AppHeader({
   aside?: ReactNode;
   /** Hosted read-only views have no machine-account actions. */
   showAccount?: boolean;
+  /** Connection setup is displayed before the board and its rail mount. */
+  standalone?: boolean;
 }) {
+  // The desktop rail owns navigation and account controls at wider sizes.
+  if (useDesktopRail() && !standalone) return null;
   return (
     <header
       className={`flex items-center justify-between gap-4 py-header-y ${
@@ -31,7 +37,7 @@ export function AppHeader({
         aria-label="Primary"
       >
         <Link
-          to="/"
+          to="/tasks"
           className="font-mono font-extrabold text-base no-underline text-text hover:text-accent"
         >
           EQNX

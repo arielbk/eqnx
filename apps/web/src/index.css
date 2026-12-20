@@ -11,6 +11,9 @@
  */
 @theme inline {
   /* Colors */
+  --color-danger-indicator: var(--color-danger-indicator);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-danger: var(--color-danger);
   --color-rail: var(--color-rail);
   --color-rail-border: var(--color-rail-border);
   --color-rail-active: var(--color-rail-active);
@@ -171,6 +174,9 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Light palette */
+  --color-danger-indicator: #c73c2a;
+  --color-danger-soft: #ffedeb;
+  --color-danger: #a42e26;
   --color-bg: #f7f8fa;
   --color-rail: #eff2f5;
   --color-rail-border: #dce2e9;
@@ -265,6 +271,9 @@
 
 [data-theme="dark"] {
   --color-bg: #10151a;
+  --color-danger-indicator: #e0705e;
+  --color-danger-soft: #2a1d1d;
+  --color-danger: #e08f80;
   --color-rail: #0b0f13;
   --color-rail-border: #1c232b;
   --color-rail-active: #1b232c;

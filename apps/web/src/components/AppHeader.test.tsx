@@ -50,10 +50,10 @@ describe("AppHeader", () => {
     expect(screen.getByText("EQNX")).toBeInTheDocument();
   });
 
-  test("wordmark is a link back to /", () => {
+  test("wordmark opens the task browser on mobile", () => {
     renderHeader();
     const link = screen.getByRole("link", { name: "EQNX" });
-    expect(link).toHaveAttribute("href", "/");
+    expect(link).toHaveAttribute("href", "/tasks");
   });
 
   test("renders the project crumb when project is provided", () => {

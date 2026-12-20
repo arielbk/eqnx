@@ -209,7 +209,7 @@ export function LocalTraceConnection({
 
   return (
     <main className="max-w-app mx-auto min-h-screen px-5 pb-16">
-      <AppHeader bordered={false} showAccount={false} />
+      <AppHeader standalone bordered={false} showAccount={false} />
       <div className="pt-7 pb-header-y">
         <h2
           className={`${EYEBROW} inline-flex items-center gap-1.5 ${
