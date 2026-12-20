@@ -11,6 +11,20 @@
  */
 @theme inline {
   /* Colors */
+  --color-rail: var(--color-rail);
+  --color-rail-border: var(--color-rail-border);
+  --color-rail-active: var(--color-rail-active);
+  --color-rail-hover: var(--color-rail-hover);
+  --color-heading: var(--color-heading);
+  --color-subtle: var(--color-subtle);
+  --color-secondary: var(--color-secondary);
+  --color-highlight: var(--color-highlight);
+  --color-panel: var(--color-panel);
+  --color-state: var(--color-state);
+  --color-amber: var(--color-amber);
+  --color-line: var(--color-line);
+  --color-chart-claude: var(--color-chart-claude);
+  --color-chart-codex: var(--color-chart-codex);
   --color-bg: var(--color-bg);
   --color-surface: var(--color-surface);
   --color-text: var(--color-text);
@@ -153,11 +167,25 @@
   --size-icon-inline: 13px;
   --size-switch: 34px;
   --size-chip-min: 1.6rem;
-  --font-sans: system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Light palette */
   --color-bg: #f7f8fa;
+  --color-rail: #eff2f5;
+  --color-rail-border: #dce2e9;
+  --color-rail-active: #dce4ec;
+  --color-rail-hover: #e6ebf0;
+  --color-heading: #111820;
+  --color-subtle: #606c7a;
+  --color-secondary: #485666;
+  --color-highlight: #116c55;
+  --color-panel: #ffffff;
+  --color-state: #eaf1f7;
+  --color-amber: #925e0a;
+  --color-line: #e1e6eb;
+  --color-chart-claude: #c7552d;
+  --color-chart-codex: #687583;
   --color-surface: #ffffff;
   --color-text: #171717;
   --color-text-muted: #667085;
@@ -236,7 +264,21 @@
 }
 
 [data-theme="dark"] {
-  --color-bg: #0f1419;
+  --color-bg: #10151a;
+  --color-rail: #0b0f13;
+  --color-rail-border: #1c232b;
+  --color-rail-active: #1b232c;
+  --color-rail-hover: #0e1318;
+  --color-heading: #f1f3f5;
+  --color-subtle: #7d8794;
+  --color-secondary: #aeb7c2;
+  --color-highlight: #5fd3ae;
+  --color-panel: #141a20;
+  --color-state: #18212a;
+  --color-amber: #e5b75b;
+  --color-line: #232a32;
+  --color-chart-claude: #e8825a;
+  --color-chart-codex: #c9cfd6;
   --color-surface: #1a2027;
   --color-text: #e6e8eb;
   --color-text-muted: #9aa4b2;
@@ -254,7 +296,7 @@
   --color-tag-codex-bg: #ffffff;
   --color-tag-cursor: #a78bfa;
   --color-tag-copilot: #58a6ff;
-  --color-tag-doc: #6a9fd8;
+  --color-tag-doc: #7fa6d6;
   --color-tag-text: #0f1419;
   --color-selection-bg: #2f6f5d;
   --color-selection-text: #f2f5f4;
