@@ -1,0 +1,309 @@
+/* Only the fixed panel reserves more space in the page. A peek grows the
+   inner navigation over the page, keeping the initials in the same lane. */
+.rail-slot {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex: none;
+  width: 60px;
+  height: 100dvh;
+}
+
+.rail-slot[data-mode="open"],
+.rail-slot[data-mode="open"] .task-rail {
+  width: 320px;
+}
+
+.task-rail {
+  display: flex;
+  flex-direction: column;
+  width: 60px;
+  height: 100%;
+  overflow: hidden;
+  color: var(--color-chip-text);
+  background: var(--color-rail);
+  border-right: 1px solid var(--color-rail-border);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.rail-slot[data-mode="peek"] .task-rail {
+  width: 300px;
+  background: var(--color-rail-hover);
+  box-shadow:
+    12px 0 40px rgb(0 0 0 / 0.45),
+    1px 0 var(--color-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-slot,
+  .task-rail {
+    transition: width 160ms ease-out;
+  }
+}
+
+.task-rail a {
+  text-decoration: none;
+}
+
+.task-rail button {
+  cursor: pointer;
+}
+
+.task-rail :focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: -2px;
+}
+
+.rail-header,
+.rail-controls,
+.rail-controls > *,
+.rail-tools,
+.rail-footer,
+.rail-footer a {
+  display: flex;
+  align-items: center;
+}
+
+.rail-header {
+  justify-content: space-between;
+  flex: none;
+  padding: 14px 14px 16px;
+}
+
+[data-mode="open"] .rail-header {
+  padding-left: 20px;
+}
+
+.rail-brand {
+  padding-block: 8px;
+  color: var(--color-text);
+  font: 700 13px/16px var(--font-mono);
+}
+
+.rail-controls {
+  color: var(--color-subtle);
+}
+
+.rail-controls > * {
+  justify-content: center;
+  width: 29px;
+  height: 32px;
+}
+
+[data-mode="collapsed"] :is(.rail-header, .rail-controls) {
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-mode="collapsed"] .rail-controls {
+  flex-direction: column-reverse;
+  margin-top: 10px;
+}
+
+[data-mode="collapsed"] .rail-controls > * {
+  height: 36px;
+}
+
+@media (hover: hover) and (min-width: 1100px) {
+  [data-mode="collapsed"] .task-rail:has(.rail-row) .rail-controls {
+    display: none;
+  }
+}
+
+@media (hover: none), (max-width: 1099px) {
+  [data-mode="collapsed"] .rail-header {
+    padding-bottom: 0;
+  }
+
+  [data-mode="collapsed"] .rail-row .rail-task {
+    height: 40px;
+  }
+
+  [data-mode="collapsed"] .rail-rows .rail-label {
+    height: 13px;
+    padding: 6px 0;
+    margin: 0;
+  }
+
+  [data-mode="collapsed"] .rail-rows .rail-label::before {
+    content: "";
+    display: block;
+    width: 20px;
+    margin: 0 auto;
+    border-top: 1px solid var(--color-rail-border);
+  }
+}
+
+.rail-rows {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-inline: 6px;
+  scrollbar-width: thin;
+}
+
+[data-mode="open"] .rail-rows {
+  padding-inline: 10px;
+}
+
+.rail-label {
+  height: 20px;
+  margin: 0 0 2px;
+  padding-left: 54px;
+  color: var(--color-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+[data-mode="open"] .rail-label {
+  padding-left: 12px;
+}
+
+.rail-row + .rail-label {
+  height: 38px;
+  padding-top: 18px;
+}
+
+[data-mode="collapsed"] .rail-label {
+  padding-left: 0;
+}
+
+@media (hover: hover) and (min-width: 1100px) {
+  [data-mode="collapsed"] .rail-row + .rail-label::before {
+    content: "";
+    display: block;
+    width: 20px;
+    margin: 6px auto;
+    border-top: 1px solid var(--color-rail-border);
+  }
+}
+
+.rail-row {
+  position: relative;
+  margin-bottom: 2px;
+}
+
+.rail-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 57px;
+  padding: 10px 12px 10px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+[data-mode="open"] .rail-task {
+  padding-left: 12px;
+}
+
+.rail-initials {
+  flex: none;
+  width: 36px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: center;
+  font-weight: 600;
+  line-height: 36px;
+}
+
+.rail-next {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--color-subtle);
+}
+
+.rail-task time {
+  align-self: flex-start;
+  flex: 0 0 40px;
+  color: var(--color-subtle);
+  font: 400 11px/18px var(--font-mono);
+  text-align: right;
+}
+
+.rail-row:is(:hover, :focus-within) .rail-task {
+  background: var(--color-surface);
+}
+
+.rail-task[aria-current] {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
+[data-mode="collapsed"] .rail-task[aria-current] .rail-initials,
+.rail-slot:not([data-mode="collapsed"]) .rail-task[aria-current] {
+  background: var(--color-rail-active);
+}
+
+.rail-task[aria-current] .rail-next {
+  color: var(--color-text-muted);
+}
+
+.rail-action {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) {
+  .rail-row:not(:hover, :focus-within) .rail-action {
+    opacity: 0;
+  }
+}
+
+.rail-row:has(.rail-action):is(:hover, :focus-within) time {
+  visibility: hidden;
+}
+
+@media (hover: none) {
+  .rail-row:has(.rail-action) time {
+    visibility: hidden;
+  }
+}
+
+.rail-tools {
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+[data-mode="collapsed"] .rail-tools {
+  flex-direction: column;
+  padding-bottom: 18px;
+}
+
+.rail-footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--color-rail-border);
+  padding-inline: 20px;
+}
+
+.rail-footer a {
+  gap: 6px;
+  padding-block: 14px;
+}
+
+.rail-footer a:last-child {
+  color: var(--color-subtle);
+}
+
+.task-rail
+  :is(a:not(.rail-task), button):is(:hover, :focus-visible, [aria-current]) {
+  color: var(--color-heading);
+}

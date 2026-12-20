@@ -137,7 +137,7 @@ test("a connected board reports a connection that stops answering", async () => 
   vi.stubGlobal("fetch", connected);
 
   render(<App source={new LocalTraceSource(origin)} />);
-  expect(await screen.findByRole("heading", { name: "Tasks" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: /Start a task from your agent/ })).toBeVisible();
 
   // EQNX goes away underneath the open board.
   connected.mockRejectedValue(new TypeError("Failed to fetch"));
