@@ -110,6 +110,123 @@ function makeQueryWrapper(initialEntries: string[] = ["/"]) {
 }
 
 describe("TasksPage", () => {
+  test("opens the first-run guide for a new board and copies actual setup commands", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json([])),
+    );
+    render(<TasksPage />, { wrapper: makeQueryWrapper() });
+
+    expect(await screen.findByText("No tasks yet")).toBeVisible();
+    expect(screen.getByText(/let's work on the checkout wizard/)).toBeVisible();
+    for (const command of [
+      "eqnx setup",
+      "eqnx setup --tool copilot",
+      "eqnx setup --remove",
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: `Copy ${command}` }));
+      expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(command);
+    }
+    expect(screen.queryByText(/not connected$/)).not.toBeInTheDocument();
+  });
+
+  test("offers retry instead of setup when the directory request fails", async () => {
+    let failed = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/tasks" && failed
+          ? new Response("", { status: 500 })
+          : Response.json([]),
+      ),
+    );
+    render(<TasksPage />, { wrapper: makeQueryWrapper() });
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
+    failed = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText("No tasks yet")).toBeVisible();
+  });
+
+  test("keeps an empty archive distinct from first run", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json([])),
+    );
+    render(<TasksPage archived />, {
+      wrapper: makeQueryWrapper(["/archived"]),
+    });
+
+    expect(await screen.findByText("No tasks in this view.")).toBeVisible();
+    expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All projects" })).toHaveAttribute(
+      "href",
+      "/tasks",
+    );
+  });
+
+  test("the archived directory only lists archived tasks, with restore actions", async () => {
+    const tasks = [
+      summary({ id: "active", title: "Active task" }),
+      summary({
+        id: "done",
+        title: "Past task",
+        archivedAt: "2020-06-01T00:00:00.000Z",
+      }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url === "/api/tasks" ? tasks : {}),
+      ),
+    );
+    render(<TasksPage archived />, {
+      wrapper: makeQueryWrapper(["/archived"]),
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Unarchive Past task" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Active task")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show archived")).not.toBeInTheDocument();
+  });
+
+  test("the rail shortcut focuses search and filters Next steps and descriptions", async () => {
+    const tasks = [
+      summary({
+        id: "one",
+        title: "First task",
+        description: "Original purpose",
+        nextStep: "Ship release",
+      }),
+      summary({ id: "two", title: "Second task", description: "Draft ideas" }),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url === "/api/tasks" ? tasks : {}),
+      ),
+    );
+    render(<TasksPage />, { wrapper: makeQueryWrapper(["/tasks#search"]) });
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search tasks",
+    });
+    expect(search).toHaveFocus();
+    expect(screen.getByText("Ship release")).toBeInTheDocument();
+    expect(screen.queryByText("Original purpose")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "  RELEASE " } });
+    expect(screen.queryByText("Second task")).not.toBeInTheDocument();
+    expect(screen.getByText("First task")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "draft" } });
+    expect(screen.getByText("Second task")).toBeInTheDocument();
+    expect(screen.queryByText("First task")).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "no match" } });
+    expect(screen.getByText("No tasks in this view.")).toBeVisible();
+    expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
+  });
+
   test("a paired hosted board archives and pins over the bridge without an account menu", async () => {
     const origin = "http://127.0.0.1:4317";
     localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useArchiveTask,
   useDismissArchiveSuggestion,
@@ -7,7 +7,7 @@ import {
   useUnarchiveTask,
   useUnpinTask,
 } from "../lib/api.ts";
-import { useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import type { TaskSummary } from "@trace/core/browser";
 import {
   Command,
@@ -17,6 +17,7 @@ import {
   CommandList,
 } from "cmdk";
 import { AppHeader } from "../components/AppHeader.tsx";
+import { FirstTask } from "../components/FirstTask.tsx";
 import { TaskRow } from "../components/TaskRow.tsx";
 import { CheckIcon } from "../components/icons.tsx";
 import { LocalConnectionBadge } from "../components/LocalTraceConnection.tsx";
@@ -41,17 +42,30 @@ import {
   visibleTasks,
 } from "../lib/task-list.ts";
 
-export function TasksPage() {
+export function TasksPage({ archived = false }: { archived?: boolean }) {
+  const tasksQuery = useTasks();
+  return <TasksView archived={archived} tasksQuery={tasksQuery} />;
+}
+
+export function TasksView({
+  archived = false,
+  tasksQuery,
+}: {
+  archived?: boolean;
+  tasksQuery: ReturnType<typeof useTasks>;
+}) {
   const source = useTraceDataSource();
   const readOnly = !source.capabilities.taskMutations;
   const showAccount = source.capabilities.account;
-  const tasksQuery = useTasks();
   const archiveMutation = useArchiveTask();
   const unarchiveMutation = useUnarchiveTask();
   const pinMutation = usePinTask();
   const unpinMutation = useUnpinTask();
   const dismissSuggestionMutation = useDismissArchiveSuggestion();
   const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedProjectSlug = searchParams.get("project");
 
@@ -72,19 +86,40 @@ export function TasksPage() {
 
   const reveal = useSkeletonReveal(!tasksQuery.isPending);
   const tasks = tasksQuery.data ?? [];
-  const projects = getProjectCounts(tasks);
+  const failed = tasksQuery.isError && !tasksQuery.data;
+  const firstRun =
+    reveal.showContent &&
+    tasksQuery.isSuccess &&
+    tasks.length === 0 &&
+    !archived &&
+    !selectedProjectSlug &&
+    location.hash !== "#search";
 
-  const visibleByArchive = visibleTasks(tasks, { showArchived });
-  const displayedTasks = filterByProjectSlug(
-    visibleByArchive,
+  useEffect(() => {
+    if (location.hash === "#search" && reveal.showContent) {
+      search.current?.focus();
+    }
+  }, [location, reveal.showContent]);
+
+  const archivedTasks = tasks.filter((task) => task.archivedAt !== null);
+  const projects = getProjectCounts(archived ? archivedTasks : tasks);
+  const needle = query.trim().toLowerCase();
+  const matchingTasks = filterByProjectSlug(
+    archived ? archivedTasks : visibleTasks(tasks, { showArchived }),
     selectedProjectSlug,
   );
-  const archivedHidden = showArchived
-    ? 0
-    : filterByProjectSlug(tasks, selectedProjectSlug).filter(
-        (t) => t.archivedAt !== null,
-      ).length;
-  const crumb = selectedProjectSlug ?? "all projects";
+  const displayedTasks = needle
+    ? matchingTasks.filter((task) =>
+        [task.title, task.projectSlug, task.description, task.nextStep].some(
+          (field) => field?.toLowerCase().includes(needle),
+        ),
+      )
+    : matchingTasks;
+  const archivedHidden =
+    archived || showArchived || needle
+      ? 0
+      : filterByProjectSlug(archivedTasks, selectedProjectSlug).length;
+  const crumb = selectedProjectSlug ?? (archived ? "archived" : "all projects");
   const subtitle = buildSubtitle(displayedTasks.length, archivedHidden);
 
   async function handleArchive(task: TaskSummary): Promise<void> {
@@ -105,18 +140,44 @@ export function TasksPage() {
     await dismissSuggestionMutation.mutateAsync(task.slug);
   }
 
+  const header = (
+    <AppHeader
+      project={crumb}
+      bordered={false}
+      aside={showAccount ? undefined : <LocalConnectionBadge />}
+      showAccount={showAccount}
+    />
+  );
+
+  if (firstRun) {
+    return (
+      <main className="px-5 md:px-14">
+        {header}
+        <FirstTask />
+      </main>
+    );
+  }
+
   return (
-    <main className="max-w-app mx-auto px-5 pb-16">
-      <AppHeader
-        project={crumb}
-        bordered={false}
-        aside={showAccount ? undefined : <LocalConnectionBadge />}
-        showAccount={showAccount}
-      />
-      <div className="pt-7 pb-header-y">
-        <h1 className="m-0 text-page-title font-extrabold">Tasks</h1>
-        {reveal.showContent ? (
-          <p className="mt-subtitle-top mb-0 text-text-muted text-caption">
+    <main className="mx-auto max-w-[1380px] px-5 pb-16 md:px-14">
+      {header}
+      <div className="pt-5 pb-6 md:pt-12">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="m-0 text-page-title leading-[34px] font-bold tracking-[-0.02em] text-heading">
+            {archived ? "Archived" : "All projects"}
+          </h1>
+          <Link
+            className="text-caption text-highlight md:hidden"
+            to={archived ? "/tasks" : "/archived"}
+          >
+            {archived ? "All projects" : "Archived"}
+          </Link>
+        </div>
+        {failed ? null : reveal.showContent ? (
+          <p
+            className="mt-subtitle-top mb-0 text-text-muted text-caption"
+            aria-live="polite"
+          >
             {subtitle}
           </p>
         ) : (
@@ -126,15 +187,38 @@ export function TasksPage() {
           />
         )}
       </div>
-      {reveal.showContent ? (
+      {failed ? (
+        <p role="alert" className="text-text-muted text-caption">
+          Couldn’t load tasks.{" "}
+          <button
+            type="button"
+            className="cursor-pointer text-highlight"
+            onClick={() => void tasksQuery.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      ) : reveal.showContent ? (
         <FilterBar
           projects={projects}
           selectedProjectSlug={selectedProjectSlug}
           onProjectChange={setSelectedProject}
           showArchived={showArchived}
           onShowArchivedChange={setShowArchived}
+          archived={archived}
           triggerCount={displayedTasks.length}
-        />
+        >
+          <input
+            ref={search}
+            id="search"
+            type="search"
+            aria-label="Search tasks"
+            placeholder="Search tasks…"
+            className="order-last h-9 w-full min-w-0 rounded-control border border-border bg-panel px-3 text-caption placeholder:text-text-muted focus-visible:outline-highlight lg:order-none lg:w-auto lg:flex-1"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </FilterBar>
       ) : (
         <div
           className="flex items-center gap-3 flex-wrap pb-3"
@@ -144,22 +228,24 @@ export function TasksPage() {
           <span className="t-skel-bar h-5 w-28 rounded-full ml-auto" />
         </div>
       )}
-      <SkeletonReveal state={reveal} skeleton={<TaskListSkeleton />}>
-        <TaskList
-          tasks={displayedTasks}
-          onArchive={readOnly ? undefined : handleArchive}
-          onUnarchive={readOnly ? undefined : handleUnarchive}
-          onPin={readOnly ? undefined : handlePin}
-          onUnpin={readOnly ? undefined : handleUnpin}
-          onDismissArchiveSuggestion={
-            readOnly ? undefined : handleDismissArchiveSuggestion
-          }
-          readOnly={readOnly}
-          linkToDetail={source.capabilities.taskDetails}
-          hiddenArchivedCount={archivedHidden}
-          collapseOnArchive={!showArchived}
-        />
-      </SkeletonReveal>
+      {!failed && (
+        <SkeletonReveal state={reveal} skeleton={<TaskListSkeleton />}>
+          <TaskList
+            tasks={displayedTasks}
+            onArchive={readOnly ? undefined : handleArchive}
+            onUnarchive={readOnly ? undefined : handleUnarchive}
+            onPin={readOnly ? undefined : handlePin}
+            onUnpin={readOnly ? undefined : handleUnpin}
+            onDismissArchiveSuggestion={
+              readOnly ? undefined : handleDismissArchiveSuggestion
+            }
+            readOnly={readOnly}
+            linkToDetail={source.capabilities.taskDetails}
+            hiddenArchivedCount={archivedHidden}
+            collapseOnArchive={!showArchived}
+          />
+        </SkeletonReveal>
+      )}
     </main>
   );
 }
@@ -253,7 +339,7 @@ export function TaskList({
   return (
     <>
       <section className="task-list-pinned">
-        <h2 className="task-list-pinned-heading mt-4 mb-0 text-xs font-bold uppercase tracking-widest text-accent">
+        <h2 className="task-list-pinned-heading mt-4 mb-0 text-[12px]/4 font-medium text-accent">
           Pinned
         </h2>
         <ul className="flex flex-col mt-2 mx-0 mb-0 p-0 list-none">
@@ -262,7 +348,7 @@ export function TaskList({
       </section>
       {rest.length > 0 && (
         <section className="task-list-rest">
-          <h2 className="task-list-rest-heading mt-5 mb-0 text-xs font-bold uppercase tracking-widest text-accent">
+          <h2 className="task-list-rest-heading mt-5 mb-0 text-[12px]/4 font-medium text-accent">
             Recent
           </h2>
           <ul className="flex flex-col mt-2 mx-0 mb-0 p-0 list-none">
@@ -317,6 +403,8 @@ export function FilterBar({
   showArchived,
   onShowArchivedChange,
   triggerCount,
+  archived = false,
+  children,
 }: {
   projects: ProjectCount[];
   selectedProjectSlug: string | null;
@@ -324,6 +412,8 @@ export function FilterBar({
   showArchived: boolean;
   onShowArchivedChange: (show: boolean) => void;
   triggerCount?: number;
+  archived?: boolean;
+  children?: React.ReactNode;
 }) {
   const selectedLabel = selectedProjectSlug ?? "All projects";
 
@@ -331,11 +421,11 @@ export function FilterBar({
     <div className="flex items-center gap-3 flex-wrap pb-3">
       <Dropdown>
         <DropdownTrigger
-          className="filter-bar-project-trigger inline-flex items-center gap-2 pl-3 pr-control-x py-filter-y rounded-control border border-border bg-surface text-text text-caption font-semibold cursor-pointer hover:bg-chip-bg"
+          className="filter-bar-project-trigger inline-flex max-w-full items-center gap-2 pl-3 pr-control-x py-filter-y rounded-control border border-border bg-surface text-text text-caption font-medium cursor-pointer hover:bg-chip-bg sm:max-w-[40%]"
           aria-label={`Project filter: ${selectedLabel}`}
         >
           <FolderIcon />
-          <span>{selectedLabel}</span>
+          <span className="truncate">{selectedLabel}</span>
           {typeof triggerCount === "number" && (
             <span className="font-mono text-meta text-text-muted tabular-nums">
               {triggerCount}
@@ -405,18 +495,21 @@ export function FilterBar({
         </DropdownContent>
       </Dropdown>
 
-      <label
-        htmlFor="show-archived-switch"
-        className="ml-auto inline-flex items-center gap-chip-gap text-text-muted text-crumb font-medium cursor-pointer select-none"
-      >
-        <Switch
-          id="show-archived-switch"
-          checked={showArchived}
-          onCheckedChange={onShowArchivedChange}
-          className="filter-bar-archived-switch"
-        />
-        Show archived
-      </label>
+      {children}
+      {!archived && (
+        <label
+          htmlFor="show-archived-switch"
+          className="ml-auto inline-flex items-center gap-chip-gap text-text-muted text-crumb font-medium cursor-pointer select-none"
+        >
+          <Switch
+            id="show-archived-switch"
+            checked={showArchived}
+            onCheckedChange={onShowArchivedChange}
+            className="filter-bar-archived-switch"
+          />
+          Show archived
+        </label>
+      )}
     </div>
   );
 }
