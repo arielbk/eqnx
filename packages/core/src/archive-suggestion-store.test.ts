@@ -48,7 +48,12 @@ describe("archive suggestion in the store", () => {
     const task = store.createTask("checkout");
     writeState(databasePath, task.slug, "Done.", FUTURE);
 
-    expect(store.listTaskSummaries()[0]?.archiveSuggested).toBe(true);
+    expect(store.listTaskSummaries()[0]).toMatchObject({
+      archiveSuggested: true,
+      nextStep: "Done.",
+    });
+    expect(store.syncSnapshot().tasks[0]).not.toHaveProperty("nextStep");
+    expect(store.getReEntryManifest(task.id)).not.toHaveProperty("nextStep");
     expect(store.getTaskTimeline(task.id)?.archiveSuggested).toBe(true);
     expect(store.getReEntryManifest(task.id)?.archiveSuggested).toBe(true);
   });
@@ -72,6 +77,7 @@ describe("archive suggestion in the store", () => {
     store.archiveTask(task.id);
 
     expect(store.listTaskSummaries()[0]?.archiveSuggested).toBeUndefined();
+    expect(store.listTaskSummaries()[0]).not.toHaveProperty("nextStep");
     expect(store.getTaskTimeline(task.id)?.archiveSuggested).toBeUndefined();
   });
 

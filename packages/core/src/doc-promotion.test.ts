@@ -87,6 +87,17 @@ test("a promoted doc that was never registered keeps its original date", () => {
     expect(promoted.path).toBe(join(projectRoot, "specs", "checkout.prd.md"));
     expect(promoted.createdAt).toBe(past.toISOString());
     expect(promoted.title).toBeUndefined();
+
+    // Editing the repo file changes its displayed date, never the pointer's
+    // date or its position in the activity feed.
+    const edited = new Date("2026-03-04T05:06:07.000Z");
+    utimesSync(promoted.path, edited, edited);
+    expect(store.getTaskTimeline(task.id)?.items[0]).toMatchObject({
+      type: "doc",
+      createdAt: past.toISOString(),
+      modifiedAt: edited.toISOString(),
+      sizeBytes: "# Checkout PRD\n".length,
+    });
   } finally {
     store.close();
   }
@@ -136,6 +147,7 @@ test("a promoted doc whose repo file is missing still lists, flagged missing", (
     const timeline = store.getTaskTimeline(task.id);
     const docItem = timeline?.items.find((item) => item.type === "doc");
     expect(docItem).toMatchObject({ sizeBytes: null });
+    expect(docItem).not.toHaveProperty("modifiedAt");
   } finally {
     store.close();
   }

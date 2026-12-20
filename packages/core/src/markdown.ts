@@ -1,4 +1,4 @@
-import { Renderer, parse, parseInline } from "marked";
+import { Renderer, marked, parse, parseInline } from "marked";
 import type { Tokens } from "marked";
 
 function createLinkSafeRenderer(): Renderer {
@@ -37,6 +37,28 @@ export function renderInlineMarkdown(text: string): string {
     async: false,
     renderer: createLinkSafeRenderer(),
   });
+}
+
+/** Leaf text only, so a one-line preview omits markup, comments and link targets. */
+export function markdownPreview(markdown: string): string {
+  const parts: string[] = [];
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    switch (token.type) {
+      case "text":
+        if (!token.tokens) parts.push(token.text);
+        break;
+      case "codespan":
+      case "code":
+      case "escape":
+        parts.push(token.text);
+        break;
+      case "list_item":
+      case "paragraph":
+      case "br":
+        parts.push(" ");
+    }
+  });
+  return parts.join("").replace(/\s+/g, " ").trim();
 }
 
 const TASK_LIST_MARKER = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/gm;

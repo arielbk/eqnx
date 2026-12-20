@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { resolveCodexTranscriptPathById } from "./codex-adapter.ts";
 import { registerCodexSubagentSpawn } from "./codex-subagent-discovery.ts";
 import {
@@ -38,13 +38,14 @@ import {
   tokenTotalsFromUsage,
 } from "./token-totals.ts";
 import { resolveSessionName } from "./session-name.ts";
-import { parseStateMd } from "./state-parser.ts";
+import { markdownPreview } from "./markdown.ts";
+import { parseStateMd, readNextStepText } from "./state-parser.ts";
 import { computeStateFreshness } from "./state-freshness.ts";
 import {
   partitionStateDocument,
   readStateDocument,
 } from "./state-document.ts";
-import { declaresDone, suggestsArchive } from "./archive-suggestion.ts";
+import { nextStepDeclaresDone, suggestsArchive } from "./archive-suggestion.ts";
 import {
   getTranscriptAdapter,
   type ParsedTranscript,
@@ -326,7 +327,7 @@ class NodeSqliteTaskStore implements TaskStore {
       .map((row) => taskFromRow(row as TaskRow));
   }
 
-  listTaskSummaries(): TaskSummary[] {
+  listTaskSummaries({ includeNextStep = true } = {}): TaskSummary[] {
     type TaskSummaryRow = TaskRow & { project_slug: string };
     const tasks = this.#sqlite
       .prepare(
@@ -402,6 +403,9 @@ class NodeSqliteTaskStore implements TaskStore {
         : [];
 
       const hasDocs = (dAgg?.count ?? 0) > 0;
+      const state = this.#activeState(task);
+      const preview =
+        includeNextStep && state?.nextStep && markdownPreview(state.nextStep);
 
       return {
         ...task,
@@ -410,7 +414,10 @@ class NodeSqliteTaskStore implements TaskStore {
         tokenTotals,
         agentTools,
         hasDocs,
-        ...(this.#archiveSuggested(task) ? { archiveSuggested: true } : {}),
+        ...(preview ? { nextStep: preview } : {}),
+        ...(this.#archiveSuggested(task, state)
+          ? { archiveSuggested: true }
+          : {}),
       };
     });
   }
@@ -555,16 +562,30 @@ class NodeSqliteTaskStore implements TaskStore {
     return task;
   }
 
+  // Share one local read between the list preview and the archive suggestion.
+  // As in the native doc scan, skip symlinks and never follow a registered
+  // file elsewhere just because it happens to be named state.md.
+  #activeState(task: Task) {
+    if (task.archivedAt !== null || !/^[a-z0-9-]+$/.test(task.slug)) return null;
+    const docsDir = resolveTaskDocsDir(this.#databasePath, task.slug);
+    try {
+      const document = readStateDocument(docsDir, "", { nativeOnly: true });
+      if (!document.exists) return null;
+      return { document, nextStep: readNextStepText(document.prose) };
+    } catch {
+      // One unavailable State Document shouldn't prevent listing other tasks.
+      return null;
+    }
+  }
+
   // Whether EQNX suggests archiving this task — the one place the store
   // gathers `suggestsArchive`'s inputs, so the board list, the task page and
   // the re-entry manifest can never disagree. The state file is read first and
   // the rest only when it declares the task done, so an ordinary task costs
   // one small file read.
-  #archiveSuggested(task: Task): boolean {
-    if (task.archivedAt !== null) return false;
-    const docsDir = resolveTaskDocsDir(this.#databasePath, task.slug);
-    const document = readStateDocument(docsDir, "");
-    if (!document.exists || !declaresDone(document.raw)) return false;
+  #archiveSuggested(task: Task, active = this.#activeState(task)): boolean {
+    if (!active || !nextStepDeclaresDone(active.nextStep)) return false;
+    const { document } = active;
 
     const { state, others } = partitionStateDocument(
       this.listDocsForTask(task.id),
@@ -1189,7 +1210,7 @@ class NodeSqliteTaskStore implements TaskStore {
           type: "doc",
           createdAt: doc.createdAt,
           doc,
-          sizeBytes: readFileSizeBytes(doc.path),
+          ...readDocMetadata(doc),
         }),
       ),
     ].sort(compareTimelineItems);
@@ -2497,12 +2518,18 @@ function compareTimelineItems(
   return leftKey.localeCompare(rightKey);
 }
 
-/** File size in bytes for a doc path, or null when it can't be stat'd. */
-function readFileSizeBytes(path: string): number | null {
+/** Only stat the resolved file, never a pointer or a path relative to the server. */
+function readDocMetadata(doc: TaskDoc): {
+  sizeBytes: number | null;
+  modifiedAt?: string;
+} {
+  if (doc.promoted?.missing || !isAbsolute(doc.path)) return { sizeBytes: null };
   try {
-    return statSync(path).size;
+    const stat = statSync(doc.path);
+    if (!stat.isFile()) return { sizeBytes: null };
+    return { sizeBytes: stat.size, modifiedAt: stat.mtime.toISOString() };
   } catch {
-    return null;
+    return { sizeBytes: null };
   }
 }
 

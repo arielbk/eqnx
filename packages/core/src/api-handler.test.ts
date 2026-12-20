@@ -4,6 +4,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -136,6 +137,65 @@ test("GET /api/tasks returns the live task summaries as JSON", () => {
     const summaries = jsonBody(response);
     expect(summaries).toHaveLength(1);
     expect(summaries[0].title).toBe("checkout");
+    expect(summaries[0]).not.toHaveProperty("nextStep");
+  } finally {
+    cleanup();
+  }
+});
+
+test("only local task summaries preview the first Next step block as plain text", () => {
+  let slug = "";
+  const { databasePath, cleanup } = withSeededDatabase((store) => {
+    slug = store.createTask("checkout").slug;
+  });
+  const docsDir = resolveTaskDocsDir(databasePath, slug);
+  const path = join(docsDir, "state.md");
+  const summaries = (clientScope?: "hosted" | "same-origin") =>
+    jsonBody(
+      handleTraceApiRequest(databasePath, "GET", "/api/tasks", undefined, {
+        clientScope,
+      }),
+    );
+
+  try {
+    mkdirSync(docsDir, { recursive: true });
+    writeFileSync(
+      path,
+      [
+        "# Private summary",
+        "## Next step",
+        "- **Check** [build](https://example.test/private) and `task_id`.",
+        "- <em>Ship</em>. <!-- private comment -->",
+        "",
+        "Private background.",
+      ].join("\n"),
+    );
+
+    expect(summaries()[0].nextStep).toBe("Check build and task_id. Ship.");
+    expect(summaries("same-origin")[0]).toEqual(summaries()[0]);
+    expect(summaries("hosted")[0]).not.toHaveProperty("nextStep");
+    expect(JSON.stringify(summaries())).not.toMatch(/private/i);
+
+    writeFileSync(path, "## Next step\n\nN/A\n");
+    expect(summaries()[0]).not.toHaveProperty("nextStep");
+  } finally {
+    cleanup();
+  }
+});
+
+test("task summaries never preview another file through a state.md symlink", () => {
+  let slug = "";
+  const { databasePath, cleanup } = withSeededDatabase((store) => {
+    slug = store.createTask("checkout").slug;
+  });
+  const docsDir = resolveTaskDocsDir(databasePath, slug);
+  try {
+    mkdirSync(docsDir, { recursive: true });
+    const external = join(docsDir, "..", "external.md");
+    writeFileSync(external, "## Next step\n\nOutside task docs.\n");
+    symlinkSync(external, join(docsDir, "state.md"));
+    const response = handleTraceApiRequest(databasePath, "GET", "/api/tasks");
+    expect(jsonBody(response)[0]).not.toHaveProperty("nextStep");
   } finally {
     cleanup();
   }
