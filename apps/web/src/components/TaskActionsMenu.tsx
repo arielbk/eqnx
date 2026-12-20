@@ -1,8 +1,11 @@
 import { FileWarning, Loader2, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { TaskTimeline } from "@trace/core/browser";
+import { truncatePath } from "../format.ts";
 import { downloadTaskExport } from "../lib/api.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
+import { isDocUnavailable } from "./LatestDocs.tsx";
 import {
   ArchiveIcon,
   DownloadIcon,
@@ -40,12 +43,14 @@ type ExportStatus =
  */
 export function TaskActionsMenu({
   taskRef,
+  timeline,
   isArchived,
   onArchive,
   onUnarchive,
   className,
 }: {
   taskRef: string;
+  timeline?: Pick<TaskTimeline, "items">;
   isArchived: boolean;
   onArchive?: () => void | Promise<void>;
   onUnarchive?: () => void | Promise<void>;
@@ -58,13 +63,20 @@ export function TaskActionsMenu({
   const transcriptDescriptionId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const successTimer = useRef<number | null>(null);
-  const [transcriptDialogOpen, setTranscriptDialogOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    kind: ExportKind;
+    open: boolean;
+  }>({ kind: "transcripts", open: false });
   const [exportStatus, setExportStatus] = useState<ExportStatus>({
     phase: "idle",
   });
   const archiveAction = isArchived ? onUnarchive : onArchive;
   const canExport = source.capabilities.taskExports;
   const exportPending = exportStatus.phase === "preparing";
+  const docs = timeline?.items.filter((item) => item.type === "doc") ?? [];
+  const missingDocs = docs.filter(isDocUnavailable);
+  const hasMissingDocs = missingDocs.length > 0;
+  const confirmingTranscripts = confirmation.kind === "transcripts";
 
   useEffect(() => {
     return () => {
@@ -73,6 +85,14 @@ export function TaskActionsMenu({
       }
     };
   }, []);
+
+  function requestExport(kind: ExportKind) {
+    if (kind === "transcripts" || hasMissingDocs) {
+      setConfirmation({ kind, open: true });
+    } else {
+      void runExport(kind);
+    }
+  }
 
   async function runExport(kind: ExportKind) {
     if (exportPending) return;
@@ -131,7 +151,7 @@ export function TaskActionsMenu({
                     disabled={exportPending}
                     onClick={() => {
                       close();
-                      void runExport("task");
+                      requestExport("task");
                     }}
                   >
                     <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-text-muted">
@@ -160,7 +180,7 @@ export function TaskActionsMenu({
                     disabled={exportPending}
                     onClick={() => {
                       close();
-                      setTranscriptDialogOpen(true);
+                      requestExport("transcripts");
                     }}
                   >
                     <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-warning">
@@ -219,13 +239,54 @@ export function TaskActionsMenu({
       </Dropdown>
 
       <ConfirmationDialog
-        open={transcriptDialogOpen}
-        onOpenChange={setTranscriptDialogOpen}
-        title="Include unredacted transcripts?"
-        description={TRANSCRIPT_EXPORT_WARNING}
+        open={confirmation.open}
+        onOpenChange={(open) => setConfirmation((value) => ({ ...value, open }))}
+        title={
+          hasMissingDocs
+            ? `Export ${docs.length - missingDocs.length} of ${docs.length} listed docs?`
+            : confirmingTranscripts
+              ? "Include unredacted transcripts?"
+              : "Export task?"
+        }
+        description={
+          <>
+            {hasMissingDocs ? (
+              <>
+                <span className="block">
+                  {missingDocs.length === 1
+                    ? "This document is unavailable and will be left out."
+                    : "These documents are unavailable and will be left out."}
+                </span>
+                <span className="my-2 block max-h-36 overflow-y-auto">
+                  {missingDocs.map(({ doc }) => (
+                    <span
+                      key={doc.path}
+                      title={doc.path}
+                      className="block wrap-anywhere font-mono text-crumb text-text"
+                    >
+                      {doc.promoted?.repoPath ?? truncatePath(doc.path)}
+                    </span>
+                  ))}
+                </span>
+              </>
+            ) : null}
+            {confirmingTranscripts ? (
+              <span>
+                {hasMissingDocs ? "This export includes unredacted transcripts. " : ""}
+                {TRANSCRIPT_EXPORT_WARNING}
+              </span>
+            ) : null}
+          </>
+        }
         icon={<FileWarning size={16} aria-hidden="true" />}
-        confirmLabel="Export transcripts"
-        onConfirm={() => void runExport("transcripts")}
+        confirmLabel={
+          hasMissingDocs
+            ? "Export anyway"
+            : confirmingTranscripts
+              ? "Export transcripts"
+              : "Export task"
+        }
+        onConfirm={() => void runExport(confirmation.kind)}
         returnFocusTo={triggerRef}
       />
 
