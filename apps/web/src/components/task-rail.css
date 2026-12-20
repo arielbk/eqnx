@@ -106,13 +106,13 @@
   height: 36px;
 }
 
-@media (hover: hover) and (min-width: 1100px) {
+@media (hover: hover) {
   [data-mode="collapsed"] .task-rail:has(.rail-row) .rail-controls {
     display: none;
   }
 }
 
-@media (hover: none), (max-width: 1099px) {
+@media (hover: none) {
   [data-mode="collapsed"] .rail-header {
     padding-bottom: 0;
   }
@@ -172,7 +172,7 @@
   padding-left: 0;
 }
 
-@media (hover: hover) and (min-width: 1100px) {
+@media (hover: hover) {
   [data-mode="collapsed"] .rail-row + .rail-label::before {
     content: "";
     display: block;
@@ -283,9 +283,22 @@
   padding: 12px 14px;
 }
 
-[data-mode="collapsed"] .rail-tools {
+/* Peeking must not move either button out from under the pointer. */
+.rail-slot:not([data-mode="open"]) .rail-tools {
+  align-self: flex-start;
+  width: 60px;
   flex-direction: column;
   padding-bottom: 18px;
+}
+
+[data-mode="peek"] .task-rail {
+  position: relative;
+}
+
+[data-mode="peek"] .rail-footer {
+  position: absolute;
+  inset: auto 0 12px 60px;
+  padding-inline: 8px 16px;
 }
 
 .rail-footer {
