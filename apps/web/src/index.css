@@ -261,6 +261,10 @@
   --row-collapse-fade-dur: 200ms;
   --row-collapse-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* Task rail hover peek (enter only; close snaps) */
+  --rail-peek-dur: 180ms;
+  --rail-peek-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
   /* transitions-dev: skeleton reveal */
   --skel-pulse-dur: 1000ms;
   --skel-pulse-count: 1;

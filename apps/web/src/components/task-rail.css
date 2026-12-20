@@ -36,10 +36,13 @@
     1px 0 var(--color-border);
 }
 
+/* Only the peek animates: it slides out over the page, so it explains where
+   the panel came from. Closing snaps, because the rows' text unmounts at once
+   and a shrinking empty panel reads as lag. Pinning the panel open also snaps,
+   since tweening the slot's width would reflow the whole page every frame. */
 @media (prefers-reduced-motion: no-preference) {
-  .rail-slot,
-  .task-rail {
-    transition: width 160ms ease-out;
+  .rail-slot[data-mode="peek"] .task-rail {
+    transition: width var(--rail-peek-dur) var(--rail-peek-ease);
   }
 }
 

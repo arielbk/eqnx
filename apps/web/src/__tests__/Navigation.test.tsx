@@ -162,7 +162,8 @@ test("collapsed navigation shows pins and current, and peeking reveals recent wo
   expect(nav.queryByRole("link", { name: other.title })).toBeNull();
 
   fireEvent.mouseEnter(rail);
-  expect(nav.getByText("Watch the cut")).toBeVisible();
+  expect(nav.queryByText("Watch the cut")).toBeNull(); // hover intent
+  expect(await nav.findByText("Watch the cut")).toBeVisible();
   expect(nav.queryByText("Old description")).toBeNull();
   expect(nav.getByText("Approve outline")).toBeVisible();
   expect(nav.queryByText(archived.title)).toBeNull();
@@ -177,7 +178,7 @@ test("collapsed navigation shows pins and current, and peeking reveals recent wo
   expect(nav.queryByText("Recent")).toBeNull();
   expect(nav.getByRole("link", { name: other.title })).toHaveTextContent("SC");
   fireEvent.mouseEnter(rail);
-  fireEvent.click(nav.getByRole("button", { name: "Unpin Ship changes" }));
+  fireEvent.click(await nav.findByRole("button", { name: "Unpin Ship changes" }));
   await nav.findByRole("button", { name: "Pin Ship changes" });
   expect(request).toHaveBeenCalledWith("/api/tasks/release/unpin", {
     method: "POST",
@@ -196,6 +197,7 @@ test("keyboard peek dismisses with Escape, panel preference survives reload and 
   fireEvent.keyDown(navigation(), { key: "Escape" });
   expect(nav.queryByText("Recent")).toBeNull();
   fireEvent.mouseEnter(navigation());
+  await nav.findByText("Recent");
   fireEvent.click(nav.getByRole("button", { name: "Keep sidebar open" }));
   page.unmount();
 
@@ -217,6 +219,9 @@ test("a source without detail access never links or requests a task", async () =
   });
   await waitFor(() => expect(location.pathname).toBe("/tasks"));
   fireEvent.mouseEnter(navigation());
+  await waitFor(() =>
+    expect(navigation().parentElement).toHaveAttribute("data-mode", "peek"),
+  );
   expect(
     within(navigation()).queryByRole("link", { name: pinned.title }),
   ).toBeNull();

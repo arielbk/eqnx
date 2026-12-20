@@ -2103,7 +2103,7 @@ test("TaskTimelineView copies the last-worked branch", async () => {
   await waitFor(() => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("feature-checkout");
   });
-  expect(screen.getByRole("button", { name: "Copied branch feature-checkout" })).toHaveTextContent("Copied");
+  expect(screen.getByRole("button", { name: "Copied branch feature-checkout" })).toHaveTextContent("feature-checkout");
 });
 
 // The fourth session introduces tabs. Short tasks keep every entry in the cards.

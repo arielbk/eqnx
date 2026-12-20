@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronDown, PanelLeft, Search } from "lucide-react";
 import type { TaskSummary } from "@trace/core/browser";
@@ -15,6 +15,9 @@ import "./task-rail.css";
 
 const panelKey = "eqnx.railOpen";
 const recentLimit = 6;
+// Hover intent: the rail is a strip at the window's edge that the pointer
+// crosses on its way elsewhere, so a pass-through must not fling it open.
+const peekDelayMs = 100;
 const shortDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -51,7 +54,16 @@ export function TaskRail({
     );
   }
 
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => cancelPeek(), []);
+
+  function cancelPeek() {
+    if (peekTimer.current) clearTimeout(peekTimer.current);
+    peekTimer.current = null;
+  }
+
   function closePeek() {
+    cancelPeek();
     setPeeking(false);
   }
 
@@ -119,12 +131,18 @@ export function TaskRail({
       <nav
         className="task-rail"
         aria-label="Task navigation"
-        onMouseEnter={() => setPeeking(true)}
+        onMouseEnter={() => {
+          cancelPeek();
+          peekTimer.current = setTimeout(() => setPeeking(true), peekDelayMs);
+        }}
         onMouseLeave={(event) => {
           if (!event.currentTarget.querySelector(":focus-visible")) closePeek();
         }}
         onFocus={(event) => {
-          if (event.currentTarget.contains(event.target)) setPeeking(true);
+          if (event.currentTarget.contains(event.target)) {
+            cancelPeek();
+            setPeeking(true);
+          }
         }}
         onBlur={(event) => {
           if (

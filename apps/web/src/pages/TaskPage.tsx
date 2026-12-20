@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   ChevronRight,
   Folder,
   GitBranch,
@@ -780,7 +781,7 @@ function SessionRootRow({
               <ArrowRight
                 size={12}
                 className={cn(
-                  "shrink-0 text-subtle",
+                  "shrink-0 text-subtle transition-transform motion-reduce:transition-none",
                   showDetails && "rotate-90",
                 )}
                 aria-hidden="true"
@@ -1169,13 +1170,34 @@ function LastWorkedOnContext({
   const { copied, copy } = useClipboardCopy();
   const content = (
     <>
-      <GitBranch
-        size={13}
-        className="shrink-0 text-tag-doc"
-        data-testid="last-work-icon"
-        aria-hidden="true"
-      />
-      {branch && <span>{copied ? "Copied" : branch}</span>}
+      {branch ? (
+        // Confirm the copy in the icon slot, so the branch name stays put
+        // and the line keeps its width.
+        <span
+          className="t-icon-swap shrink-0 place-items-center"
+          data-state={copied ? "b" : "a"}
+          aria-hidden="true"
+        >
+          <span className="t-icon inline-flex" data-icon="a">
+            <GitBranch
+              size={13}
+              className="text-tag-doc"
+              data-testid="last-work-icon"
+            />
+          </span>
+          <span className="t-icon inline-flex" data-icon="b">
+            <Check size={13} className="text-highlight" />
+          </span>
+        </span>
+      ) : (
+        <GitBranch
+          size={13}
+          className="shrink-0 text-tag-doc"
+          data-testid="last-work-icon"
+          aria-hidden="true"
+        />
+      )}
+      {branch && <span>{branch}</span>}
       {worktree && (
         <span>
           {branch && "· "}

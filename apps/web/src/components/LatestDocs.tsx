@@ -252,7 +252,8 @@ export function TaskDocRow({
           title={dateLabel ? formatRelativeTime(date, now) : undefined}
           className={cn(
             "w-[44px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-[14px] text-text-muted",
-            showCopy && "group-hover:opacity-0 group-focus-within:opacity-0",
+            showCopy &&
+              "transition-opacity duration-150 ease-out group-hover:opacity-0 group-focus-within:opacity-0",
           )}
         >
           {dateLabel}
@@ -264,9 +265,20 @@ export function TaskDocRow({
           title={doc.path}
           aria-label={`Copy ${doc.path}`}
           onClick={() => void copy(doc.path)}
-          className="pointer-events-none absolute top-1/2 right-3 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-muted opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="pointer-events-none absolute top-1/2 right-3 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-muted opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          <span
+            className="t-icon-swap place-items-center"
+            data-state={copied ? "b" : "a"}
+            aria-hidden="true"
+          >
+            <span className="t-icon inline-flex" data-icon="a">
+              <Copy size={14} />
+            </span>
+            <span className="t-icon inline-flex" data-icon="b">
+              <Check size={14} className="text-highlight" />
+            </span>
+          </span>
           <span className="sr-only" aria-live="polite">
             {copied ? "Copied" : ""}
           </span>
