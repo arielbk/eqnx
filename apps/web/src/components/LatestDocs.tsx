@@ -1,5 +1,5 @@
-import { ArrowRight, Check, Copy, File } from "lucide-react";
-import { useId } from "react";
+import { Check, Copy } from "lucide-react";
+import { useId, useState } from "react";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
 import {
   formatBytes,
@@ -8,6 +8,7 @@ import {
   truncatePath,
 } from "../format.ts";
 import { cn } from "../lib/utils.ts";
+import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 
 type DocItem = Extract<TaskTimelineItem, { type: "doc" }>;
@@ -54,93 +55,69 @@ function sortDocs(timeline: TaskTimeline): DocItem[] {
     .sort((a, b) => Date.parse(docDate(b)) - Date.parse(docDate(a)));
 }
 
-export function LatestDocs({
-  timeline,
-  now,
-  onOpenDoc,
-  onViewAll,
-}: DocsProps & { onViewAll?: () => void }) {
-  const headingId = useId();
+export function LatestDocs({ timeline, now, onOpenDoc }: DocsProps) {
+  const [showAll, setShowAll] = useState(false);
   const docs = sortDocs(timeline);
   if (docs.length === 0) return null;
 
   const missing = docs.filter(isDocUnavailable).length;
-  const visibleDocs = onViewAll ? docs.slice(0, LATEST_DOC_LIMIT) : docs;
+  const newer = countNewerDocs(timeline);
   return (
-    <section
-      aria-labelledby={headingId}
-      className="min-w-0 rounded-[10px] bg-panel px-2.5 py-[18px]"
-    >
-      <header className="flex items-baseline justify-between gap-3 px-3 pb-2 text-xs leading-4">
-        <h2 id={headingId} className="m-0 font-medium text-text-muted">
-          {onViewAll ? "Latest docs" : "Docs"}
-        </h2>
-        <div className="flex items-center gap-2">
+    <TaskSection
+      title="Docs"
+      note={
+        <>
+          {newer > 0 ? (
+            <span
+              data-testid="docs-newer-note"
+              role="status"
+              className="inline-flex items-center gap-1.5 text-amber"
+            >
+              <span
+                className="size-1.5 shrink-0 rounded-full bg-amber"
+                aria-hidden="true"
+              />
+              {newer} newer than the state
+            </span>
+          ) : null}
           {missing > 0 ? (
             <span className="text-danger">{missing} missing</span>
           ) : null}
-          {missing > 0 && onViewAll ? (
-            <span aria-hidden="true" className="text-subtle">·</span>
-          ) : null}
-          {onViewAll ? (
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              All {docs.length}
-              <ArrowRight size={12} aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-      </header>
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {visibleDocs.map((item) => (
+        </>
+      }
+      action={
+        docs.length > LATEST_DOC_LIMIT
+          ? {
+              label: showAll ? "Show fewer" : `All ${docs.length}`,
+              expanded: showAll,
+              onClick: () => setShowAll(!showAll),
+            }
+          : undefined
+      }
+    >
+      <ul className="m-0 list-none divide-y divide-line p-0" aria-label="Documents">
+        {(showAll ? docs : docs.slice(0, LATEST_DOC_LIMIT)).map((item) => (
           <TaskDocRow
             key={item.doc.path}
             item={item}
             now={now}
             newer={isDocNewer(item, timeline.stateUpdatedAt)}
             onOpenDoc={onOpenDoc}
-            showCopy={!onViewAll}
           />
         ))}
       </ul>
-    </section>
+    </TaskSection>
   );
 }
 
-export function TaskDocsList({ timeline, now, onOpenDoc }: DocsProps) {
-  const docs = sortDocs(timeline);
-  if (docs.length === 0) {
-    return <p className="my-4 text-sm text-text-muted">No documents yet.</p>;
-  }
-
-  return (
-    <ul className="m-0 list-none divide-y divide-line p-0" aria-label="Documents">
-      {docs.map((item) => (
-        <TaskDocRow
-          key={item.doc.path}
-          item={item}
-          now={now}
-          newer={isDocNewer(item, timeline.stateUpdatedAt)}
-          onOpenDoc={onOpenDoc}
-        />
-      ))}
-    </ul>
-  );
-}
-
-export function TaskDocRow({
+function TaskDocRow({
   item,
   now,
   newer = false,
   onOpenDoc,
-  showCopy = true,
 }: Pick<DocsProps, "now" | "onOpenDoc"> & {
   item: DocItem;
   newer?: boolean;
-  showCopy?: boolean;
 }) {
   const statusId = useId();
   const freshnessId = useId();
@@ -183,25 +160,13 @@ export function TaskDocRow({
         aria-label={`${missing ? "Locate" : "View"} ${name}`}
         aria-describedby={cn(status && statusId, newer && freshnessId) || undefined}
         onClick={(event) => onOpenDoc(event.currentTarget, doc.path)}
-        className={cn(
-          "flex min-h-[50px] w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-left sm:gap-3",
-          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
-          missing
-            ? "bg-danger-soft hover:bg-danger/15"
-            : "hover:bg-state",
-        )}
+        className="-mx-3 flex w-[calc(100%+1.5rem)] min-w-0 cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
       >
-        <File
-          size={14}
-          strokeWidth={1.5}
-          aria-hidden="true"
-          className={cn("shrink-0 text-tag-doc", missing && "opacity-50")}
-        />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col @min-[680px]:flex-row @min-[680px]:gap-5">
           <span
             title={doc.path}
             className={cn(
-              "truncate font-mono text-[12.5px] leading-[17px]",
+              "truncate font-mono text-[13px] leading-5 @min-[680px]:w-[250px] @min-[680px]:shrink-0",
               missing ? "text-secondary line-through" : "text-text",
             )}
           >
@@ -212,7 +177,7 @@ export function TaskDocRow({
               id={statusId}
               title={statusTitle}
               className={cn(
-                "truncate text-[11.5px] leading-[15px]",
+                "min-w-0 truncate text-[13px] leading-5",
                 missing ? "text-danger" : "text-subtle",
               )}
             >
@@ -223,7 +188,7 @@ export function TaskDocRow({
             <span
               title={doc.description}
               className={cn(
-                "line-clamp-1 text-[11.5px] leading-[15px] text-subtle",
+                "min-w-0 truncate text-[13px] leading-5 text-subtle",
                 status && "sr-only",
               )}
             >
@@ -232,40 +197,41 @@ export function TaskDocRow({
           ) : null}
         </span>
         <span
-          title={newer ? "Newer than state" : undefined}
           className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            missing ? "bg-danger-indicator" : newer && "bg-amber",
-          )}
-        >
-          {newer ? <span id={freshnessId} className="sr-only">Newer than state</span> : null}
-        </span>
-        <span
-          className={cn(
-            "w-[52px] shrink-0 text-right font-mono text-[11px] leading-[14px]",
-            missing ? "text-danger" : "text-subtle",
+            "shrink-0 text-right font-mono text-[11px] leading-5",
+            missing
+              ? "text-danger"
+              : "text-subtle opacity-0 transition-opacity duration-150 ease-out group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         >
           {missing ? "Locate" : sizeBytes === null ? "" : formatBytes(sizeBytes)}
         </span>
         <span
-          title={dateLabel ? formatRelativeTime(date, now) : undefined}
+          title={newer ? "Newer than state" : undefined}
           className={cn(
-            "w-[44px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-[14px] text-text-muted",
-            showCopy &&
-              "transition-opacity duration-150 ease-out group-hover:opacity-0 group-focus-within:opacity-0",
+            "size-1.5 shrink-0 self-center rounded-full",
+            newer && "bg-amber",
           )}
+        >
+          {newer ? (
+            <span id={freshnessId} className="sr-only">
+              Newer than state
+            </span>
+          ) : null}
+        </span>
+        <span
+          title={dateLabel ? formatRelativeTime(date, now) : undefined}
+          className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-150 ease-out group-focus-within:opacity-0 group-hover:opacity-0"
         >
           {dateLabel}
         </span>
       </button>
-      {showCopy ? (
-        <button
+      <button
           type="button"
           title={doc.path}
           aria-label={`Copy ${doc.path}`}
           onClick={() => void copy(doc.path)}
-          className="pointer-events-none absolute top-1/2 right-3 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-muted opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="pointer-events-none absolute top-1/2 -right-2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-muted opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span
             className="t-icon-swap place-items-center"
@@ -283,7 +249,6 @@ export function TaskDocRow({
             {copied ? "Copied" : ""}
           </span>
         </button>
-      ) : null}
     </li>
   );
 }

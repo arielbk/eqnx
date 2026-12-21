@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
 import { afterEach, expect, test, vi } from "vitest";
-import { countNewerDocs, LatestDocs, TaskDocsList } from "./LatestDocs.tsx";
+import { countNewerDocs, LatestDocs } from "./LatestDocs.tsx";
 
 type DocItem = Extract<TaskTimelineItem, { type: "doc" }>;
 
@@ -69,12 +69,11 @@ test("Latest docs uses file updates for recency and freshness, keeping older res
   const old = Array.from({ length: 5 }, (_, i) => documentItem(`old-${i}.md`));
   const legacy = documentItem("legacy.md", {}, { createdAt: STATE_DATE });
   const data = timeline([...old, legacy, updated]);
-  const onViewAll = vi.fn();
   const onOpenDoc = vi.fn();
   const user = userEvent.setup();
 
   render(
-    <LatestDocs timeline={data} now={NOW} onViewAll={onViewAll} onOpenDoc={onOpenDoc} />,
+    <LatestDocs timeline={data} now={NOW} onOpenDoc={onOpenDoc} />,
   );
 
   const rows = screen.getAllByRole("listitem");
@@ -90,7 +89,7 @@ test("Latest docs uses file updates for recency and freshness, keeping older res
   await user.click(editedButton);
   expect(onOpenDoc).toHaveBeenCalledWith(editedButton, updated.doc.path);
   await user.click(screen.getByRole("button", { name: "All 7" }));
-  expect(onViewAll).toHaveBeenCalledOnce();
+  expect(screen.getAllByRole("listitem")).toHaveLength(7);
 });
 
 test("missing and other-checkout documents expose their distinct status and reuse the document viewer", async () => {
@@ -107,7 +106,7 @@ test("missing and other-checkout documents expose their distinct status and reus
   const data = timeline([missing, elsewhere]);
   const onOpenDoc = vi.fn();
   const user = userEvent.setup();
-  const { rerender } = render(<LatestDocs timeline={data} onOpenDoc={onOpenDoc} />);
+  render(<LatestDocs timeline={data} onOpenDoc={onOpenDoc} />);
 
   expect(screen.getByText("1 missing")).toBeInTheDocument();
   const locate = screen.getByRole("button", { name: "Locate gone.md" });
@@ -115,7 +114,6 @@ test("missing and other-checkout documents expose their distinct status and reus
   await user.click(locate);
   expect(onOpenDoc).toHaveBeenCalledWith(locate, missing.doc.path);
 
-  rerender(<TaskDocsList timeline={data} onOpenDoc={onOpenDoc} />);
   expect(screen.getByText("session-2-analysis/levels.md")).toBeInTheDocument();
   const otherCheckout = screen.getByRole("button", { name: "View levels.md" });
   expect(otherCheckout).toHaveAccessibleDescription("Other checkout · read-only here");

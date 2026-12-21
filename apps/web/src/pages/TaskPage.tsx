@@ -1,13 +1,6 @@
-import { useId, useRef, useState, type MouseEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Folder,
-  GitBranch,
-} from "lucide-react";
+import { useRef, useState, type MouseEvent } from "react";
+import { AnimatePresence } from "motion/react";
+import { ArrowLeft, Check } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ParsedStateMd } from "@trace/core";
 import {
@@ -21,15 +14,10 @@ import {
   type TokenTotals,
 } from "@trace/core/browser";
 import { AppHeader } from "../components/AppHeader.tsx";
-import {
-  LatestDocs,
-  TaskDocsList,
-  TaskDocRow,
-  isDocNewer,
-  countNewerDocs,
-} from "../components/LatestDocs.tsx";
+import { LatestDocs, countNewerDocs } from "../components/LatestDocs.tsx";
 import { TaskUsage } from "../components/TaskUsage.tsx";
-import { ToolMark, TOOL_COLORS, TOOL_LABELS } from "../components/ToolMark.tsx";
+import { Reveal, TaskSection } from "../components/TaskSection.tsx";
+import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
 import { DocViewerSheet } from "../components/DocViewerSheet.tsx";
 import { ReEnterButton } from "../components/ReEnterButton.tsx";
@@ -49,7 +37,6 @@ import {
   formatTokenBreakdown,
   formatTokensCompact,
   formatUsd,
-  truncatePath,
 } from "../format.ts";
 import {
   HttpError,
@@ -104,27 +91,26 @@ export function TaskPage() {
 
 function TaskDetailSkeleton() {
   return (
-    <main className="task-detail-skeleton max-w-[1600px] mx-auto flex flex-col gap-8 px-5 pt-12 pb-10 md:px-10 xl:px-14">
-      <div className="flex flex-col gap-3">
-        <span className="t-skel-bar h-8 w-96 max-w-full" />
-        <span className="t-skel-bar h-5 max-w-[600px]" />
-        <span className="t-skel-bar h-4 w-32" />
+    <main className="task-detail-skeleton @container mx-auto w-full max-w-[972px]">
+      <div className="flex flex-col gap-10 px-5 pt-12 pb-18 md:px-14">
+        <div className="flex flex-col gap-3">
+          <span className="t-skel-bar h-8 w-96 max-w-full" />
+          <span className="t-skel-bar h-5 max-w-[600px]" />
+          <span className="t-skel-bar h-4 w-32" />
+        </div>
+        <span className="t-skel-bar h-40 max-w-[540px]" />
+        {[5, 4].map((rows) => (
+          <div key={rows} className="flex flex-col gap-4">
+            <span className="t-skel-bar h-3 w-16" />
+            {Array.from({ length: rows }, (_, i) => (
+              <span key={i} className="t-skel-bar h-5" />
+            ))}
+          </div>
+        ))}
       </div>
-      <span className="t-skel-bar h-48 rounded-[10px]" />
-      <div className="grid gap-3.5 lg:grid-cols-[1.42fr_1fr]">
-        <span className="t-skel-bar h-72 rounded-[10px]" />
-        <span className="t-skel-bar h-72 rounded-[10px]" />
-      </div>
-      <span className="t-skel-bar h-4 w-60 max-w-full" />
     </main>
   );
 }
-
-const tabs = [
-  { id: "session", name: "Sessions" },
-  { id: "doc", name: "Docs" },
-  { id: "all", name: "History" },
-] as const;
 
 function docRoute(taskRef: string, docPath: string): string {
   return `/task/${encodeURIComponent(taskRef)}/docs/${encodeURIComponent(docPath)}`;
@@ -191,27 +177,23 @@ function buildTimelineTree(items: TaskTimelineItem[]): TimelineRoot[] {
   return roots;
 }
 
-// "3 subagents · 412.0K tokens" — the disclosure header summarising a root's
-// fan. The count segment reports subagents only (falling back to the total
-// session count when the fan has none), while the token total sums fresh spend
-// across EVERY child — subagents and spawned alike — so the figure stays correct
-// once spawned attribution lands.
+// "3 subagents used 412K" — summarises a root's fan. The count reports
+// subagents only (falling back to the total session count when the fan has
+// none), while the token total sums fresh spend across EVERY child, subagents
+// and spawned alike.
 function fanOutLabel(children: SessionTimelineItem[]) {
   const subagents = children.filter(
     (c) => c.session.origin === "subagent",
   ).length;
-  const countSegment =
+  const count =
     subagents > 0
       ? `${subagents} subagent${subagents > 1 ? "s" : ""}`
       : `${children.length} session${children.length > 1 ? "s" : ""}`;
-  const tokenTotal = children.reduce(
+  const tokens = children.reduce(
     (sum, c) => sum + freshTokenTotal(c.session.tokenTotals),
     0,
   );
-  return {
-    count: countSegment,
-    label: `${countSegment} · ${formatTokensCompact(tokenTotal)} tokens`,
-  };
+  return tokens > 0 ? `${count} used ${roundedTokens(tokens)}` : count;
 }
 
 function sessionOriginBadge(
@@ -273,12 +255,6 @@ export function TaskTimelineView({
     archivedAtProp !== undefined ? archivedAtProp : timeline.task.archivedAt;
   const isArchived = archivedAt !== null;
 
-  const activityId = useId();
-  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("session");
-  // Subagent fans start collapsed and are tracked by their root session id.
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {},
-  );
   const [localSelectedDocPath, setLocalSelectedDocPath] = useState<
     string | null
   >(null);
@@ -303,10 +279,6 @@ export function TaskTimelineView({
     setLocalSelectedDocPath(null);
   }
 
-  const sessionCount = timeline.items.filter(
-    (item) => item.type === "session",
-  ).length;
-  const docCount = timeline.items.filter((item) => item.type === "doc").length;
   // A promoted doc lists as its repo file, outside the task docs dir. Its
   // pointer (never a markdown link target) goes first so link resolution
   // still anchors relative hrefs on the task docs dir.
@@ -346,82 +318,17 @@ export function TaskTimelineView({
     onNavigateDocRoute(route);
   }
 
-  const smallTask = sessionCount <= 3;
   const roots = buildTimelineTree(timeline.items.slice().reverse());
   const sessions = roots.filter((root) => root.kind === "session");
-  const maxTokens = sessions.reduce(
-    (max, root) => Math.max(max, groupTokens(root)),
-    0,
-  );
+  // Subagents run inside their parent's turn, so they nest under it and never
+  // count as sessions of their own.
+  const sessionCount = sessions.length;
   const projectsRoute = isArchived ? "/archived" : "/tasks";
   const projectHref = `${projectsRoute}?project=${encodeURIComponent(timeline.task.projectSlug)}`;
 
-  function viewSession(id: string) {
-    // The latest entry can be a child. Focus its root so the entire group is in view.
-    const root = sessions.find(
-      (root) =>
-        root.item.session.id === id ||
-        root.children.some((child) => child.session.id === id),
-    );
-    if (!root) return;
-    const rootId = root.item.session.id;
-    setTab("session");
-    if (rootId !== id)
-      setExpandedGroups((current) => ({ ...current, [rootId]: true }));
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`${activityId}-${rootId}`);
-      row?.focus({ preventScroll: true });
-      row?.scrollIntoView?.({ block: "center" });
-    });
-  }
-
-  function activityList(items: TimelineRoot[]) {
-    return (
-      <ol
-        className={cn(
-          "m-0 list-none p-0 divide-y",
-          smallTask
-            ? "border-t border-line divide-line"
-            : "divide-border-subtle",
-        )}
-      >
-        {items.map((root) => {
-          if (root.kind === "doc")
-            return (
-              <TaskDocRow
-                key={`doc:${root.item.doc.path}`}
-                item={root.item}
-                now={now}
-                newer={isDocNewer(root.item, timeline.stateUpdatedAt)}
-                onOpenDoc={openDoc}
-              />
-            );
-          const id = root.item.session.id;
-          return (
-            <SessionRootRow
-              key={id}
-              id={`${activityId}-${id}`}
-              root={root}
-              compact={smallTask}
-              maxTokens={maxTokens}
-              expanded={!!expandedGroups[id]}
-              onToggle={() =>
-                setExpandedGroups((current) => ({
-                  ...current,
-                  [id]: !current[id],
-                }))
-              }
-              now={now}
-            />
-          );
-        })}
-      </ol>
-    );
-  }
-
   return (
-    <main className="@container mx-auto w-full max-w-[1600px] wrap-anywhere">
-      <div className="flex flex-col gap-6 px-5 pb-10 md:gap-8 md:pt-12 @min-[680px]:px-10 @min-[1040px]:px-14">
+    <main className="@container mx-auto w-full max-w-[972px] wrap-anywhere">
+      <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
         <div className="md:hidden">
           <AppHeader
             project={timeline.task.projectSlug}
@@ -463,16 +370,8 @@ export function TaskTimelineView({
                   to={projectHref}
                   className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
                 >
-                  <Folder
-                    size={13}
-                    className="shrink-0 text-subtle"
-                    aria-hidden="true"
-                  />
                   {timeline.task.projectSlug}
                 </Link>
-                {timeline.lastWorkedOn && (
-                  <LastWorkedOnContext lastWorkedOn={timeline.lastWorkedOn} />
-                )}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -481,15 +380,18 @@ export function TaskTimelineView({
                 slug={timeline.task.slug}
                 className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
               />
+              {/* The menu ends in an empty status element; keep it out of the gap. */}
               {source.capabilities.taskMutations && (
-                <TaskActionsMenu
-                  taskRef={timeline.task.slug}
-                  timeline={timeline}
-                  isArchived={isArchived}
-                  onArchive={onArchive}
-                  onUnarchive={onUnarchive}
-                  className="w-10 rounded-sm bg-transparent"
-                />
+                <div className="flex">
+                  <TaskActionsMenu
+                    taskRef={timeline.task.slug}
+                    timeline={timeline}
+                    isArchived={isArchived}
+                    onArchive={onArchive}
+                    onUnarchive={onUnarchive}
+                    className="w-10 rounded-sm bg-transparent"
+                  />
+                </div>
               )}
             </div>
           </div>
@@ -513,122 +415,18 @@ export function TaskTimelineView({
         <LeftOffPanel
           task={timeline.task}
           sessionCount={sessionCount}
-          docCount={docCount}
           state={timeline.state}
           updatedAt={timeline.stateUpdatedAt}
           stateAuthor={timeline.stateAuthor}
           stale={timeline.stateStale}
           newerCount={countNewerDocs(timeline)}
+          lastWorkedOn={timeline.lastWorkedOn}
           now={now}
           onDocLinkClick={navigateStateDocLink}
         />
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-3.5",
-            docCount > 0 &&
-              "@min-[1040px]:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)]",
-          )}
-        >
-          {docCount > 0 && (
-            <LatestDocs
-              timeline={timeline}
-              now={now}
-              onOpenDoc={openDoc}
-              onViewAll={
-                smallTask
-                  ? undefined
-                  : () => {
-                      setTab("doc");
-                      const button = document.getElementById(
-                        `${activityId}-tab-doc`,
-                      );
-                      button?.focus({ preventScroll: true });
-                      button?.scrollIntoView?.({ block: "start" });
-                    }
-              }
-            />
-          )}
-          <TaskUsage timeline={timeline} now={now} onViewSession={viewSession}>
-            {smallTask && sessions.length > 0 ? activityList(sessions) : null}
-          </TaskUsage>
-        </div>
-        {!smallTask && (
-          <section aria-label="Activity">
-            <div
-              className="flex gap-7 border-b border-line"
-              role="tablist"
-              aria-label="Activity"
-            >
-              {tabs.map(({ id, name }, index) => {
-                const count =
-                  id === "session"
-                    ? sessionCount
-                    : id === "doc"
-                      ? docCount
-                      : undefined;
-                const selected = id === tab;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-label={count === undefined ? name : `${name} ${count}`}
-                    id={`${activityId}-tab-${id}`}
-                    aria-controls={`${activityId}-panel`}
-                    aria-selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    className={cn(
-                      "cursor-pointer scroll-mt-6 border-b-2 pt-2 pb-[11px] text-[13px] leading-4 hover:text-heading",
-                      selected
-                        ? "border-text font-semibold text-heading"
-                        : "border-transparent font-medium text-text-muted",
-                    )}
-                    onClick={() => setTab(id)}
-                    onKeyDown={(event) => {
-                      const next = {
-                        ArrowRight: (index + 1) % tabs.length,
-                        ArrowLeft: (index - 1 + tabs.length) % tabs.length,
-                        Home: 0,
-                        End: tabs.length - 1,
-                      }[event.key];
-                      if (next === undefined) return;
-                      event.preventDefault();
-                      const id = tabs[next]!.id;
-                      setTab(id);
-                      document
-                        .getElementById(`${activityId}-tab-${id}`)
-                        ?.focus();
-                    }}
-                  >
-                    {name}
-                    {count !== undefined && (
-                      <span className="ml-1 font-mono text-[12px] font-normal text-subtle">
-                        {count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              id={`${activityId}-panel`}
-              role="tabpanel"
-              aria-labelledby={`${activityId}-tab-${tab}`}
-              tabIndex={0}
-              className="mt-1"
-            >
-              {tab === "doc" ? (
-                <TaskDocsList
-                  timeline={timeline}
-                  now={now}
-                  onOpenDoc={openDoc}
-                />
-              ) : (
-                activityList(tab === "all" ? roots : sessions)
-              )}
-            </div>
-          </section>
-        )}
+        <LatestDocs timeline={timeline} now={now} onOpenDoc={openDoc} />
+        {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
+        <TaskUsage timeline={timeline} />
       </div>
       <AnimatePresence onExitComplete={() => docTriggerRef.current?.focus()}>
         {selectedDocPath !== null ? (
@@ -678,315 +476,205 @@ function formatTaskDate(iso: string) {
   return Number.isFinite(ms) ? shortDate.format(ms) : "—";
 }
 
-function SessionVolume({
-  root,
-  maxTokens,
+// "192K": whole thousands read faster in a column than one decimal place.
+function roundedTokens(n: number) {
+  return n >= 1000 && n < 1_000_000
+    ? `${Math.round(n / 1000)}K`
+    : formatTokensCompact(n);
+}
+
+const LATEST_SESSION_LIMIT = 4;
+
+function SessionsSection({
+  sessions,
+  now,
 }: {
-  root: SessionRoot;
-  maxTokens: number;
+  sessions: SessionRoot[];
+  now?: Date;
 }) {
-  const { session } = root.item;
-  const parent = freshTokenTotal(session.tokenTotals);
-  const total = groupTokens(root);
-  if (!total) return null;
-  const label = `${total} tokens · ${parent} in this session · ${total - parent} in child sessions`;
+  const [showAll, setShowAll] = useState(false);
   return (
-    <div
-      title={label}
-      aria-label={label}
-      role="img"
-      className="hidden w-[240px] shrink-0 items-center gap-3 @min-[760px]:flex"
+    <TaskSection
+      title="Sessions"
+      action={
+        sessions.length > LATEST_SESSION_LIMIT
+          ? {
+              label: showAll ? "Show fewer" : `All ${sessions.length}`,
+              expanded: showAll,
+              onClick: () => setShowAll(!showAll),
+            }
+          : undefined
+      }
     >
-      <div
-        className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-line"
-        style={{ color: TOOL_COLORS[session.tool] }}
-      >
-        <div
-          className="bg-current"
-          style={{ width: `${(parent / maxTokens) * 100}%` }}
-        />
-        <div
-          className="bg-current opacity-45"
-          style={{ width: `${((total - parent) / maxTokens) * 100}%` }}
-        />
-      </div>
-      <span className="w-11 text-right font-mono text-[12px] leading-4 text-secondary">
-        {total >= 1000 && total < 1_000_000
-          ? `${Math.round(total / 1000)}K`
-          : formatTokensCompact(total)}
-      </span>
-    </div>
+      <ol className="m-0 list-none divide-y divide-line p-0">
+        {(showAll ? sessions : sessions.slice(0, LATEST_SESSION_LIMIT)).map(
+          (root) => (
+            <SessionRow key={root.item.session.id} root={root} now={now} />
+          ),
+        )}
+      </ol>
+    </TaskSection>
   );
 }
 
-function SessionRootRow({
-  id,
-  root,
-  compact,
-  maxTokens,
-  expanded,
-  onToggle,
-  now,
-}: {
-  id: string;
-  root: SessionRoot;
-  compact: boolean;
-  maxTokens: number;
-  expanded: boolean;
-  onToggle: () => void;
-  now?: Date;
-}) {
+function sessionModel(session: SessionTimelineItem["session"]) {
+  return session.model
+    ? formatModelName(session.model)
+    : TOOL_LABELS[session.tool];
+}
+
+// One line per session, in the task list's lanes. The row opens to what only
+// matters once you've picked a session: token split, cost, subagents, resume.
+function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
   const { item, children } = root;
   const { session } = item;
-  const [isHovered, setIsHovered] = useState(false);
-  const [resumeFocused, setResumeFocused] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  const [open, setOpen] = useState(false);
   const title =
     item.sessionName ?? sessionChildTitle(session) ?? "Untitled session";
   const originBadge = item.sessionName && sessionOriginBadge(session);
-  const collapsible = compact && !children.length && !item.fromAnotherMachine;
-  const disclosure = fanOutLabel(children);
-  const canResume = session.origin === "root" && !item.fromAnotherMachine;
-  const command = canResume ? resumeCommand(session) : null;
-  const showResume = command && (isHovered || resumeFocused);
+  const tokens = groupTokens(root);
+  const command =
+    session.origin === "root" && !item.fromAnotherMachine
+      ? resumeCommand(session)
+      : null;
 
   return (
-    <li
-      id={id}
-      tabIndex={-1}
-      className={cn(
-        "relative focus-visible:outline-highlight",
-        compact ? "pt-[14px] not-last:pb-3" : "py-3",
-      )}
-      data-testid="timeline-session-row"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      <div
-        className={cn(
-          "flex items-center",
-          compact ? "gap-2 pt-5" : "gap-3 @min-[580px]:gap-4",
-        )}
-      >
-        <ToolMark tool={session.tool} size={compact ? 12 : 14} />
-        <div className="min-w-0 flex-1">
-          {collapsible ? (
-            <button
-              type="button"
-              className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[12.5px] leading-[17px] hover:text-highlight"
-              aria-expanded={showDetails}
-              onClick={() => setShowDetails(!showDetails)}
-            >
-              <span className={cn(!showDetails && "truncate")}>{title}</span>
-              <ArrowRight
-                size={12}
-                className={cn(
-                  "shrink-0 text-subtle transition-transform motion-reduce:transition-none",
-                  showDetails && "rotate-90",
-                )}
-                aria-hidden="true"
-              />
-            </button>
-          ) : (
-            <div className="text-[14px] font-medium leading-[18px]">
-              {title}
-            </div>
-          )}
-          <div
-            className={cn(
-              "mt-[3px] text-[12px] leading-4 text-subtle",
-              collapsible && !showDetails && "hidden",
-            )}
-          >
-            {session.model && <>{formatModelName(session.model)} · </>}
-            {originBadge && <>{originBadge} · </>}
-            {item.fromAnotherMachine && (
-              <>
-                <span title="The transcript is on another machine">
-                  Other machine
-                </span>{" "}
-                ·{" "}
-              </>
-            )}
-            <span title={formatTokenBreakdown(session.tokenTotals)}>
-              <SessionTokenAndCost session={session} />
-            </span>
-            {children.length > 0 && (
-              <>
-                {" "}
-                ·{" "}
-                <button
-                  type="button"
-                  onClick={onToggle}
-                  aria-expanded={expanded}
-                  aria-label={disclosure.label}
-                  title={disclosure.label}
-                  className="inline-flex cursor-pointer items-center gap-0.5 hover:text-text"
-                >
-                  {disclosure.count}
-                  <ChevronRight
-                    className={cn(
-                      "transition-transform motion-reduce:transition-none",
-                      expanded && "rotate-90",
-                    )}
-                    size={12}
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-        {!compact && <SessionVolume root={root} maxTokens={maxTokens} />}
-        <div
-          className={cn(
-            "flex shrink-0 items-center justify-between",
-            compact
-              ? "absolute inset-x-0 top-[14px] text-[11px] leading-[14px]"
-              : "relative w-16 justify-end font-mono text-[12px] leading-4 [@media(hover:none)]:flex-col [@media(hover:none)]:gap-1",
-          )}
+    <li data-testid="timeline-session-row">
+      <div className="group relative">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
         >
-          <div
+          <span className="flex w-3.5 shrink-0 justify-center self-start pt-[3px]">
+            <ToolMark tool={session.tool} size={13} />
+          </span>
+          <span
             className={cn(
-              "t-text-swap whitespace-nowrap text-subtle",
-              !compact &&
-                showResume &&
-                "is-exit [@media(hover:none)]:opacity-100! [@media(hover:none)]:filter-none! [@media(hover:none)]:transform-none!",
+              "min-w-0 flex-1 text-[14px] leading-5 text-text",
+              !open && "truncate",
             )}
-            data-testid="timeline-row-time"
           >
-            {compact && "Session · "}
-            <time
-              dateTime={item.createdAt}
-              title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
-            >
-              {formatTaskDate(item.createdAt)}
-            </time>
-          </div>
-          {command && (
-            <span
-              data-testid="timeline-row-resume"
-              onFocus={() => setResumeFocused(true)}
-              onBlur={() => setResumeFocused(false)}
-              className={cn(
-                "absolute right-0 t-text-swap font-sans",
-                !compact && "[@media(hover:none)]:static",
-                !showResume &&
-                  "is-exit pointer-events-none [@media(hover:none)]:opacity-100! [@media(hover:none)]:filter-none! [@media(hover:none)]:transform-none! [@media(hover:none)]:pointer-events-auto",
-              )}
-            >
+            {title}
+            {item.fromAnotherMachine && (
+              <span
+                className="ml-2.5 text-[12px] text-subtle"
+                title="The transcript is on another machine"
+              >
+                Other machine
+              </span>
+            )}
+          </span>
+          <span className="hidden w-[150px] shrink-0 truncate text-[13px] leading-5 text-subtle @min-[680px]:block">
+            {sessionModel(session)}
+          </span>
+          <span
+            data-testid="session-tokens"
+            title={`${tokens} tokens`}
+            className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
+          >
+            {tokens > 0 ? roundedTokens(tokens) : "—"}
+          </span>
+          <time
+            data-testid="timeline-row-time"
+            dateTime={item.createdAt}
+            title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
+            className={cn(
+              "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted",
+              command &&
+                !open &&
+                "transition-opacity duration-150 ease-out group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
+            )}
+          >
+            {formatTaskDate(item.createdAt)}
+          </time>
+        </button>
+        {/* Resume takes the date's slot. Touch has no hover: open the row. */}
+        {command && !open && (
+          <span
+            data-testid="timeline-row-resume"
+            className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 opacity-0 transition-opacity duration-150 ease-out group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:hidden"
+          >
+            <CopyPromptButton
+              label="Resume"
+              copyLabel="Copy resume command"
+              value={command}
+              className="h-6 w-16 justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
+            />
+          </span>
+        )}
+      </div>
+      <Reveal open={open}>
+        <div className="pb-3.5 pl-[26px] @min-[680px]:pl-[34px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+            <p className="m-0 text-[13px] leading-5 text-text-muted">
+              <span className="@min-[680px]:hidden">
+                {sessionModel(session)} ·{" "}
+              </span>
+              {originBadge && <>{originBadge} · </>}
+              <span title={formatTokenBreakdown(session.tokenTotals)}>
+                {sessionTokenLine(session)}
+                <SessionCostSuffix session={session} />
+              </span>
+              {children.length > 0 && <> · {fanOutLabel(children)}</>}
+            </p>
+            {command && (
               <CopyPromptButton
-                label="Resume"
+                label="Copy resume command"
                 copyLabel="Copy resume command"
                 value={command}
-                className="h-[24px] w-16 rounded-sm text-[11px] justify-center [&_.t-icon-swap]:hidden"
+                className="border-0! bg-transparent p-0! text-[13px] font-medium leading-5 text-highlight [&_.t-icon-swap]:hidden!"
               />
-            </span>
+            )}
+          </div>
+          {children.length > 0 && (
+            <ul className="mt-2 mb-0 ml-0 list-none border-l border-line pl-4!">
+              {children.map((child) => (
+                <ChildSessionRow key={child.session.id} item={child} />
+              ))}
+            </ul>
           )}
         </div>
-      </div>
-      {children.length > 0 && (
-        <SubagentGroup childItems={children} expanded={expanded} />
-      )}
+      </Reveal>
     </li>
   );
 }
 
-// Shared "Smooth ease out" curve — the transitions.dev token also used by the
-// doc viewer sheet, so panel-style reveals across the app feel of a piece.
-const subagentLaneEase: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-function SubagentGroup({
-  childItems,
-  expanded,
-}: {
-  childItems: SessionTimelineItem[];
-  expanded: boolean;
-}) {
-  const shouldReduceMotion = useReducedMotion();
-  return (
-    <div className="ml-[30px]">
-      <AnimatePresence initial={false}>
-        {expanded ? (
-          <motion.div
-            key="lane"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              shouldReduceMotion
-                ? { duration: 0 }
-                : { duration: 0.24, ease: subagentLaneEase }
-            }
-            // The height tween needs overflow:hidden, but that also clips each
-            // child row's leftward hover bleed (-ml-3). Widen the clip box with
-            // matching horizontal padding + negative margin so the bleed shows.
-            className="px-3 -mx-3"
-            style={{ overflow: "hidden" }}
-          >
-            <ul className="list-none m-0 p-0 mt-2 flex flex-col gap-1">
-              {childItems.map((child) => (
-                <SubagentChildRow
-                  key={`session:${child.session.id}`}
-                  item={child}
-                />
-              ))}
-            </ul>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// One compact child row inside a subagent lane. Leads with the subagent type
-// (or the spawned session's name), tags spawned sessions, and demotes model +
-// token spend to a single muted meta line.
-function SubagentChildRow({ item }: { item: SessionTimelineItem }) {
+function ChildSessionRow({ item }: { item: SessionTimelineItem }) {
   const { session } = item;
-  const isSpawned = session.origin === "spawned";
-  const title =
-    item.sessionName ??
-    sessionChildTitle(session) ??
-    truncatePath(session.transcriptPath);
-  const tokenLine = sessionTokenLine(session);
-  const metaPrefix = [
-    session.model ? formatModelName(session.model) : null,
-    tokenLine,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  // The kind badge only earns its place when the row leads with the session's
-  // own captured name. For a nameless child the title is already derived from
-  // the origin/type (sessionChildTitle), so the badge would just repeat it.
-  const kindBadge = item.sessionName
-    ? isSpawned
+  const title = item.sessionName ?? sessionChildTitle(session);
+  // A nameless child's title already comes from its type, so it needs no tag.
+  const kind = item.sessionName
+    ? session.origin === "spawned"
       ? "spawned"
-      : (session.subagentType ?? null)
+      : (session.subagentType ?? "subagent")
     : null;
-
+  const tokens = freshTokenTotal(session.tokenTotals);
   return (
-    <li className="grid grid-cols-[1rem_minmax(0,1fr)] gap-2.5 items-start py-1.5 hover:bg-surface">
-      <div className="flex justify-center pt-px">
-        <ToolMark tool={session.tool} size={13} />
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[13px] font-semibold text-text">{title}</span>
-          {kindBadge ? (
-            <span className="inline-flex items-center font-mono text-[9px] font-bold uppercase tracking-wider leading-relaxed px-1.5 rounded text-chip-text bg-chip-bg border border-chip-border">
-              {kindBadge}
-            </span>
-          ) : null}
-        </div>
-        <div
-          className="mt-1 font-mono text-[10.5px] text-text-muted tabular-nums wrap-anywhere"
-          title={formatTokenBreakdown(session.tokenTotals)}
-        >
-          {metaPrefix}
-          <SessionCostSuffix session={session} />
-        </div>
-      </div>
+    <li
+      className="flex items-baseline gap-3 py-1.5 text-[13px] leading-5 @min-[680px]:gap-5"
+      title={formatTokenBreakdown(session.tokenTotals)}
+    >
+      {/* A subagent's name is often its whole prompt: one line. */}
+      <span className="flex min-w-0 flex-1 gap-1 text-secondary">
+        <span className="truncate" title={item.sessionName ?? undefined}>
+          {title ?? "Untitled session"}
+        </span>
+        {kind && <span className="shrink-0 text-subtle">· {kind}</span>}
+      </span>
+      <span className="hidden w-[150px] shrink-0 truncate text-subtle @min-[680px]:block">
+        {sessionModel(session)}
+      </span>
+      <span className="w-10 shrink-0 text-right font-mono text-[11px] text-subtle @min-[680px]:w-14">
+        {tokens > 0 ? roundedTokens(tokens) : "—"}
+      </span>
+      <time
+        dateTime={item.createdAt}
+        className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] text-subtle"
+      >
+        {formatTaskDate(item.createdAt)}
+      </time>
     </li>
   );
 }
@@ -994,28 +682,40 @@ function SubagentChildRow({ item }: { item: SessionTimelineItem }) {
 export function LeftOffPanel({
   task,
   sessionCount = 0,
-  docCount = 0,
   state,
   updatedAt,
   stateAuthor,
   stale,
   newerCount = 0,
+  lastWorkedOn,
   now,
   onDocLinkClick,
 }: {
   task?: TaskTimeline["task"];
   sessionCount?: number;
-  docCount?: number;
   state?: ParsedStateMd;
   updatedAt?: string;
   stateAuthor?: StateAuthor;
   stale?: boolean;
   newerCount?: number;
+  lastWorkedOn?: LastWorkedOn;
   now?: Date;
   onDocLinkClick?: (event: MouseEvent<HTMLElement>) => void;
 }) {
-  const hasFooter = Boolean(updatedAt || stateAuthor || stale || newerCount);
-  const showNext = !state || Boolean(state.nextStep);
+  if (!state)
+    return (
+      <NoStateStrip
+        task={task}
+        sessionCount={sessionCount}
+        lastWorkedOn={lastWorkedOn}
+      />
+    );
+  // Newer docs are counted beside the Docs heading; this covers the rest.
+  const changedSince = Boolean(stale) && newerCount === 0;
+  const hasSource = Boolean(
+    updatedAt || stateAuthor || lastWorkedOn || changedSince,
+  );
+  const showNext = Boolean(state.nextStep);
   const author = stateAuthor && TOOL_LABELS[stateAuthor.tool];
   const model = stateAuthor?.model && formatModelName(stateAuthor.model);
   const authorLabel = `Last written by ${author}${model ? ` · ${model}` : ""}`;
@@ -1024,116 +724,56 @@ export function LeftOffPanel({
       data-testid="state-card"
       aria-label="Current state"
       onClick={onDocLinkClick}
-      className="flex flex-col gap-[18px] rounded-[10px] bg-state p-5 @min-[580px]:px-[26px] @min-[580px]:py-6 @min-[1040px]:flex-row @min-[1040px]:gap-10"
+      className="flex flex-col gap-6 @min-[820px]:flex-row @min-[820px]:gap-10"
     >
-      <div className="flex min-w-0 max-w-[720px] flex-col gap-3 text-[13px] leading-[21px] text-secondary @min-[1040px]:basis-[720px]">
-        {state ? (
-          <>
-            {state.summary && (
-              <h2
-                className="state-inline m-0 text-[17px] font-semibold leading-[25px] text-heading"
-                dangerouslySetInnerHTML={{ __html: state.summary }}
-              />
-            )}
-            {state.currentState.length > 0 && (
-              <div
-                className="left-off-prose"
-                dangerouslySetInnerHTML={{
-                  __html: state.currentState.join("\n"),
-                }}
-              />
-            )}
-            {(
-              [
-                ["Decisions made", state.decisions],
-                ["Open questions", state.openQuestions],
-              ] as const
-            ).map(
-              ([label, entries]) =>
-                entries.length > 0 && (
-                  <div key={label}>
-                    <h3 className="mb-1 font-semibold text-text">{label}</h3>
-                    <ul className="list-disc space-y-1 pl-4 marker:text-subtle">
-                      {entries.map((entry, i) => (
-                        <li
-                          key={i}
-                          className="state-inline"
-                          dangerouslySetInnerHTML={{ __html: entry }}
-                        />
-                      ))}
-                    </ul>
-                  </div>
-                ),
-            )}
-          </>
-        ) : (
-          <>
-            <h2 className="m-0 text-[17px] font-semibold leading-[25px] text-text-muted">
-              No state yet
-            </h2>
-            <p className="m-0">
-              State gets written when a session wraps up.
-              {sessionCount + docCount > 0 &&
-                ` This task has ${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} and ${docCount} ${docCount === 1 ? "doc" : "docs"}.`}
-            </p>
-          </>
+      <div className="flex min-w-0 flex-col gap-3 text-[13px] leading-[21px] text-secondary @min-[820px]:flex-1 @min-[820px]:max-w-[540px]">
+        {state.summary && (
+          <h2
+            className="state-inline m-0 text-[17px] font-semibold leading-[25px] text-heading"
+            dangerouslySetInnerHTML={{ __html: state.summary }}
+          />
         )}
-      </div>
-      {(showNext || hasFooter) && (
-        <div className="flex flex-col gap-2.5 border-t border-line pt-4 @min-[580px]:flex-row @min-[580px]:flex-wrap @min-[580px]:items-baseline @min-[580px]:gap-3.5 @min-[1040px]:min-w-[300px] @min-[1040px]:flex-1 @min-[1040px]:flex-col @min-[1040px]:flex-nowrap @min-[1040px]:items-stretch @min-[1040px]:gap-2.5 @min-[1040px]:border-t-0 @min-[1040px]:border-l @min-[1040px]:pt-0 @min-[1040px]:pl-7">
-          {showNext && (
-            <>
-              <h3 className="m-0 text-[12px] font-medium leading-4 text-highlight">
-                Next
-              </h3>
-              {state?.nextStep ? (
-                <div
-                  data-testid="state-next-step"
-                  className="left-off-prose min-w-0 text-[15px] font-medium leading-[22px]"
-                  dangerouslySetInnerHTML={{ __html: state.nextStep }}
-                />
-              ) : (
-                <>
-                  <p className="m-0 text-[15px] font-medium leading-[22px]">
-                    Ask an agent to write the state, or re-enter and it will
-                    offer to.
-                  </p>
-                  {task && (
-                    <CopyPromptButton
-                      label="Copy state prompt"
-                      copyLabel="Copy state prompt"
-                      value={`Write the state for the eqnx task "${task.title}" (${task.slug}) using the task's sessions and docs. Include the current state and next step.`}
-                      className="mt-auto w-fit rounded-sm border-border-strong! bg-transparent px-3 py-[7px] text-[12px] font-medium leading-4 text-text hover:text-highlight [&_.t-icon-swap]:hidden"
+        {state.currentState.length > 0 && (
+          <div
+            className="left-off-prose"
+            dangerouslySetInnerHTML={{
+              __html: state.currentState.join("\n"),
+            }}
+          />
+        )}
+        {(
+          [
+            ["Decisions made", state.decisions],
+            ["Open questions", state.openQuestions],
+          ] as const
+        ).map(
+          ([label, entries]) =>
+            entries.length > 0 && (
+              <div key={label}>
+                <h3 className="mb-1 font-semibold text-text">{label}</h3>
+                <ul className="list-disc space-y-1 pl-4 marker:text-subtle">
+                  {entries.map((entry, i) => (
+                    <li
+                      key={i}
+                      className="state-inline"
+                      dangerouslySetInnerHTML={{ __html: entry }}
                     />
-                  )}
-                </>
-              )}
-            </>
-          )}
-          {state && hasFooter && (
-            <div
-              data-testid="state-context"
-              className="flex flex-wrap gap-x-3 gap-y-1.5 text-[12px] leading-4 text-subtle @min-[580px]:ml-auto @min-[1040px]:mt-auto @min-[1040px]:ml-0 @min-[1040px]:flex-col @min-[1040px]:pt-2.5"
-            >
-              {(newerCount > 0 || stale) && (
-                <span
-                  data-testid="state-stale-badge"
-                  role="status"
-                  className="inline-flex items-center gap-1.5 text-amber"
-                >
-                  <span
-                    className="size-1.5 shrink-0 rounded-full bg-amber"
-                    aria-hidden="true"
-                  />
-                  {newerCount > 0
-                    ? `${newerCount} ${newerCount === 1 ? "doc" : "docs"} newer than this`
-                    : "Docs changed since snapshot"}
-                </span>
-              )}
+                  ))}
+                </ul>
+              </div>
+            ),
+        )}
+        {hasSource && (
+          <div
+            data-testid="state-context"
+            className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 pt-1 text-[12px] leading-4 text-subtle"
+          >
+            {(updatedAt || author) && (
               <span>
+                Written
                 {updatedAt && (
                   <>
-                    Written{" "}
+                    {" "}
                     <time
                       dateTime={updatedAt}
                       data-testid="state-recency"
@@ -1143,20 +783,98 @@ export function LeftOffPanel({
                     </time>
                   </>
                 )}
-                {updatedAt && author && " · "}
                 {author && (
-                  <span
-                    data-testid="state-author"
-                    aria-label={authorLabel}
-                    title={authorLabel}
-                  >
-                    {model || author}
-                  </span>
+                  <>
+                    {" by "}
+                    <span
+                      data-testid="state-author"
+                      aria-label={authorLabel}
+                      title={authorLabel}
+                    >
+                      {model || author}
+                    </span>
+                  </>
                 )}
               </span>
-            </div>
-          )}
+            )}
+            {lastWorkedOn && (
+              <LastWorkedOnContext lastWorkedOn={lastWorkedOn} />
+            )}
+            {changedSince && (
+              <span
+                data-testid="state-stale-badge"
+                role="status"
+                className="inline-flex items-center gap-1.5 text-amber"
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-amber"
+                  aria-hidden="true"
+                />
+                Docs changed since snapshot
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {showNext && (
+        <div className="flex flex-col gap-2.5 border-t border-line pt-4 @min-[820px]:w-[280px] @min-[820px]:shrink-0 @min-[820px]:border-t-0 @min-[820px]:border-l @min-[820px]:pt-0 @min-[820px]:pl-6">
+          <h3 className="m-0 text-[12px] font-medium leading-4 text-highlight">
+            Next
+          </h3>
+          <div
+            data-testid="state-next-step"
+            className="left-off-prose min-w-0 text-[15px] font-medium leading-[22px]"
+            dangerouslySetInnerHTML={{ __html: state.nextStep ?? "" }}
+          />
         </div>
+      )}
+    </section>
+  );
+}
+
+// Without a state there is nothing to summarise, so the card shrinks to one
+// line: why it's empty, and the prompt that fills it.
+function NoStateStrip({
+  task,
+  sessionCount,
+  lastWorkedOn,
+}: {
+  task?: TaskTimeline["task"];
+  sessionCount: number;
+  lastWorkedOn?: LastWorkedOn;
+}) {
+  const reason =
+    sessionCount === 0
+      ? "No session has wrapped up yet"
+      : sessionCount === 1
+        ? "One session ran without wrapping up"
+        : `${sessionCount} sessions ran without wrapping up`;
+  return (
+    <section
+      data-testid="state-card"
+      aria-label="Current state"
+      className="flex flex-col items-start gap-3 rounded-[10px] border border-dashed border-border-strong px-[18px] py-3.5 @min-[580px]:flex-row @min-[580px]:items-center @min-[580px]:gap-3.5"
+    >
+      <span
+        aria-hidden="true"
+        className="hidden size-1.5 shrink-0 rounded-full bg-subtle @min-[580px]:block"
+      />
+      <p className="m-0 min-w-0 flex-1 text-[13px] leading-5 text-secondary">
+        <span className="font-medium text-text">No state yet.</span> {reason},
+        so there’s no summary or Next step to show.
+      </p>
+      {lastWorkedOn && (
+        <span className="text-[12px] leading-4 text-subtle">
+          <LastWorkedOnContext lastWorkedOn={lastWorkedOn} />
+        </span>
+      )}
+      {task && (
+        <CopyPromptButton
+          label="Copy state prompt"
+          copyLabel="Copy state prompt"
+          value={`Write the state for the eqnx task "${task.title}" (${task.slug}) using the task's sessions and docs. Include the current state and next step.`}
+          className="shrink-0 rounded-sm border-border-strong! bg-transparent px-3 py-[7px] text-[12px] font-medium leading-4 text-text hover:text-highlight [&_.t-icon-swap]:hidden"
+        />
       )}
     </section>
   );
@@ -1168,63 +886,36 @@ function LastWorkedOnContext({
   lastWorkedOn: LastWorkedOn;
 }) {
   const { copied, copy } = useClipboardCopy();
-  const content = (
-    <>
-      {branch ? (
-        // Confirm the copy in the icon slot, so the branch name stays put
-        // and the line keeps its width.
-        <span
-          className="t-icon-swap shrink-0 place-items-center"
-          data-state={copied ? "b" : "a"}
-          aria-hidden="true"
-        >
-          <span className="t-icon inline-flex" data-icon="a">
-            <GitBranch
-              size={13}
-              className="text-tag-doc"
-              data-testid="last-work-icon"
-            />
-          </span>
-          <span className="t-icon inline-flex" data-icon="b">
-            <Check size={13} className="text-highlight" />
-          </span>
-        </span>
-      ) : (
-        <GitBranch
-          size={13}
-          className="shrink-0 text-tag-doc"
-          data-testid="last-work-icon"
-          aria-hidden="true"
-        />
-      )}
-      {branch && <span>{branch}</span>}
-      {worktree && (
-        <span>
-          {branch && "· "}
-          {worktree}
-        </span>
-      )}
-    </>
-  );
-  return branch ? (
+  if (!branch)
+    return (
+      <span
+        data-testid="last-work-context"
+        className="font-mono"
+        title={`Last worked on ${worktree}`}
+      >
+        {worktree}
+      </span>
+    );
+  return (
     <button
       type="button"
       data-testid="last-work-context"
-      className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 text-left hover:text-highlight"
+      className="cursor-pointer text-left font-mono hover:text-highlight"
       aria-label={copied ? `Copied branch ${branch}` : `Copy branch ${branch}`}
-      title={`Copy branch ${branch}`}
+      title={`Last worked on ${branch} · click to copy`}
       onClick={() => void copy(branch)}
     >
-      {content}
+      {branch}
+      {worktree && ` · ${worktree}`}
+      {/* After the name, so the branch stays put and readable. */}
+      {copied && (
+        <Check
+          size={12}
+          className="ml-1.5 inline-block align-[-1px] text-highlight"
+          aria-hidden="true"
+        />
+      )}
     </button>
-  ) : (
-    <span
-      data-testid="last-work-context"
-      className="inline-flex min-w-0 items-center gap-1.5"
-      title={`Last worked on ${worktree}`}
-    >
-      {content}
-    </span>
   );
 }
 
@@ -1286,19 +977,6 @@ function sessionCostUsd(
   >,
 ): number | null {
   return costFromSessions([session]).totalUsd;
-}
-
-function SessionTokenAndCost({
-  session,
-}: {
-  session: SessionTimelineItem["session"];
-}) {
-  return (
-    <>
-      {sessionTokenLine(session)}
-      <SessionCostSuffix session={session} />
-    </>
-  );
 }
 
 function SessionCostSuffix({

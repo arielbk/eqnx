@@ -38,6 +38,11 @@ test("shows only the short code and connects this tab after terminal approval", 
   );
   await act(async () => {});
   expect(screen.getByText("eqnx pair ABCD-1234")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Copy eqnx pair ABCD-1234" }),
+  ).toBeVisible();
+  expect(screen.getByText("Waiting for you to approve it…")).toBeVisible();
+  expect(screen.getByText("Code lasts 5 min")).toBeVisible();
   expect(document.body.textContent).not.toContain(secret);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1_000);
@@ -80,6 +85,9 @@ test("expires the command and cancels polling when leaving the page", async () =
     await vi.advanceTimersByTimeAsync(1_000);
   });
   expect(screen.getByText(/This command has expired/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Get pairing command" }),
+  ).toBeVisible();
   expect(
     screen.queryByText("eqnx pair ABCD-1234"),
   ).not.toBeInTheDocument();
@@ -132,7 +140,8 @@ test("leaving a waiting page aborts its request and stops future polls", async (
 test("an unavailable local service shows installation before offering pairing", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
   render(<BrowserPairing source={new LocalTraceSource("http://127.0.0.1:4317")} onApproved={vi.fn()} />);
-  expect(await screen.findByText(/npm install -g @eqnx\/cli/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Check connection" })).toBeVisible();
+  expect(await screen.findByText("npm install -g @eqnx/cli")).toBeVisible();
+  expect(screen.getByText("EQNX isn’t running on this Mac")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Get pairing command" })).not.toBeInTheDocument();
 });

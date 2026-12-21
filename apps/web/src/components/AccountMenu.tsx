@@ -34,6 +34,7 @@ import {
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
 import { SuccessCheckIcon } from "./icons.tsx";
+import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
 
 /**
@@ -52,18 +53,33 @@ import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
  * on-demand sync belongs to `eqnx sync`. Signing in and out are the
  * exceptions, because a terminal was previously the only way to do either.
  */
-export function AccountMenu({ now }: { now?: Date }) {
+export function AccountMenu({
+  now,
+  variant = "default",
+}: {
+  now?: Date;
+  /**
+   * `"bare"` renders the trigger as the sidebar footer's borderless 28x28 icon
+   * button; the default is the bordered round header button.
+   */
+  variant?: "default" | "bare";
+}) {
   const { data, isError } = useSyncStatus();
   const account = isError ? unreachable() : describeAccount(data, now);
 
   return (
     <Dropdown>
       <DropdownTrigger
-        className="relative inline-flex items-center justify-center size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors cursor-pointer"
+        className={cn(
+          "relative inline-flex items-center justify-center cursor-pointer",
+          variant === "bare"
+            ? "size-7 rounded-md border-0 bg-transparent text-subtle hover:text-heading"
+            : "size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors",
+        )}
         aria-label={account.triggerLabel}
         data-sync-state={account.state}
       >
-        <CircleUser size={16} aria-hidden="true" />
+        <CircleUser size={variant === "bare" ? 15 : 16} aria-hidden="true" />
         <SyncIndicator state={account.state} />
       </DropdownTrigger>
       <DropdownContent
@@ -99,6 +115,10 @@ export function AccountMenu({ now }: { now?: Date }) {
           </p>
         </div>
         <AccountBody account={account} />
+        <div className={cn(SECTION, "flex flex-col gap-1.5")}>
+          <p className="m-0 text-meta text-text-muted">Theme</p>
+          <ThemeSwitch />
+        </div>
       </DropdownContent>
     </Dropdown>
   );

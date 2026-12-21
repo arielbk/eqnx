@@ -14,7 +14,12 @@ import React from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { TaskSummary, TokenTotals } from "@trace/core";
-import { FilterBar, TaskList, TasksPage } from "./TasksPage.tsx";
+import {
+  ProjectFilter,
+  TaskList,
+  TasksPage,
+  ViewToggle,
+} from "./TasksPage.tsx";
 import {
   ARCHIVE_EXIT_MS,
   ARCHIVE_SUCCESS_HOLD_MS,
@@ -160,7 +165,7 @@ describe("TasksPage", () => {
 
     expect(await screen.findByText("No tasks in this view.")).toBeVisible();
     expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "All projects" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "0 open" })).toHaveAttribute(
       "href",
       "/tasks",
     );
@@ -189,18 +194,28 @@ describe("TasksPage", () => {
       await screen.findByRole("button", { name: "Unarchive Past task" }),
     ).toBeVisible();
     expect(screen.queryByText("Active task")).not.toBeInTheDocument();
-    expect(screen.queryByText("Show archived")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "June 2020" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "1 open" })).toHaveAttribute(
+      "href",
+      "/tasks",
+    );
   });
 
-  test("the rail shortcut focuses search and filters Next steps and descriptions", async () => {
+  test("the archive searches Next steps and descriptions", async () => {
     const tasks = [
       summary({
         id: "one",
         title: "First task",
         description: "Original purpose",
         nextStep: "Ship release",
+        archivedAt: "2020-06-01T00:00:00.000Z",
       }),
-      summary({ id: "two", title: "Second task", description: "Draft ideas" }),
+      summary({
+        id: "two",
+        title: "Second task",
+        description: "Draft ideas",
+        archivedAt: "2020-06-02T00:00:00.000Z",
+      }),
     ];
     vi.stubGlobal(
       "fetch",
@@ -208,14 +223,14 @@ describe("TasksPage", () => {
         Response.json(url === "/api/tasks" ? tasks : {}),
       ),
     );
-    render(<TasksPage />, { wrapper: makeQueryWrapper(["/tasks#search"]) });
+    render(<TasksPage archived />, {
+      wrapper: makeQueryWrapper(["/archived"]),
+    });
 
     const search = await screen.findByRole("searchbox", {
-      name: "Search tasks",
+      name: "Search archived tasks",
     });
-    expect(search).toHaveFocus();
-    expect(screen.getByText("Ship release")).toBeInTheDocument();
-    expect(screen.queryByText("Original purpose")).not.toBeInTheDocument();
+    await screen.findByText("First task");
     fireEvent.change(search, { target: { value: "  RELEASE " } });
     expect(screen.queryByText("Second task")).not.toBeInTheDocument();
     expect(screen.getByText("First task")).toBeInTheDocument();
@@ -415,17 +430,15 @@ describe("TasksPage", () => {
     // consume their own body (a shared Response can only be read once).
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockImplementation((url: string) =>
-          Promise.resolve(
-            url === "/api/tasks"
-              ? new Response(JSON.stringify(tasks), { status: 200 })
-              : new Response(JSON.stringify({ state: "logged-out" }), {
-                  status: 200,
-                }),
-          ),
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve(
+          url === "/api/tasks"
+            ? new Response(JSON.stringify(tasks), { status: 200 })
+            : new Response(JSON.stringify({ state: "logged-out" }), {
+                status: 200,
+              }),
         ),
+      ),
     );
 
     const { container } = render(<TasksPage />, {
@@ -447,17 +460,15 @@ describe("TasksPage", () => {
     // Keep the tasks query slow so the skeleton shows; let sync-status resolve.
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockImplementation((url: string) =>
-          url === "/api/tasks"
-            ? tasksPending
-            : Promise.resolve(
-                new Response(JSON.stringify({ state: "logged-out" }), {
-                  status: 200,
-                }),
-              ),
-        ),
+      vi.fn().mockImplementation((url: string) =>
+        url === "/api/tasks"
+          ? tasksPending
+          : Promise.resolve(
+              new Response(JSON.stringify({ state: "logged-out" }), {
+                status: 200,
+              }),
+            ),
+      ),
     );
 
     const { container } = render(<TasksPage />, {
@@ -486,17 +497,15 @@ describe("TasksPage", () => {
     ];
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockImplementation((url: string) =>
-          Promise.resolve(
-            url === "/api/tasks"
-              ? new Response(JSON.stringify(tasks), { status: 200 })
-              : new Response(JSON.stringify({ state: "logged-out" }), {
-                  status: 200,
-                }),
-          ),
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve(
+          url === "/api/tasks"
+            ? new Response(JSON.stringify(tasks), { status: 200 })
+            : new Response(JSON.stringify({ state: "logged-out" }), {
+                status: 200,
+              }),
         ),
+      ),
     );
     render(<TasksPage />, { wrapper: makeQueryWrapper() });
     await screen.findByText("CLI work");
@@ -553,17 +562,15 @@ describe("TasksPage", () => {
     ];
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockImplementation((url: string) =>
-          Promise.resolve(
-            url === "/api/tasks"
-              ? new Response(JSON.stringify(tasks), { status: 200 })
-              : new Response(JSON.stringify({ state: "logged-out" }), {
-                  status: 200,
-                }),
-          ),
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve(
+          url === "/api/tasks"
+            ? new Response(JSON.stringify(tasks), { status: 200 })
+            : new Response(JSON.stringify({ state: "logged-out" }), {
+                status: 200,
+              }),
         ),
+      ),
     );
 
     render(<TasksPage />, {
@@ -573,9 +580,8 @@ describe("TasksPage", () => {
     expect(await screen.findByText("Main checkout task")).toBeInTheDocument();
     expect(screen.getByText("Worktree task")).toBeInTheDocument();
     expect(screen.queryByText("Other project task")).not.toBeInTheDocument();
-    const breadcrumb = screen.getByRole("navigation", { name: "Primary" });
-    expect(breadcrumb).toHaveTextContent(/EQNX\s*\/\s*alpha-app/);
-    expect(breadcrumb).not.toHaveTextContent("project-alpha");
+    expect(screen.getByRole("heading", { name: "alpha-app" })).toBeVisible();
+    expect(document.body).not.toHaveTextContent("project-alpha");
   });
 
   test("clicking archive fires POST to the archive endpoint after the settle time", async () => {
@@ -686,53 +692,36 @@ describe("TasksPage", () => {
     expect(rowFor("Web work")).not.toHaveClass("is-collapsed");
   });
 
-  test("with archived tasks shown, archiving keeps the row and turns it into an archived row", async () => {
-    const active = [
-      summary({ id: "task-1", slug: "cli-work", title: "CLI work" }),
+  test("archived tasks stay out of the list, behind a link that keeps the project", async () => {
+    const tasks = [
+      summary({ id: "open", title: "Open task" }),
+      summary({
+        id: "done",
+        title: "Done task",
+        archivedAt: "2020-06-01T00:00:00.000Z",
+      }),
     ];
-    let archived = false;
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url === "/api/tasks") {
-        const tasks = archived
-          ? [{ ...active[0]!, archivedAt: "2026-01-01T00:00:00.000Z" }]
-          : active;
-        return Promise.resolve(
-          new Response(JSON.stringify(tasks), { status: 200 }),
-        );
-      }
-      if (url === "/api/tasks/cli-work/archive") archived = true;
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            id: "task-1",
-            archivedAt: "2026-01-01T00:00:00.000Z",
-          }),
-          { status: 200 },
-        ),
-      );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url === "/api/tasks" ? tasks : {}),
+      ),
+    );
+    render(<TasksPage />, {
+      wrapper: makeQueryWrapper(["/tasks?project=trace-v2"]),
     });
-    vi.stubGlobal("fetch", fetchMock);
 
-    const { container } = render(<TasksPage />, {
-      wrapper: makeQueryWrapper(),
-    });
-    await screen.findByText("CLI work");
-    fireEvent.click(screen.getByRole("switch", { name: "Show archived" }));
-
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Archive CLI work" }));
-    await act(() => vi.advanceTimersByTimeAsync(ARCHIVE_SUCCESS_HOLD_MS + 1));
-    const row = container.querySelector("li.task-row")!;
-    expect(row).not.toHaveClass("is-collapsed");
-
-    await act(() => vi.advanceTimersByTimeAsync(ARCHIVE_EXIT_MS));
-    vi.useRealTimers();
-    await waitFor(() => expect(row).toHaveClass("task-row-archived"));
-    expect(row).not.toHaveClass("is-collapsed");
-    expect(row).toHaveAttribute("data-archive-phase", "idle");
+    expect(await screen.findByText("Open task")).toBeVisible();
+    expect(screen.queryByText("Done task")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "trace-v2" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "1 archived" })).toHaveAttribute(
+      "href",
+      "/archived?project=trace-v2",
+    );
+    // One project leaves nothing to group by.
     expect(
-      screen.getByRole("button", { name: "Unarchive CLI work" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("group", { name: "Group tasks by" }),
+    ).not.toBeInTheDocument();
   });
 
   test("clicking pin POSTs to the pin endpoint and the row moves into the Pinned section", async () => {
@@ -842,8 +831,8 @@ describe("TasksPage", () => {
   });
 });
 
-describe("TaskList rendering — flat recency-first", () => {
-  test("renders all tasks in a single flat list sorted by lastActivityAt desc", () => {
+describe("TaskList rendering", () => {
+  test("keeps every task visible, sorted by lastActivityAt desc within its group", () => {
     const tasks: TaskSummary[] = [
       summary({
         id: "a",
@@ -876,7 +865,7 @@ describe("TaskList rendering — flat recency-first", () => {
     expect(idxC).toBeLessThan(idxA);
   });
 
-  test("each row carries a project chip with the persisted project slug", () => {
+  test("each row carries a project lane with the persisted project slug", () => {
     const tasks: TaskSummary[] = [
       summary({
         id: "task-1",
@@ -921,10 +910,11 @@ describe("TaskList rendering — flat recency-first", () => {
 
     expect(html).toContain("CLI work");
     expect(html).toContain('href="/task/task-1"');
-    // Relative time (old timestamp falls back to absolute date).
-    expect(html).toContain("Mar 15, 2020");
+    // An old timestamp compacts to month + year; the full date is in the title.
+    expect(html).toContain("Mar &#x27;20");
+    expect(html).toMatch(/title="Last active Mar 1[45], 2020/);
     // The visible figure is fresh spend (input + output).
-    expect(html).toContain("81.1K");
+    expect(html).toContain("81K");
     expect(html).not.toContain("16.3M");
     // The full breakdown is available on hover.
     expect(html).toContain("total 16317514");
@@ -984,12 +974,13 @@ describe("TaskList rendering — flat recency-first", () => {
     expect(html).not.toContain("task-row-slug");
   });
 
-  test("renders a description below the title when present, clamped to 2 lines", () => {
+  test("renders a description below the title of a task touched this week", () => {
     const tasks: TaskSummary[] = [
       summary({
         id: "task-1",
         title: "CLI work",
         description: "Improve the CLI startup time",
+        lastActivityAt: new Date().toISOString(),
       }),
     ];
 
@@ -1004,6 +995,35 @@ describe("TaskList rendering — flat recency-first", () => {
     expect(html).toContain("task-row-description");
   });
 
+  test("a next step takes the description's place; a blank one does not", () => {
+    const now = new Date().toISOString();
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <TaskList
+          tasks={[
+            summary({
+              id: "a",
+              title: "A",
+              description: "What A is",
+              nextStep: "Ship A",
+              lastActivityAt: now,
+            }),
+            summary({
+              id: "b",
+              title: "B",
+              description: "What B is",
+              nextStep: "  ",
+              lastActivityAt: now,
+            }),
+          ]}
+        />
+      </MemoryRouter>,
+    );
+    expect(html).toContain("Ship A");
+    expect(html).not.toContain("What A is");
+    expect(html).toContain("What B is");
+  });
+
   test("renders no description element when description is absent", () => {
     const tasks: TaskSummary[] = [summary({ id: "task-1", title: "CLI work" })];
 
@@ -1016,152 +1036,49 @@ describe("TaskList rendering — flat recency-first", () => {
     expect(html).not.toContain("task-row-description");
   });
 
-  test("archived rows carry the Archived badge and the task-row-archived class", () => {
-    const tasks: TaskSummary[] = [
-      summary({
-        id: "task-1",
-        title: "CLI work",
-        archivedAt: "2026-06-04T20:00:00.000Z",
-      }),
-    ];
-
+  test("shows no agent or docs icons on the row", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain("task-row-archived");
-    expect(html).toContain("archived-badge");
-  });
-
-  test("shows Claude avatar when agentTools includes claude", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", agentTools: ["claude"] }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('aria-label="Claude"');
-    expect(html).not.toContain('aria-label="Codex"');
-  });
-
-  test("shows Codex avatar when agentTools includes codex", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", agentTools: ["codex"] }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('aria-label="Codex"');
-    expect(html).not.toContain('aria-label="Claude"');
-  });
-
-  test("shows Cursor avatar when agentTools includes cursor", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", agentTools: ["cursor"] }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('aria-label="Cursor"');
-    expect(html).toContain("agent-avatar-cursor");
-    expect(html).not.toContain('aria-label="Claude"');
-    expect(html).not.toContain('aria-label="Codex"');
-  });
-
-  test("shows all three avatars when agentTools has claude, codex and cursor", () => {
-    const tasks: TaskSummary[] = [
-      summary({
-        id: "task-1",
-        title: "Work",
-        agentTools: ["claude", "codex", "cursor"],
-      }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('aria-label="Claude"');
-    expect(html).toContain('aria-label="Codex"');
-    expect(html).toContain('aria-label="Cursor"');
-  });
-
-  test("shows both avatars when agentTools has claude and codex", () => {
-    const tasks: TaskSummary[] = [
-      summary({
-        id: "task-1",
-        title: "Work",
-        agentTools: ["claude", "codex"],
-      }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('aria-label="Claude"');
-    expect(html).toContain('aria-label="Codex"');
-  });
-
-  test("shows no agent avatars when agentTools is empty", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", agentTools: [] }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
+        <TaskList
+          tasks={[
+            summary({
+              id: "task-1",
+              title: "Work",
+              agentTools: ["claude", "codex", "cursor"],
+              hasDocs: true,
+            }),
+          ]}
+        />
       </MemoryRouter>,
     );
 
     expect(html).not.toContain('aria-label="Claude"');
-    expect(html).not.toContain('aria-label="Codex"');
-  });
-
-  test("shows docs indicator when hasDocs is true", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", hasDocs: true }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain("docs-indicator");
-  });
-
-  test("does not show docs indicator when hasDocs is false", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "task-1", title: "Work", hasDocs: false }),
-    ];
-
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <TaskList tasks={tasks} />
-      </MemoryRouter>,
-    );
-
+    expect(html).not.toContain("agent-avatar");
     expect(html).not.toContain("docs-indicator");
+  });
+
+  test("marks missing tokens with a dash and brightens a million or more", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TaskList
+          tasks={[
+            summary({ id: "none", title: "None" }),
+            summary({
+              id: "big",
+              title: "Big",
+              tokenTotals: { ...tokens(0), inputTokens: 1_900_000 },
+            }),
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    const lane = (title: string) =>
+      screen.getByText(title).closest("li")!.querySelector(".task-row-tokens")!;
+    expect(lane("None")).toHaveTextContent("—");
+    expect(lane("Big")).toHaveTextContent("1.9M");
+    expect(lane("Big")).toHaveClass("text-text");
+    expect(container.querySelectorAll("li")).toHaveLength(2);
   });
 
   test("empty state shows 'No tasks in this view.' when list is empty", () => {
@@ -1273,7 +1190,7 @@ describe("TaskList pinned section", () => {
       </MemoryRouter>,
     );
 
-    expect(html).toContain("task-list-pinned-heading");
+    expect(html).toContain("task-list-pinned");
     // The pinned row leads despite older activity.
     const idxPinned = html.indexOf('href="/task/old-pinned"');
     const idxUnpinned = html.indexOf('href="/task/recent-unpinned"');
@@ -1310,33 +1227,51 @@ describe("TaskList pinned section", () => {
     );
   });
 
-  test("both sections get accent headings and no divider rule between them", () => {
-    const tasks: TaskSummary[] = [
-      summary({ id: "unpinned", title: "Unpinned work" }),
-      summary({
-        id: "pinned",
-        title: "Pinned work",
-        pinnedAt: "2020-01-01T00:00:00.000Z",
-      }),
-    ];
-
-    const html = renderToStaticMarkup(
+  test("groups by Pinned, Today, This week and Earlier, compacting only Earlier", () => {
+    const daysAgo = (days: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return date.toISOString();
+    };
+    render(
       <MemoryRouter>
-        <TaskList tasks={tasks} />
+        <TaskList
+          tasks={[
+            summary({
+              id: "old",
+              title: "Old",
+              description: "Old notes",
+              lastActivityAt: daysAgo(30),
+            }),
+            summary({
+              id: "week",
+              title: "Week",
+              description: "Week notes",
+              lastActivityAt: daysAgo(3),
+            }),
+            summary({
+              id: "today",
+              title: "Today task",
+              lastActivityAt: daysAgo(0),
+            }),
+            summary({
+              id: "pin",
+              title: "Pin",
+              description: "Pin notes",
+              pinnedAt: daysAgo(40),
+              lastActivityAt: daysAgo(40),
+            }),
+          ]}
+        />
       </MemoryRouter>,
     );
 
-    expect(html).toContain(">Pinned<");
-    expect(html).toContain(">Recent<");
-    const pinnedHeading =
-      html.match(/<h2 class="(task-list-pinned-heading[^"]*)"/)?.[1] ?? "";
-    const restHeading =
-      html.match(/<h2 class="(task-list-rest-heading[^"]*)"/)?.[1] ?? "";
-    expect(pinnedHeading).toContain("text-accent");
-    expect(restHeading).toContain("text-accent");
-    // Section separation comes from the headings, not a horizontal rule.
-    // (Match "border-b" as a whole class; "border-border" on rows is fine.)
-    expect(html).not.toMatch(/border-b[ "]/);
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["Pinned", "Today", "This week", "Earlier"]);
+    expect(screen.getByText("Pin notes")).toBeInTheDocument();
+    expect(screen.getByText("Week notes")).toBeInTheDocument();
+    expect(screen.queryByText("Old notes")).not.toBeInTheDocument();
   });
 
   test("no Pinned section renders when nothing is pinned", () => {
@@ -1348,11 +1283,8 @@ describe("TaskList pinned section", () => {
       </MemoryRouter>,
     );
 
-    expect(html).not.toContain("task-list-pinned-heading");
+    expect(html).not.toContain("task-list-pinned");
     expect(html).not.toContain(">Pinned<");
-    // Without a Pinned section there is nothing to distinguish from, so the
-    // rest of the list gets no heading either.
-    expect(html).not.toContain("task-list-rest-heading");
   });
 
   test("an archived pinned task stays out of the Pinned section", () => {
@@ -1371,52 +1303,110 @@ describe("TaskList pinned section", () => {
       </MemoryRouter>,
     );
 
-    expect(html).not.toContain("task-list-pinned-heading");
+    expect(html).not.toContain("task-list-pinned");
     expect(html).toContain('href="/task/task-1"');
   });
 });
 
-describe("FilterBar", () => {
-  test("shows 'All projects' in trigger when selectedProjectSlug is null", () => {
-    const html = renderToStaticMarkup(
-      <FilterBar
-        projects={[]}
-        selectedProjectSlug={null}
-        onProjectChange={() => undefined}
-        showArchived={false}
-        onShowArchivedChange={() => undefined}
-      />,
+describe("TaskList projects view", () => {
+  test("drops the project lane inside a project and tags its pinned tasks", () => {
+    const project = (slug: string) => ({
+      projectId: `project-${slug}`,
+      projectSlug: slug,
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <TaskList
+          view="projects"
+          tasks={[
+            summary({ id: "a1", title: "A1", ...project("alpha") }),
+            summary({
+              id: "a2",
+              title: "A2",
+              pinnedAt: "2020-01-01T00:00:00.000Z",
+              ...project("alpha"),
+            }),
+            summary({ id: "b1", title: "B1", ...project("beta") }),
+            summary({ id: "c1", title: "C1", ...project("gamma") }),
+          ]}
+        />
+      </MemoryRouter>,
     );
-    expect(html).toContain("All projects");
-  });
 
-  test("shows the selected project slug in the trigger", () => {
-    const projects = [
-      { projectId: "project-alpha", projectSlug: "alpha", count: 3 },
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["alpha", "One-task projects"]);
+    expect(screen.getByText("2 tasks")).toBeInTheDocument();
+    expect(screen.getByText("2 projects")).toBeInTheDocument();
+    expect(screen.getAllByText("pinned")).toHaveLength(1);
+    expect(
+      [...container.querySelectorAll(".task-row-project")].map(
+        (lane) => lane.textContent,
+      ),
+    ).toEqual(["beta", "gamma"]);
+  });
+});
+
+describe("list controls", () => {
+  test("the view toggle switches to projects and back from the page", async () => {
+    const tasks = [
+      summary({ id: "a", title: "A" }),
+      summary({ id: "b", title: "B" }),
     ];
-    const html = renderToStaticMarkup(
-      <FilterBar
-        projects={projects}
-        selectedProjectSlug="alpha"
-        onProjectChange={() => undefined}
-        showArchived={false}
-        onShowArchivedChange={() => undefined}
-      />,
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation((url: string) =>
+          Promise.resolve(
+            Response.json(
+              url === "/api/tasks" ? tasks : { state: "logged-out" },
+            ),
+          ),
+        ),
     );
-    expect(html).toContain("alpha");
+    render(<TasksPage />, { wrapper: makeQueryWrapper() });
+    await screen.findByText("A");
+
+    fireEvent.click(screen.getByRole("button", { name: "By project" }));
+    expect(
+      screen.getByRole("heading", { name: "trace-v2" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("2 open across 1 project")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "By project" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "By date" }));
+    expect(
+      screen.getByRole("heading", { name: "Earlier" }),
+    ).toBeInTheDocument();
   });
 
-  test("selecting a project reports its slug without exposing its ID", async () => {
+  test("the view toggle marks only the current view as pressed", () => {
+    render(<ViewToggle view="recent" onViewChange={() => undefined} />);
+    expect(screen.getByRole("button", { name: "By date" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "By project" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});
+
+describe("ProjectFilter", () => {
+  test("shows the selection and reports a slug without exposing its ID", async () => {
     const onProjectChange = vi.fn();
     render(
-      <FilterBar
+      <ProjectFilter
         projects={[
           { projectId: "project-alpha", projectSlug: "alpha-app", count: 3 },
         ]}
         selectedProjectSlug={null}
         onProjectChange={onProjectChange}
-        showArchived={false}
-        onShowArchivedChange={() => undefined}
       />,
     );
 
@@ -1426,32 +1416,6 @@ describe("FilterBar", () => {
     fireEvent.click(await screen.findByText("alpha-app"));
 
     expect(onProjectChange).toHaveBeenCalledWith("alpha-app");
-  });
-
-  test("renders the Show archived label", () => {
-    const html = renderToStaticMarkup(
-      <FilterBar
-        projects={[]}
-        selectedProjectSlug={null}
-        onProjectChange={() => undefined}
-        showArchived={false}
-        onShowArchivedChange={() => undefined}
-      />,
-    );
-    expect(html).toContain("Show archived");
-  });
-
-  test("renders a switch with show-archived-switch id", () => {
-    const html = renderToStaticMarkup(
-      <FilterBar
-        projects={[]}
-        selectedProjectSlug={null}
-        onProjectChange={() => undefined}
-        showArchived={false}
-        onShowArchivedChange={() => undefined}
-      />,
-    );
-    expect(html).toContain("show-archived-switch");
   });
 });
 
@@ -1828,14 +1792,16 @@ describe("TaskRow archive suggestion", () => {
 
   test("the tasks page POSTs a dismissal to the API", async () => {
     const tasks = [looksDone()];
-    const fetchMock = vi.fn().mockImplementation((url: string) =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify(url === "/api/tasks" ? tasks : { id: "task-1" }),
-          { status: 200 },
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(url === "/api/tasks" ? tasks : { id: "task-1" }),
+            { status: 200 },
+          ),
         ),
-      ),
-    );
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     render(<TasksPage />, { wrapper: makeQueryWrapper() });

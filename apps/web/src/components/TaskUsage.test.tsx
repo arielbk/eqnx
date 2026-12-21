@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import {
   addTokenTotals,
   emptyTokenTotals,
@@ -106,43 +106,22 @@ test("daily bars add fresh tokens by UTC session start date and expose exact cou
     "Oct 12, 2026 · 150 tokens · Claude: 150",
   );
   await user.tab();
+  await user.tab();
   expect(bars[0]).toHaveFocus();
 });
 
-test("the last session action targets the newest session by start date", async () => {
+test("one active day omits the chart and keeps the split behind Details", async () => {
   const user = userEvent.setup();
-  const onViewSession = vi.fn();
-  render(
-    <TaskUsage
-      timeline={timeline([
-        session("Newest", "2026-10-12T01:00:00.000Z", 140),
-        session("Older", "2026-10-07T01:00:00.000Z", 100),
-      ])}
-      onViewSession={onViewSession}
-    />,
-  );
-
-  await user.click(screen.getByRole("button", { name: "View session Newest" }));
-  expect(onViewSession).toHaveBeenCalledWith("Newest");
-});
-
-test("one active day omits the chart and uses the inline sessions supplied by the page", () => {
   render(
     <TaskUsage
       timeline={timeline([
         session("Only session", "2026-10-07T01:00:00.000Z", 100),
       ])}
-      onViewSession={vi.fn()}
-    >
-      <button type="button">Inline session</button>
-    </TaskUsage>,
+    />,
   );
 
   expect(screen.queryByRole("list", { name: /daily token usage/i })).toBeNull();
-  expect(
-    screen.getByRole("button", { name: "Inline session" }),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "View session Only session" }),
-  ).toBeNull();
+  expect(screen.queryByLabelText("Token totals")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByLabelText("Token totals")).toHaveTextContent("Cache read5.0K");
 });

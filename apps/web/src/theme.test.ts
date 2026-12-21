@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { nextTheme, resolveInitialTheme, THEME_STORAGE_KEY } from "./theme.ts";
+import {
+  nextTheme,
+  parseThemePreference,
+  resolveInitialTheme,
+  resolveTheme,
+  THEME_STORAGE_KEY,
+} from "./theme.ts";
 
 describe("resolveInitialTheme", () => {
   test("a stored 'dark' override wins over OS preference", () => {
@@ -36,4 +42,29 @@ describe("nextTheme", () => {
 
 test("THEME_STORAGE_KEY is a stable namespaced key", () => {
   expect(THEME_STORAGE_KEY).toBe("trace.theme");
+});
+
+describe("parseThemePreference", () => {
+  test("explicit stored themes are kept", () => {
+    expect(parseThemePreference("light")).toBe("light");
+    expect(parseThemePreference("dark")).toBe("dark");
+  });
+
+  test("absent, 'system' or malformed values mean follow the OS", () => {
+    expect(parseThemePreference(null)).toBe("system");
+    expect(parseThemePreference("system")).toBe("system");
+    expect(parseThemePreference("purple")).toBe("system");
+  });
+});
+
+describe("resolveTheme", () => {
+  test("an explicit preference ignores the OS", () => {
+    expect(resolveTheme("light", true)).toBe("light");
+    expect(resolveTheme("dark", false)).toBe("dark");
+  });
+
+  test("system follows the OS preference", () => {
+    expect(resolveTheme("system", true)).toBe("dark");
+    expect(resolveTheme("system", false)).toBe("light");
+  });
 });

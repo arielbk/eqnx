@@ -1,0 +1,80 @@
+/* The bar itself is invisible: the page scrolls under it, and only its
+   controls float on top. Each has a backing in the page's own color, so it is
+   unseen until something passes behind. Clicks between them reach the page. */
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--top-bar-height);
+  padding: 0 20px 0 18px;
+  pointer-events: none;
+}
+
+/* Anything scrolled into view stops below the controls. */
+html:has(.top-bar) {
+  scroll-padding-top: var(--top-bar-height);
+}
+
+.top-bar-lead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.top-bar-wordmark,
+.top-bar-button,
+.top-bar-tools > button {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-bg) 80%, transparent);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  pointer-events: auto;
+}
+
+.top-bar-wordmark {
+  display: flex;
+  align-items: center;
+  /* Puts the text at x=28, over the sidebar's. */
+  padding: 0 10px;
+  color: var(--color-heading);
+  font: 700 13px/16px var(--font-mono);
+  text-decoration: none;
+}
+
+.top-bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.top-bar-button,
+.top-bar-tools > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  color: var(--color-subtle);
+  cursor: pointer;
+  transition: none;
+}
+
+.top-bar-button:is(:hover, :focus-visible),
+.top-bar-tools > button:is(:hover, :focus-visible) {
+  color: var(--color-heading);
+}
+
+.top-bar :is(a, button):focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: -2px;
+}
+
+/* Phones only see it on the connect screens, whose text starts at 20px. */
+@media (max-width: 767px) {
+  .top-bar {
+    padding: 0 20px 0 10px;
+  }
+}

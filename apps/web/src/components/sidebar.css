@@ -1,0 +1,213 @@
+/* Open, the sidebar is a plain list under the top bar, on the page's own
+   background. Its text lines up with the wordmark. */
+.sidebar-slot {
+  position: sticky;
+  top: var(--top-bar-height);
+  z-index: 20;
+  flex: none;
+  align-self: flex-start;
+  width: 284px;
+  height: calc(100dvh - var(--top-bar-height));
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px 0 8px 14px;
+  overflow: hidden;
+  color: var(--color-chip-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* On narrower windows it lies over the page, so it needs a surface there. */
+.sidebar-slot[data-overlay] {
+  width: 0;
+}
+
+.sidebar-slot[data-overlay] .sidebar {
+  position: absolute;
+  top: 0;
+  bottom: 8px;
+  left: 8px;
+  width: 292px;
+  height: auto;
+  padding: 19px 5px 8px;
+  background: var(--color-sidebar-glass);
+  border: 1px solid var(--color-glass-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sidebar-float);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+}
+
+/* Only opening animates, to show where the card came from. Closing snaps. */
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-slot[data-overlay] .sidebar {
+    animation: sidebar-enter var(--rail-peek-dur) var(--rail-peek-ease);
+  }
+}
+
+@keyframes sidebar-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.sidebar a {
+  text-decoration: none;
+}
+
+.sidebar button {
+  cursor: pointer;
+}
+
+.sidebar :focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: -2px;
+}
+
+.sidebar-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.sidebar-label {
+  margin: 0;
+  padding: 18px 12px 6px 14px;
+  color: var(--color-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+.sidebar-label:first-child {
+  padding-top: 0;
+}
+
+.sidebar-row {
+  position: relative;
+  flex: none;
+}
+
+.sidebar-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 9px 14px;
+  border-radius: 6px;
+  color: var(--color-chip-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.sidebar-task-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sidebar-title,
+.sidebar-next {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-next {
+  color: var(--color-subtle);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.sidebar-next[data-empty] {
+  color: var(--color-sidebar-dim);
+}
+
+.sidebar-task time {
+  align-self: flex-start;
+  flex: 0 0 48px;
+  color: var(--color-subtle);
+  font: 400 11px/18px var(--font-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sidebar-row:is(:hover, :focus-within) .sidebar-task {
+  background: var(--color-sidebar-row-hover);
+}
+
+.sidebar-task[aria-current] {
+  background: var(--color-sidebar-row-selected);
+}
+
+.sidebar-row:is(:hover, :focus-within) .sidebar-task[aria-current] {
+  background: var(--color-sidebar-row-selected);
+}
+
+.sidebar-task[aria-current] .sidebar-title {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
+.sidebar-task[aria-current] time {
+  color: var(--color-text-muted);
+}
+
+/* The pin action takes the date's place on hover; nothing reserves room for
+   it and nothing animates the swap. */
+.sidebar-row-action {
+  position: absolute;
+  /* Centred on the date's line, its icon's right edge on the date's. */
+  top: 4px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--color-chip-text);
+}
+
+@media (hover: hover) {
+  .sidebar-row:not(:hover, :focus-within) .sidebar-row-action {
+    opacity: 0;
+  }
+}
+
+.sidebar-row:has(.sidebar-row-action):is(:hover, :focus-within) time {
+  visibility: hidden;
+}
+
+@media (hover: none) {
+  .sidebar-row:has(.sidebar-row-action) time {
+    visibility: hidden;
+  }
+}
+
+.sidebar-alert {
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--color-warning);
+}
+
+.sidebar .sidebar-row-action {
+  transition: none;
+}
+
+.sidebar .sidebar-row-action:is(:hover, :focus-visible) {
+  color: var(--color-heading);
+}

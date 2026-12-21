@@ -1,0 +1,113 @@
+.project-menu-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+  padding-block: 6px;
+  color: var(--color-secondary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.project-menu-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-menu-trigger svg {
+  flex: none;
+  color: var(--color-subtle);
+}
+
+.project-menu-trigger:is(:hover, :focus-visible) {
+  color: var(--color-heading);
+}
+
+.project-menu-trigger:focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: 2px;
+}
+
+/* Project menu: a glass popover. Overrides the dropdown's
+   default surface, which lives in Tailwind's utilities layer. */
+.project-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 232px;
+  max-height: min(480px, var(--radix-popover-content-available-height, 480px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--color-glass-border);
+  border-radius: 10px;
+  background: var(--color-menu-glass);
+  box-shadow: var(--shadow-menu);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+.project-menu-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: none;
+}
+
+.project-menu-item:is(:hover, :focus-visible) {
+  background: var(--color-sidebar-row-hover);
+  color: var(--color-text);
+}
+
+.project-menu-item:focus-visible {
+  outline: 2px solid var(--color-highlight);
+  outline-offset: -2px;
+}
+
+.project-menu-item[aria-current] {
+  background: var(--color-menu-checked);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.project-menu-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  color: var(--color-text);
+}
+
+.project-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-menu-trailing {
+  color: var(--color-subtle);
+  font: 400 11px/18px var(--font-mono);
+}
+
+.project-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-glass-border);
+}
+
+/* Radix focuses the popover itself on open; its items carry the ring. */
+.project-menu:focus {
+  outline: none;
+}

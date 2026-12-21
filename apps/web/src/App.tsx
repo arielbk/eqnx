@@ -14,7 +14,9 @@ import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
 import { useDesktopRail } from "./lib/use-desktop-rail.ts";
-import { TaskRail } from "./components/TaskRail.tsx";
+import { useSidebar } from "./lib/use-sidebar.ts";
+import { Sidebar } from "./components/Sidebar.tsx";
+import { TopBar } from "./components/TopBar.tsx";
 import { ConnectionRecovery } from "./components/ConnectionRecovery.tsx";
 import { LocalTraceConnection } from "./components/LocalTraceConnection.tsx";
 import {
@@ -34,13 +36,18 @@ function Board() {
   const { taskDetails, sync } = source.capabilities;
   useServerSyncOnFocus(sync);
 
-  // Share one polling query between the rail, the directory and the landing route.
+  // Share one polling query between the sidebar, the directory and the landing route.
   const tasksQuery = useTasks();
   const tasks = tasksQuery.data ?? [];
   const current =
     taskDetails && taskRef
       ? tasks.find((task) => task.slug === taskRef || task.id === taskRef)
       : undefined;
+  // The sidebar switches between tasks, so it only appears beside one, and not
+  // until the list loads, so it never flashes in.
+  const hasSidebar =
+    desktop && taskDetails && Boolean(taskRef) && tasks.length > 0;
+  const sidebar = useSidebar(hasSidebar);
   const storageKey = `eqnx.lastTask:${source.key}`;
   useEffect(() => {
     if (current) savePreference(storageKey, current.id);
@@ -68,30 +75,36 @@ function Board() {
   }
 
   return (
-    <div className="flex min-h-dvh">
-      {desktop && <TaskRail tasks={tasks} current={current} />}
-      <div className="min-w-0 flex-1">
-        <Routes>
-          <Route
-            path="/tasks"
-            element={<TasksView tasksQuery={tasksQuery} />}
-          />
-          <Route
-            path="/archived"
-            element={
-              <TasksView key="archived" archived tasksQuery={tasksQuery} />
-            }
-          />
-          {taskDetails ? (
-            <>
-              <Route path="/task/:id" element={<TaskPage />} />
-              <Route path="/task/:id/docs/*" element={<TaskPage />} />
-            </>
-          ) : null}
-          <Route path="*" element={<Navigate to="/tasks" replace />} />
-        </Routes>
+    <>
+      {/* The same bar on every screen; phones keep their own header. */}
+      {desktop && <TopBar sidebar={hasSidebar ? sidebar : undefined} />}
+      <div className="flex">
+        {hasSidebar && sidebar.open && (
+          <Sidebar state={sidebar} tasks={tasks} current={current} />
+        )}
+        <div className="min-w-0 flex-1">
+          <Routes>
+            <Route
+              path="/tasks"
+              element={<TasksView tasksQuery={tasksQuery} />}
+            />
+            <Route
+              path="/archived"
+              element={
+                <TasksView key="archived" archived tasksQuery={tasksQuery} />
+              }
+            />
+            {taskDetails ? (
+              <>
+                <Route path="/task/:id" element={<TaskPage />} />
+                <Route path="/task/:id/docs/*" element={<TaskPage />} />
+              </>
+            ) : null}
+            <Route path="*" element={<Navigate to="/tasks" replace />} />
+          </Routes>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

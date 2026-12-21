@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
-import { render, cleanup, fireEvent, screen } from "@testing-library/react";
+import { render, cleanup, fireEvent, screen, within } from "@testing-library/react";
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
@@ -56,8 +56,14 @@ test("source capabilities select the explicit local connection flow", () => {
   render(<App source={new LocalTraceSource("http://127.0.0.1:4317")} />);
 
   expect(
-    screen.getByRole("heading", { name: "Connect to EQNX on this device" }),
+    screen.getByRole("heading", {
+      name: "Connect this browser to EQNX on your Mac.",
+    }),
   ).toBeInTheDocument();
+  // Pairing waits for an explicit request, so the browser's local-network
+  // prompt answers a click rather than appearing on page load.
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Request access" }));
   expect(fetch).toHaveBeenCalledWith(
     "http://127.0.0.1:4317/api/pairing/requests",
     expect.objectContaining({ method: "POST" }),
@@ -270,4 +276,59 @@ test("a hosted board follows a restore to ready and keeps its tasks when the sta
     }),
   ).toBeVisible();
   expect(screen.getByText("Ship the second machine")).toBeVisible();
+});
+
+function stubDesktop(width: number) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn().mockImplementation((query: string) => ({
+      matches: Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity) <= width,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
+test("an empty board on desktop shows the top bar with a theme toggle", async () => {
+  stubDesktop(1440);
+  window.history.replaceState({}, "", "/tasks");
+  render(<App />);
+
+  expect(
+    await screen.findByRole("heading", {
+      name: "Start a task from your agent. It shows up here.",
+    }),
+  ).toBeVisible();
+  const bar = screen.getByTestId("top-bar");
+  expect(bar).toHaveTextContent("EQNX");
+  expect(
+    within(bar).getByRole("button", { name: "Toggle color theme" }),
+  ).toBeVisible();
+  // No sidebar, no sidebar toggle, and only one theme control on the page.
+  expect(
+    screen.queryByRole("button", { name: "Toggle sidebar" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getAllByRole("button", { name: "Toggle color theme" }),
+  ).toHaveLength(1);
+});
+
+test("an empty board on a phone keeps its header instead of the top bar", async () => {
+  window.history.replaceState({}, "", "/tasks");
+  render(<App />);
+
+  expect(
+    await screen.findByRole("heading", {
+      name: "Start a task from your agent. It shows up here.",
+    }),
+  ).toBeVisible();
+  expect(screen.queryByTestId("top-bar")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Toggle color theme" }),
+  ).toBeVisible();
 });

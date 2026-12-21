@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
   waitForElementToBeRemoved,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -260,7 +261,10 @@ afterEach(() => {
 });
 
 /** Render the menu over a stubbed `GET /api/sync/status` payload. */
-function renderMenu(status: SyncStatusResponse) {
+function renderMenu(
+  status: SyncStatusResponse,
+  variant?: "default" | "bare",
+) {
   vi.stubGlobal(
     "fetch",
     vi
@@ -272,7 +276,7 @@ function renderMenu(status: SyncStatusResponse) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <AccountMenu now={NOW} />
+      <AccountMenu now={NOW} variant={variant} />
     </QueryClientProvider>,
   );
 }
@@ -436,7 +440,10 @@ test("manual mode is reported as read-only state, with no way to sync or switch"
   // is not, so there is no toggle and no field beside it.
   expect(menu.querySelectorAll("input, [role='switch']")).toHaveLength(0);
   expect(
-    [...menu.querySelectorAll("button")].map((el) => el.textContent),
+    // The theme switch's radios are display preferences, not sync actions.
+    [...menu.querySelectorAll("button:not([role='radio'])")].map(
+      (el) => el.textContent,
+    ),
   ).toEqual(["Sign out"]);
   expect(menu).not.toHaveTextContent(/sync now/i);
   expect(menu).not.toHaveTextContent(/autosync.*(on|off)\s*$/i);
@@ -522,6 +529,45 @@ test("a machine with no sync server says Cloud Sync is unavailable rather than o
   // screen, not in the docs the user would have to go and find.
   expect(menu).toHaveTextContent("eqnx config set server-url");
   expect(menu).not.toHaveTextContent("eqnx login");
+});
+
+test("the menu ends with a theme switch that changes the board theme", async () => {
+  const user = userEvent.setup();
+  localStorage.removeItem("trace.theme");
+  document.documentElement.dataset.theme = "light";
+  renderMenu({ state: "logged-out", serverConfigured: true, autoSync: true });
+
+  await user.click(await findTrigger());
+  const menu = await screen.findByRole("dialog", { name: /account/i });
+  const group = within(menu).getByRole("radiogroup", { name: "Theme" });
+  expect(within(group).getByRole("radio", { name: "System" })).toBeChecked();
+
+  await user.click(within(group).getByRole("radio", { name: "Dark" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("trace.theme")).toBe("dark");
+
+  await user.click(within(group).getByRole("radio", { name: "System" }));
+  expect(localStorage.getItem("trace.theme")).toBeNull();
+  expect(document.documentElement.dataset.theme).toBe("light");
+});
+
+test("the bare variant renders a borderless trigger that keeps the sync badge", async () => {
+  renderMenu(
+    {
+      state: "failed",
+      identity: "The Octocat",
+      lastError: "server returned 500",
+      lastSyncedAt: "2026-07-10T16:03:00.000Z",
+      autoSync: true,
+    },
+    "bare",
+  );
+  const trigger = await screen.findByRole("button", { name: /account/i });
+  expect(trigger).toHaveClass("size-7", "border-0", "bg-transparent", "text-subtle");
+  expect(trigger).not.toHaveClass("rounded-full");
+  await waitFor(() =>
+    expect(trigger.querySelector('[data-sync-indicator="failed"]')).not.toBeNull(),
+  );
 });
 
 test("the menu opens from the keyboard and Escape returns focus to the trigger", async () => {

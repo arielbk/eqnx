@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { freshTokenTotal, type TaskSummary } from "@trace/core/browser";
-import type { SessionTool } from "@trace/core/browser";
 import { ReEnterButton } from "./ReEnterButton.tsx";
 import { ArchiveSuggestionChip } from "./ArchiveSuggestion.tsx";
 import {
@@ -11,14 +10,14 @@ import {
   UnarchiveIcon,
   UnpinIcon,
 } from "./icons.tsx";
-import { taskInitials } from "../lib/task-initials.ts";
-import { ToolMark, TOOL_LABELS } from "./ToolMark.tsx";
 import "./TaskRow.css";
 import { cn } from "../lib/utils.ts";
 import {
-  formatRelativeTime,
+  formatExactTime,
+  formatLaneTime,
+  formatLaneTokens,
   formatTokenBreakdown,
-  formatTokensCompact,
+  isMillionTokens,
   truncateId,
 } from "../format.ts";
 
@@ -37,7 +36,9 @@ export function TaskRow({
   onUnpin,
   onDismissArchiveSuggestion,
   linkToDetail = true,
-  collapseOnArchive = true,
+  compact = false,
+  showProject = true,
+  showPinnedTag = false,
 }: {
   task: TaskSummary;
   onArchive?: (task: TaskSummary) => void | Promise<void>;
@@ -47,12 +48,12 @@ export function TaskRow({
   onDismissArchiveSuggestion?: (task: TaskSummary) => void | Promise<void>;
   /** False where the data source exposes no task detail view to link into. */
   linkToDetail?: boolean;
-  /**
-   * Whether archiving takes the row out of the list. False where archived
-   * tasks stay visible ("Show archived"), so the row settles into its archived
-   * look in place instead of collapsing away and springing back.
-   */
-  collapseOnArchive?: boolean;
+  /** Single-line, slightly dimmer row for tasks untouched for over a week. */
+  compact?: boolean;
+  /** Whether to show the project lane; off where the group names the project. */
+  showProject?: boolean;
+  /** Tag pinned tasks inline, where no Pinned group already says so. */
+  showPinnedTag?: boolean;
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [archivePhase, setArchivePhase] = useState<
@@ -61,17 +62,14 @@ export function TaskRow({
   const archiveExitTimer = useRef<number | null>(null);
   const archiveCommitTimer = useRef<number | null>(null);
   const untitled = isUntitled(task.title);
+  // What to do next says more than what the task is, once there is one.
+  const subtitle = task.nextStep?.trim() || task.description;
   const archived = task.archivedAt !== null;
-  const [prevArchived, setPrevArchived] = useState(archived);
-  // Once the archive lands and the row is still mounted (archived rows shown),
-  // drop the pending-archive phase so the row reads as a plain archived row.
-  if (archived !== prevArchived) {
-    setPrevArchived(archived);
-    if (archived) setArchivePhase("idle");
-  }
   const pinned = task.pinnedAt !== null;
-  const projectName = task.projectSlug;
-  const preview = task.nextStep?.trim() || task.description?.trim();
+  const freshTokens = freshTokenTotal(task.tokenTotals);
+  // An archived row is about when it was put away, not when it was last touched.
+  const shownAt = task.archivedAt ?? task.lastActivityAt;
+  const laneTime = formatLaneTime(shownAt);
   const archiveLabel = `Archive ${untitled ? "untitled task" : task.title}`;
   const unarchiveLabel = `Unarchive ${untitled ? "untitled task" : task.title}`;
   const pinLabel = `Pin ${untitled ? "untitled task" : task.title}`;
@@ -79,10 +77,15 @@ export function TaskRow({
   const title = (
     <span
       className={cn(
-        "task-row-title block text-row-title leading-5 font-medium overflow-hidden whitespace-nowrap text-ellipsis",
-        archived ? "text-text-muted" : "text-text",
+        "task-row-title block truncate",
+        // Leading follows the size: twMerge drops one that precedes it.
+        compact
+          ? "text-row-compact leading-5"
+          : "text-row-title font-medium leading-5",
+        compact ? "text-secondary" : "text-text",
         untitled && "task-row-untitled text-text-muted font-normal italic",
       )}
+      title={untitled ? undefined : task.title}
     >
       {untitled ? "Untitled task" : task.title}
     </span>
@@ -136,12 +139,10 @@ export function TaskRow({
     if (!onArchive) return;
 
     setArchivePhase("success");
-    if (collapseOnArchive) {
-      archiveExitTimer.current = window.setTimeout(() => {
-        archiveExitTimer.current = null;
-        setArchivePhase("removing");
-      }, ARCHIVE_SUCCESS_HOLD_MS);
-    }
+    archiveExitTimer.current = window.setTimeout(() => {
+      archiveExitTimer.current = null;
+      setArchivePhase("removing");
+    }, ARCHIVE_SUCCESS_HOLD_MS);
     archiveCommitTimer.current = window.setTimeout(() => {
       archiveCommitTimer.current = null;
       void Promise.resolve(onArchive(task)).catch(() =>
@@ -163,83 +164,112 @@ export function TaskRow({
       onMouseLeave={() => setIsHovered(false)}
     >
       <div className="t-row-collapse-inner">
-        <div className="task-row-body relative flex items-center gap-3 px-3 py-3">
-          <span
-            className="inline-flex size-7 shrink-0 items-center justify-center self-start rounded-sm bg-chip-bg text-meta font-semibold text-chip-text"
-            aria-hidden="true"
-          >
-            {taskInitials(untitled ? "Untitled task" : task.title)}
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-chip-gap gap-y-1">
-              {linkToDetail ? (
-                <Link
-                  to={`/task/${encodeURIComponent(task.slug)}`}
-                  className="min-w-0 no-underline hover:underline underline-offset-2"
-                >
-                  {title}
-                </Link>
-              ) : (
-                title
-              )}
-              <span className="task-row-project max-w-full truncate font-mono text-meta text-secondary">
-                {projectName}
-              </span>
-              {task.archiveSuggested &&
-              !archived &&
-              archivePhase === "idle" &&
-              onArchive &&
-              onDismissArchiveSuggestion ? (
-                <ArchiveSuggestionChip
-                  taskLabel={untitled ? "untitled task" : task.title}
-                  onArchive={handleArchiveClick}
-                  onDismiss={() =>
-                    runRowAction(onDismissArchiveSuggestion, task)
-                  }
-                />
-              ) : null}
-              {archived && (
-                <span className="archived-badge flex-shrink-0 font-mono text-badge font-bold uppercase px-1.5 py-px rounded text-text-muted border border-border whitespace-nowrap">
-                  Archived
-                </span>
-              )}
-            </div>
-            {preview ? (
-              <p className="task-row-description mt-[3px] line-clamp-2 wrap-anywhere text-caption leading-[18px] text-text-muted">
-                {preview}
-              </p>
-            ) : null}
-          </div>
-
-          {/* Right: agent avatars + docs icon + token count + time */}
+        <div className="task-row-body relative px-3">
+          {/* The rule sits inside the row's padding so it lines up with the
+              text while the hover surface bleeds past it. */}
           <div
             className={cn(
-              "task-row-meta t-text-swap flex w-[184px] flex-shrink-0 flex-col items-end gap-1",
-              (isHovered || archivePhase !== "idle") &&
-                "is-exit opacity-0 pointer-events-none",
+              "flex gap-x-5 border-t max-sm:flex-wrap",
+              compact
+                ? "items-center border-row-rule-quiet py-2"
+                : "items-start border-row-rule py-[11px]",
             )}
           >
-            <div className="flex w-full items-center justify-end gap-3 min-w-0">
-              <AgentAvatars
-                agentTools={task.agentTools}
-                hasDocs={task.hasDocs}
-              />
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <div className="flex min-w-0 items-baseline gap-chip-gap">
+                {linkToDetail ? (
+                  <Link
+                    to={`/task/${encodeURIComponent(task.slug)}`}
+                    className="min-w-0 no-underline hover:underline underline-offset-2"
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  <span className="min-w-0">{title}</span>
+                )}
+                {showPinnedTag && pinned && !archived ? (
+                  <span className="task-row-pinned-tag flex-shrink-0 font-mono text-meta leading-5 text-highlight">
+                    pinned
+                  </span>
+                ) : null}
+                {task.archiveSuggested &&
+                !archived &&
+                archivePhase === "idle" &&
+                onArchive &&
+                onDismissArchiveSuggestion ? (
+                  <ArchiveSuggestionChip
+                    taskLabel={untitled ? "untitled task" : task.title}
+                    onArchive={handleArchiveClick}
+                    onDismiss={() =>
+                      runRowAction(onDismissArchiveSuggestion, task)
+                    }
+                  />
+                ) : null}
+              </div>
+              {!compact && !untitled && subtitle ? (
+                <p
+                  className="task-row-description m-0 truncate text-caption leading-[18px] text-subtle"
+                  title={subtitle}
+                >
+                  {subtitle}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Fixed-width lanes, so columns hold across rows. On phones the
+                project drops to its own line to leave the title room. */}
+            {showProject ? (
               <span
-                className="font-mono text-meta text-text-muted tabular-nums whitespace-nowrap"
+                className={cn(
+                  "task-row-project w-lane-project flex-shrink-0 truncate font-mono text-lane leading-5 max-sm:order-last max-sm:w-full",
+                  compact ? "text-text-muted" : "text-secondary",
+                )}
+                title={task.projectSlug}
+              >
+                {task.projectSlug}
+              </span>
+            ) : null}
+            <div
+              className={cn(
+                "task-row-meta t-text-swap flex flex-shrink-0 gap-5 font-mono text-meta leading-5 tabular-nums whitespace-nowrap text-right",
+                (isHovered || archivePhase !== "idle") &&
+                  "is-exit opacity-0 pointer-events-none",
+              )}
+            >
+              <span
+                className={cn(
+                  "task-row-tokens w-lane-tokens",
+                  freshTokens <= 0
+                    ? "text-border-strong"
+                    : isMillionTokens(freshTokens)
+                      ? "text-text"
+                      : "text-subtle",
+                )}
                 title={formatTokenBreakdown(task.tokenTotals)}
               >
-                {formatTokensCompact(freshTokenTotal(task.tokenTotals))}
+                {formatLaneTokens(freshTokens)}
               </span>
+              <time
+                dateTime={shownAt}
+                className={cn(
+                  "task-row-time w-lane-time",
+                  laneTime === "now"
+                    ? "text-highlight"
+                    : compact
+                      ? "text-subtle"
+                      : "text-text-muted",
+                )}
+                title={`${archived ? "Archived" : "Last active"} ${formatExactTime(shownAt)}`}
+              >
+                {laneTime}
+              </time>
             </div>
-            <span className="block w-full font-mono text-[12px] text-text-muted whitespace-nowrap text-right">
-              {formatRelativeTime(task.lastActivityAt)}
-            </span>
           </div>
 
           {/* Row actions (visible on hover) */}
           <div
             className={cn(
-              "task-row-actions t-text-swap absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-2",
+              "task-row-actions t-text-swap absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-2 bg-panel pl-3",
               isHovered || archivePhase !== "idle"
                 ? "opacity-100 pointer-events-auto"
                 : "is-exit opacity-0 focus-within:opacity-100 pointer-events-none",
@@ -303,55 +333,6 @@ export function TaskRow({
         </div>
       </div>
     </li>
-  );
-}
-
-function AgentAvatars({
-  agentTools,
-  hasDocs,
-}: {
-  agentTools: SessionTool[];
-  hasDocs: boolean;
-}) {
-  if (!agentTools.length && !hasDocs) return null;
-
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {agentTools.map((tool) => (
-        <span
-          key={tool}
-          className={`agent-avatar agent-avatar-${tool} inline-flex`}
-          role="img"
-          aria-label={TOOL_LABELS[tool]}
-          title={TOOL_LABELS[tool]}
-        >
-          <ToolMark tool={tool} size={13} />
-        </span>
-      ))}
-      {hasDocs && (
-        <span
-          className="docs-indicator inline-flex text-text-muted"
-          role="img"
-          aria-label="Documents"
-          title="Documents"
-        >
-          <svg
-            width="11"
-            height="11"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <path d="M14 2v6h6" />
-          </svg>
-        </span>
-      )}
-    </span>
   );
 }
 

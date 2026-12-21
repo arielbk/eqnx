@@ -26,6 +26,8 @@
   --color-state: var(--color-state);
   --color-amber: var(--color-amber);
   --color-line: var(--color-line);
+  --color-row-rule: var(--color-row-rule);
+  --color-row-rule-quiet: var(--color-row-rule-quiet);
   --color-chart-claude: var(--color-chart-claude);
   --color-chart-codex: var(--color-chart-codex);
   --color-bg: var(--color-bg);
@@ -50,6 +52,9 @@
   --color-tag-text: var(--color-tag-text);
   --color-selection-bg: var(--color-selection-bg);
   --color-selection-text: var(--color-selection-text);
+  --color-segment-track: var(--color-segment-track);
+  --color-segment-active: var(--color-segment-active);
+  --color-segment-highlight: var(--color-segment-highlight);
 
   /* Font families */
   --font-sans: var(--font-sans);
@@ -67,9 +72,11 @@
   --text-crumb: var(--text-crumb);
   --text-meta: var(--text-meta);
   --text-caption: var(--text-caption);
-  --text-row-time: var(--text-row-time);
+  --text-lane: var(--text-lane);
+  --text-row-compact: var(--text-row-compact);
   --text-row-title: var(--text-row-title);
   --text-page-title: var(--text-page-title);
+  --text-list-title: var(--text-list-title);
 
   /* Spacing and sizing */
   --spacing-header-y: var(--space-header-y);
@@ -77,7 +84,9 @@
   --spacing-row-gap: var(--space-row-gap);
   --spacing-row-y: var(--space-row-y);
   --spacing-chip-gap: var(--space-chip-gap);
-  --spacing-row-meta: var(--size-row-meta);
+  --spacing-lane-project: var(--size-lane-project);
+  --spacing-lane-tokens: var(--size-lane-tokens);
+  --spacing-lane-time: var(--size-lane-time);
   --spacing-row-action: var(--size-row-action);
   --spacing-action-gap: var(--space-action-gap);
   --spacing-control-x: var(--space-control-x);
@@ -152,20 +161,25 @@
   --text-crumb: 12.5px;
   --text-meta: 11px;
   --text-caption: 13px;
-  --text-row-time: 13.5px;
+  --text-lane: 12px;
+  --text-row-compact: 14px;
   --text-row-title: 15px;
   --text-page-title: 28px;
+  --text-list-title: 32px;
 
   /* Radii */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-pill: 999px;
+  --top-bar-height: 56px;
   --radius-control: 9px;
 
   /* Layout */
   --max-width: 960px;
   --max-width-row-description: 60ch;
-  --size-row-meta: 128px;
+  --size-lane-project: 150px;
+  --size-lane-tokens: 56px;
+  --size-lane-time: 52px;
   --size-row-action: 31px;
   --size-icon-inline: 13px;
   --size-switch: 34px;
@@ -182,6 +196,18 @@
   --color-rail-border: #dce2e9;
   --color-rail-active: #dce4ec;
   --color-rail-hover: #e6ebf0;
+  /* Task sidebar, its overlay surface, and menus */
+  --color-sidebar-glass: rgb(247 248 250 / 0.8);
+  --color-sidebar-row-selected: rgb(17 24 32 / 0.07);
+  --color-sidebar-row-hover: rgb(17 24 32 / 0.04);
+  --color-sidebar-dim: #8a95a2;
+  --color-glass-border: rgb(17 24 32 / 0.09);
+  --color-menu-glass: rgb(255 255 255 / 0.86);
+  --color-menu-checked: rgb(17 24 32 / 0.06);
+  --shadow-sidebar-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.6), 0 16px 48px rgb(17 24 32 / 0.14);
+  --shadow-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 36px rgb(17 24 32 / 0.16);
   --color-heading: #111820;
   --color-subtle: #606c7a;
   --color-secondary: #485666;
@@ -190,6 +216,8 @@
   --color-state: #eaf1f7;
   --color-amber: #925e0a;
   --color-line: #e1e6eb;
+  --color-row-rule: #e4e8ec;
+  --color-row-rule-quiet: #ebeef1;
   --color-chart-claude: #c7552d;
   --color-chart-codex: #687583;
   --color-surface: #ffffff;
@@ -213,6 +241,9 @@
   --color-tag-text: #ffffff;
   --color-selection-bg: #bfe3d7;
   --color-selection-text: #0c2b22;
+  --color-segment-track: #e9edf1;
+  --color-segment-active: #ffffff;
+  --color-segment-highlight: #ffffff;
 
   /* transitions-dev: text states swap */
   --text-swap-dur: 150ms;
@@ -282,6 +313,17 @@
   --color-rail-border: #1c232b;
   --color-rail-active: #1b232c;
   --color-rail-hover: #0e1318;
+  --color-sidebar-glass: #121920a6;
+  --color-sidebar-row-selected: #ffffff12;
+  --color-sidebar-row-hover: #ffffff09;
+  --color-sidebar-dim: #5a6572;
+  --color-glass-border: #ffffff14;
+  --color-menu-glass: #161d25d9;
+  --color-menu-checked: #ffffff0d;
+  --shadow-sidebar-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 48px rgb(0 0 0 / 0.4);
+  --shadow-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 36px rgb(0 0 0 / 0.5);
   --color-heading: #f1f3f5;
   --color-subtle: #7d8794;
   --color-secondary: #aeb7c2;
@@ -290,6 +332,8 @@
   --color-state: #18212a;
   --color-amber: #e5b75b;
   --color-line: #232a32;
+  --color-row-rule: #1a2027;
+  --color-row-rule-quiet: #161c22;
   --color-chart-claude: #e8825a;
   --color-chart-codex: #c9cfd6;
   --color-surface: #1a2027;
@@ -313,6 +357,9 @@
   --color-tag-text: #0f1419;
   --color-selection-bg: #2f6f5d;
   --color-selection-text: #f2f5f4;
+  --color-segment-track: #0a0e12;
+  --color-segment-active: #ffffff14;
+  --color-segment-highlight: #ffffff0f;
 }
 
 .t-text-swap {

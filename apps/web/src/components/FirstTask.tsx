@@ -22,8 +22,9 @@ function SetupCommand({ label, command }: { label: string; command: string }) {
 
 export function FirstTask() {
   return (
-    <div className="flex flex-col justify-center py-12 md:min-h-dvh md:px-[clamp(0px,10vw-72px,64px)] md:py-20">
-      <div className="max-w-[620px]">
+    // Paper 20h-E: one 620px column, centred both ways in the window.
+    <div className="flex flex-col justify-center py-12 md:min-h-[calc(100dvh-var(--top-bar-height))] md:pt-6 md:pb-20">
+      <div className="mx-auto w-full max-w-[620px]">
         <div className="flex flex-col gap-3.5">
           <p className="text-[12px]/4 font-medium text-highlight">
             No tasks yet
