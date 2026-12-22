@@ -11,6 +11,8 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./Dropdown.tsx";
 
 beforeAll(() => {
+  // No stylesheet here, and without a duration the exit is skipped.
+  document.documentElement.style.setProperty("--dropdown-close-dur", "150ms");
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,

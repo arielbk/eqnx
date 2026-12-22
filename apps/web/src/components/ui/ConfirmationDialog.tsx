@@ -1,11 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import type { ReactNode, RefObject } from "react";
+import { useExit } from "../../lib/motion.ts";
 import { cn } from "../../lib/utils.ts";
 
 /**
@@ -32,7 +27,7 @@ export function ConfirmationDialog({
   onConfirm: () => void;
   returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
-  const mounted = useModalMounted(open);
+  const { mounted } = useExit(open, "--modal-close-dur");
 
   if (!mounted) return null;
 
@@ -97,43 +92,4 @@ export function ConfirmationDialog({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
-}
-
-function useModalMounted(open: boolean): boolean {
-  const [mounted, setMounted] = useState(open);
-  const closeTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      if (closeTimer.current !== null) {
-        window.clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
-      setMounted(true);
-      return;
-    }
-
-    if (!mounted) return;
-
-    const closeMs =
-      parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--modal-close-dur",
-        ),
-      ) || 150;
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null;
-      setMounted(false);
-    }, closeMs);
-  }, [mounted, open]);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current !== null) {
-        window.clearTimeout(closeTimer.current);
-      }
-    };
-  }, []);
-
-  return mounted;
 }

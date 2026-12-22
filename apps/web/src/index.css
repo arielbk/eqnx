@@ -245,6 +245,27 @@
   --color-segment-active: #ffffff;
   --color-segment-highlight: #ffffff;
 
+  /*
+   * Motion. One vocabulary for the whole board; every transition reads from it.
+   *
+   * - Things that enter or leave use --ease-out, and leave faster than they came.
+   * - Color changes use plain `ease`. Row and menu highlights are instant: the
+   *   pointer crosses dozens of them.
+   * - Panels commit their layout at once and only transform and opacity move
+   *   (`useSlideOnShift`), so text never reflows mid-animation.
+   * - Reduced motion drops movement, scale and blur but keeps short fades.
+   */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-hover: 120ms;
+  --dur-press: 160ms;
+  --press-scale: 0.97;
+  /* Detail that opens in place, under the control that owns it. */
+  --dur-reveal: 220ms;
+  /* The sidebar and the doc pane. */
+  --dur-panel: 260ms;
+  --dur-panel-close: 180ms;
+  --panel-travel: 24px;
+
   /* transitions-dev: text states swap */
   --text-swap-dur: 150ms;
   --text-swap-translate-y: 4px;
@@ -252,18 +273,18 @@
   --text-swap-ease: ease-in-out;
 
   /* transitions-dev: menu dropdown */
-  --dropdown-open-dur: 250ms;
-  --dropdown-close-dur: 150ms;
+  --dropdown-open-dur: 180ms;
+  --dropdown-close-dur: 120ms;
   --dropdown-pre-scale: 0.97;
   --dropdown-closing-scale: 0.99;
-  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dropdown-ease: var(--ease-out);
 
   /* transitions-dev: modal open / close */
-  --modal-open-dur: 250ms;
+  --modal-open-dur: 220ms;
   --modal-close-dur: 150ms;
   --modal-scale: 0.96;
   --modal-scale-close: 0.96;
-  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --modal-ease: var(--ease-out);
 
   /* transitions-dev: icon swap */
   --icon-swap-dur: 250ms;
@@ -281,27 +302,27 @@
   --check-blur-from: 10px;
   --check-path-dur: 500ms;
   --check-path-delay: 80ms;
-  --check-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --check-ease-opacity: cubic-bezier(0.22, 1, 0.36, 1);
-  --check-ease-rotate: cubic-bezier(0.22, 1, 0.36, 1);
+  --check-ease-out: var(--ease-out);
+  --check-ease-opacity: var(--ease-out);
+  --check-ease-rotate: var(--ease-out);
   --check-ease-bob: cubic-bezier(0.34, 1.35, 0.64, 1);
-  --check-ease-path: cubic-bezier(0.22, 1, 0.36, 1);
+  --check-ease-path: var(--ease-out);
 
   /* Task row archive exit: fade, then collapse to zero height */
   --row-collapse-dur: 350ms;
   --row-collapse-fade-dur: 200ms;
-  --row-collapse-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --row-collapse-ease: var(--ease-out);
 
   /* Task rail hover peek (enter only; close snaps) */
   --rail-peek-dur: 180ms;
-  --rail-peek-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --rail-peek-ease: var(--ease-out);
 
   /* transitions-dev: skeleton reveal */
   --skel-pulse-dur: 1000ms;
   --skel-pulse-count: 1;
   --skel-pulse-min: 0.5;
   --skel-reveal-dur: 250ms;
-  --skel-reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --skel-reveal-ease: var(--ease-out);
 }
 
 [data-theme="dark"] {
@@ -386,6 +407,22 @@
 }
 .task-row-meta.t-text-swap { display: flex; }
 .task-row-actions.t-text-swap { display: inline-flex; }
+
+/*
+ * The feel of a control: anything that looks like a button, icon buttons
+ * included. Colors ease, and a press gives slightly. Unlayered, so it wins over
+ * Tailwind's `transition-*` utilities. Text links and rows do not use it.
+ */
+.t-control {
+  transition:
+    color            var(--dur-hover) ease,
+    background-color var(--dur-hover) ease,
+    border-color     var(--dur-hover) ease,
+    scale            var(--dur-press) var(--ease-out);
+}
+.t-control:active:not(:disabled, [aria-disabled="true"]) {
+  scale: var(--press-scale);
+}
 
 /*
  * Task row archive exit. The row is a one-track grid whose track animates
@@ -601,13 +638,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .t-text-swap { transition: none !important; }
-  .t-dropdown { transition: none !important; }
-  .t-modal { transition: none !important; }
-  .t-icon-swap .t-icon { transition: none !important; }
+  :root { --press-scale: 1; }
+  .t-text-swap,
+  .t-dropdown,
+  .t-modal,
+  .t-icon-swap .t-icon { transition-property: opacity !important; }
   .t-success-check { animation: none !important; opacity: 1; }
   .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
-  .t-skel-skeleton, .t-skel-content { transition: none !important; }
   .t-skel-skeleton.is-pulsing > * { animation: none !important; }
   .t-sync-spinner { animation: none !important; }
   .t-row-collapse { transition: none !important; }
@@ -813,6 +850,9 @@ body {
 
 #root {
   min-height: 100vh;
+  /* A panel sliding in from the edge must not add a scrollbar. `clip`, unlike
+     `hidden`, leaves the sticky bars alone. */
+  overflow-x: clip;
 }
 
 a {

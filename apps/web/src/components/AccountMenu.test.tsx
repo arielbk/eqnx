@@ -230,6 +230,8 @@ function renderWithLocalAuth(server: LocalAuthFake, source: TraceDataSource = ne
 }
 
 beforeAll(() => {
+  // No stylesheet here, and without a duration the exit is skipped.
+  document.documentElement.style.setProperty("--dropdown-close-dur", "150ms");
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
