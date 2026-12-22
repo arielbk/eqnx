@@ -293,21 +293,10 @@
   --icon-swap-start-scale: 0.8;
   --icon-swap-ease: ease-in-out;
 
-  /* transitions-dev: success check */
-  --check-opacity-dur: 500ms;
-  --check-rotate-dur: 500ms;
-  --check-rotate-from: 80deg;
-  --check-bob-dur: 500ms;
-  --check-y-amount: 40px;
-  --check-blur-dur: 500ms;
-  --check-blur-from: 10px;
-  --check-path-dur: 500ms;
-  --check-path-delay: 80ms;
-  --check-ease-out: var(--ease-out);
-  --check-ease-opacity: var(--ease-out);
-  --check-ease-rotate: var(--ease-out);
-  --check-ease-bob: cubic-bezier(0.34, 1.35, 0.64, 1);
-  --check-ease-path: var(--ease-out);
+  /* Success check: it rises a little and draws itself */
+  --check-dur: 250ms;
+  --check-draw-delay: 40ms;
+  --check-travel: 3px;
 
   /* Task row archive exit: fade, then collapse to zero height */
   --row-collapse-dur: 350ms;
@@ -573,9 +562,7 @@
 
 .t-success-check {
   display: inline-block;
-  transform-origin: center;
   opacity: 0;
-  will-change: transform, opacity, filter;
 }
 .t-success-check svg { display: block; overflow: visible; }
 .t-success-check svg path {
@@ -584,28 +571,15 @@
 }
 
 .t-success-check[data-state="in"] {
-  animation:
-    t-check-fade   var(--check-opacity-dur) var(--check-ease-opacity) forwards,
-    t-check-rotate var(--check-rotate-dur)  var(--check-ease-rotate)  forwards,
-    t-check-blur   var(--check-blur-dur)    var(--check-ease-out)     forwards,
-    t-check-bob    var(--check-bob-dur)     var(--check-ease-bob)     forwards;
+  animation: t-check-rise var(--check-dur) var(--ease-out) forwards;
 }
 .t-success-check[data-state="in"] svg path {
-  animation: t-check-draw var(--check-path-dur) var(--check-ease-path) var(--check-path-delay, 0ms) forwards;
+  animation: t-check-draw var(--check-dur) var(--ease-out) var(--check-draw-delay) forwards;
 }
 
-@keyframes t-check-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes t-check-rotate {
-  from { transform: rotate(var(--check-rotate-from)); }
-  to   { transform: rotate(0deg); }
-}
-@keyframes t-check-blur {
-  from { filter: blur(var(--check-blur-from)); }
-  to   { filter: blur(0); }
-}
-@keyframes t-check-bob {
-  from { translate: 0 var(--check-y-amount); }
-  to   { translate: 0 0; }
+@keyframes t-check-rise {
+  from { opacity: 0; translate: 0 var(--check-travel); }
+  to   { opacity: 1; translate: 0 0; }
 }
 @keyframes t-check-draw { to { stroke-dashoffset: 0; } }
 

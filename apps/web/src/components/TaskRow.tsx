@@ -218,7 +218,7 @@ export function TaskRow({
             )}
           >
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <div className="flex min-w-0 items-baseline gap-chip-gap">
+              <div className="task-row-heading flex min-w-0 items-baseline gap-chip-gap">
                 {linkToDetail ? (
                   <Link
                     to={`/task/${encodeURIComponent(task.slug)}`}

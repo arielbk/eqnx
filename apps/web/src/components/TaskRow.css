@@ -43,36 +43,30 @@
 .task-row .t-success-check,
 .task-row .t-success-check svg path {
   transition: 0s linear var(--icon-swap-dur);
-  transition-property: opacity, transform, filter, translate, stroke-dashoffset;
+  transition-property: opacity, translate, stroke-dashoffset;
 }
 
 .task-row .t-success-check[data-state="out"] {
-  transform: rotate(var(--check-rotate-from));
-  translate: 0 var(--check-y-amount);
-  filter: blur(var(--check-blur-from));
+  translate: 0 var(--check-travel);
 }
 
 .task-row .t-success-check[data-state="in"] {
   animation: none;
   opacity: 1;
   transition:
-    opacity   var(--check-opacity-dur) var(--check-ease-opacity),
-    transform var(--check-rotate-dur)  var(--check-ease-rotate),
-    filter    var(--check-blur-dur)    var(--check-ease-out),
-    translate var(--check-bob-dur)     var(--check-ease-bob);
+    opacity   var(--check-dur) var(--ease-out),
+    translate var(--check-dur) var(--ease-out);
 }
 
 .task-row .t-success-check[data-state="in"] svg path {
   animation: none;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset var(--check-path-dur) var(--check-ease-path) var(--check-path-delay, 0ms);
+  transition: stroke-dashoffset var(--check-dur) var(--ease-out) var(--check-draw-delay);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .task-row .t-success-check[data-state] {
-    transform: none;
     translate: none;
-    filter: none;
     transition: none;
   }
 }
@@ -91,6 +85,11 @@
   .task-row .task-row-actions {
     padding: 0 0 11px;
     background: none;
+  }
+
+  /* A long title takes the full width; what follows it moves below. */
+  .task-row .task-row-heading {
+    flex-wrap: wrap;
   }
 
   .task-row .task-row-title {
