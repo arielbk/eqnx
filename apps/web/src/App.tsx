@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -13,9 +13,15 @@ import { TaskPage } from "./pages/TaskPage.tsx";
 import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
-import { useDesktopRail, useDocLayout } from "./lib/use-desktop-rail.ts";
+import { usePanel, usePanelPace } from "./lib/motion.ts";
+import {
+  useDesktopRail,
+  useDocLayout,
+  useWideSidebar,
+} from "./lib/use-desktop-rail.ts";
 import { useDocList, useSidebar } from "./lib/use-sidebar.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
+import "./components/panels.css";
 import { TopBar } from "./components/TopBar.tsx";
 import { ConnectionRecovery } from "./components/ConnectionRecovery.tsx";
 import { LocalTraceConnection } from "./components/LocalTraceConnection.tsx";
@@ -49,11 +55,20 @@ function Board() {
     desktop && taskDetails && Boolean(taskRef) && tasks.length > 0;
   const docLayout = useDocLayout();
   const showsDocList = taskDetails && Boolean(document) && docLayout === "list";
-  const sidebar = useSidebar(
-    hasSidebar,
-    Boolean(document) && docLayout === "split",
-  );
+  const splitDoc = Boolean(document) && docLayout === "split";
+  const sidebar = useSidebar(hasSidebar, splitDoc);
   const docList = useDocList();
+  const wide = useWideSidebar();
+  const showsSidebar = hasSidebar && !showsDocList;
+  const sidebarPanel = usePanel(
+    showsSidebar && sidebar.open,
+    [taskRef, docLayout, wide, showsSidebar].join(),
+  );
+  const pace = usePanelPace(
+    splitDoc,
+    showsDocList ? docList.open : sidebar.open,
+  );
+  const sidebarPinned = showsSidebar && sidebar.open && !sidebar.overlay;
   const storageKey = `eqnx.lastTask:${source.key}`;
   useEffect(() => {
     if (current) savePreference(storageKey, current.id);
@@ -90,9 +105,17 @@ function Board() {
           }
         />
       )}
-      <div className="flex">
-        {hasSidebar && !showsDocList && sidebar.open && (
-          <Sidebar state={sidebar} tasks={tasks} current={current} />
+      <div
+        className="flex"
+        style={{ "--panel-dur": pace } as CSSProperties}
+      >
+        {showsSidebar && sidebarPanel.mounted && (
+          <Sidebar
+            state={sidebar}
+            panel={sidebarPanel}
+            tasks={tasks}
+            current={current}
+          />
         )}
         <div className="min-w-0 flex-1">
           <Routes>
@@ -108,10 +131,18 @@ function Board() {
             />
             {taskDetails ? (
               <>
-                <Route path="/task/:id" element={<TaskPage />} />
+                <Route
+                  path="/task/:id"
+                  element={<TaskPage sidebarPinned={sidebarPinned} />}
+                />
                 <Route
                   path="/task/:id/docs/*"
-                  element={<TaskPage docListOpen={docList.open} />}
+                  element={
+                    <TaskPage
+                      sidebarPinned={sidebarPinned}
+                      docListOpen={docList.open}
+                    />
+                  }
                 />
               </>
             ) : null}

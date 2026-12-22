@@ -26,7 +26,7 @@ export function TopBar({ sidebar }: { sidebar?: SidebarState }) {
           <button
             ref={sidebar.buttonRef}
             type="button"
-            className="top-bar-button"
+            className="top-bar-button t-control"
             aria-label="Toggle sidebar"
             title={sidebar.open ? "Close sidebar" : "Open sidebar"}
             aria-expanded={sidebar.open}

@@ -5,8 +5,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
  * and may rewrite `150ms` as `.15s`, so the unit matters. Zero where there is no
  * stylesheet, as in tests: nothing animates there, so nothing should wait.
  */
-export function motionMs(token: `--${string}`): number {
-  const value = getComputedStyle(document.documentElement)
+export function motionMs(
+  token: `--${string}`,
+  element: Element = document.documentElement,
+): number {
+  const value = getComputedStyle(element)
     .getPropertyValue(token)
     .trim();
   const amount = parseFloat(value) || 0;
@@ -38,50 +41,99 @@ export function useExit(open: boolean, durationToken: `--${string}`) {
 }
 
 /**
+ * The exit and entrance of a panel that is part of the page's layout. Only a
+ * change of `open` animates. When `context` changes with it (another task,
+ * another breakpoint) the page itself changed, so the panel is just there or
+ * gone. The first render never animates either.
+ */
+export function usePanel(open: boolean, context: string) {
+  const [seen, setSeen] = useState({ open, context, animated: false });
+  if (seen.open !== open || seen.context !== context)
+    setSeen({
+      open,
+      context,
+      // An exit already under way finishes, whatever the page does next.
+      animated:
+        seen.open === open ? seen.animated : seen.context === context,
+    });
+  // The longest pace a panel can leave at; see usePanelPace.
+  const { closing } = useExit(open, "--dur-panel");
+  const leaving = closing && seen.animated;
+  return {
+    mounted: open || leaving,
+    closing: leaving,
+    entering: open && seen.animated,
+  };
+}
+
+/**
+ * One gesture can move several panels: opening a doc also sends the sidebar
+ * away. They all take the pace of what the user did, opening or closing. Set
+ * it as `--panel-dur` around them.
+ */
+export function usePanelPace(docOpen: boolean, sideOpen: boolean): string {
+  const [seen, setSeen] = useState({ docOpen, sideOpen, opening: true });
+  if (seen.docOpen !== docOpen)
+    setSeen({ docOpen, sideOpen, opening: docOpen });
+  else if (seen.sideOpen !== sideOpen)
+    setSeen({ docOpen, sideOpen, opening: sideOpen });
+  return seen.opening ? "var(--dur-panel)" : "var(--dur-panel-close)";
+}
+
+/**
  * Slides an element from where it was to where a layout change put it. The
  * layout itself commits at once, so this is one transform rather than a width
  * animating frame by frame. `shiftKey` names the states that move it; other
- * renders and window resizes never animate.
+ * renders, window resizes and a new `context` (see `usePanel`) never animate.
  */
 export function useSlideOnShift(
   ref: RefObject<HTMLElement | null>,
   shiftKey: string,
+  context: string,
 ) {
-  const restingLeft = useRef<number | null>(null);
+  const last = useRef<{
+    element: HTMLElement;
+    left: number;
+    shiftKey: string;
+    context: string;
+  } | null>(null);
   const animation = useRef<Animation | null>(null);
 
+  // Every commit, so that the resting place is never out of date.
   useLayoutEffect(() => {
     const element = ref.current;
+    const before = last.current;
     if (!element) {
-      restingLeft.current = null;
+      last.current = null;
       return;
     }
-    // Interrupted halfway, the next slide starts from what is on screen.
     const offset = currentOffset(element);
+    const left = element.getBoundingClientRect().left - offset;
+    last.current = { element, left, shiftKey, context };
+    if (before?.element !== element || before.shiftKey === shiftKey) return;
+
+    // Interrupted halfway, the next slide starts from what is on screen.
+    const distance = before.left + offset - left;
     animation.current?.cancel();
-    const from = restingLeft.current;
-    const left = element.getBoundingClientRect().left;
-    restingLeft.current = left;
-    if (from === null || typeof element.animate !== "function") return;
+    if (before.context !== context || Math.abs(distance) < 1) return;
+    if (typeof element.animate !== "function") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
-    const distance = from + offset - left;
-    if (Math.abs(distance) < 1) return;
-    const styles = getComputedStyle(document.documentElement);
+    const styles = getComputedStyle(element);
     animation.current = element.animate(
       [{ transform: `translateX(${distance}px)` }, { transform: "none" }],
       {
-        duration: motionMs("--dur-panel"),
+        duration: motionMs("--panel-dur", element) || motionMs("--dur-panel"),
         easing: styles.getPropertyValue("--ease-out").trim() || "ease-out",
       },
     );
-  }, [ref, shiftKey]);
+  });
 
   useEffect(() => {
     function onResize() {
       const element = ref.current;
-      if (!element) return;
-      restingLeft.current =
+      if (!element || !last.current) return;
+      last.current.left =
         element.getBoundingClientRect().left - currentOffset(element);
     }
     window.addEventListener("resize", onResize);

@@ -36,6 +36,8 @@ import { cn } from "../lib/utils.ts";
 import { SuccessCheckIcon } from "./icons.tsx";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import { Fold } from "./ui/Fold.tsx";
+import { StepFade, StepFadeGroup } from "./ui/StepFade.tsx";
 
 /**
  * The board's global account control: a user-circle button in the shared header
@@ -71,10 +73,10 @@ export function AccountMenu({
     <Dropdown>
       <DropdownTrigger
         className={cn(
-          "relative inline-flex items-center justify-center cursor-pointer",
+          "t-control relative inline-flex items-center justify-center cursor-pointer",
           variant === "bare"
             ? "size-7 rounded-md border-0 bg-transparent text-subtle hover:text-heading"
-            : "size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors",
+            : "size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong",
         )}
         aria-label={account.triggerLabel}
         data-sync-state={account.state}
@@ -114,7 +116,9 @@ export function AccountMenu({
             your other machines.
           </p>
         </div>
-        <AccountBody account={account} />
+        <StepFadeGroup>
+          <AccountBody account={account} />
+        </StepFadeGroup>
         <div className={cn(SECTION, "flex flex-col gap-1.5")}>
           <p className="m-0 text-meta text-text-muted">Theme</p>
           <ThemeSwitch />
@@ -135,10 +139,10 @@ const SECTION = "border-t border-border-subtle px-3 py-2.5";
  * loud buttons.
  */
 const PRIMARY_ACTION =
-  "w-full rounded-control border border-transparent bg-accent-soft px-2 py-1.5 text-caption font-semibold text-accent transition-colors cursor-pointer hover:border-accent disabled:cursor-default disabled:opacity-60";
+  "t-control w-full rounded-control border border-transparent bg-accent-soft px-2 py-1.5 text-caption font-semibold text-accent cursor-pointer hover:border-accent disabled:cursor-default disabled:opacity-60";
 
 const SECONDARY_ACTION =
-  "w-full inline-flex items-center justify-center rounded-control border border-border bg-surface px-2 py-1.5 text-caption font-semibold text-text no-underline transition-colors cursor-pointer hover:text-accent hover:border-border-strong disabled:cursor-default disabled:opacity-60";
+  "t-control w-full inline-flex items-center justify-center rounded-control border border-border bg-surface px-2 py-1.5 text-caption font-semibold text-text no-underline cursor-pointer hover:text-accent hover:border-border-strong disabled:cursor-default disabled:opacity-60";
 
 const QUIET_ACTION =
   "border-0 bg-transparent p-0 text-meta text-text-muted underline transition-colors cursor-pointer hover:text-accent disabled:cursor-default disabled:opacity-60";
@@ -307,26 +311,25 @@ function AccountBody({ account }: { account: AccountDescription }) {
   }
 
   return (
-    <>
+    <StepFade name="account">
       {/* The unlock beat. It sits above the sync block rather than in place of
           it: the machine is already signed in by the time this renders, and
           hiding the state it just reached would turn a confirmation into
           another wait. */}
-      {unlocked.showing ? (
-        <div
-          className={cn(SECTION, "flex items-center gap-2 text-accent")}
-          data-testid="unlock-confirmation"
-        >
+      <Fold open={unlocked.showing} data-testid="unlock-confirmation">
+        <div className={cn(SECTION, "flex items-center gap-2 text-accent")}>
           <SuccessCheckIcon shown />
           <span className="min-w-0 font-semibold">Documents unlocked</span>
         </div>
-      ) : null}
+      </Fold>
 
       {/* Above the sync block: someone is standing at another machine waiting
           for an answer, which outranks how this one's own sync is doing. */}
-      <ApprovalRequests
-        enabled={account.state !== "logged-out" && source.capabilities.keyTransfer}
-      />
+      <StepFadeGroup>
+        <ApprovalRequests
+          enabled={account.state !== "logged-out" && source.capabilities.keyTransfer}
+        />
+      </StepFadeGroup>
 
       {/* Sync block: the state's own dot leads the line, so the popover
           reads the same way the trigger badge does. */}
@@ -427,7 +430,7 @@ function AccountBody({ account }: { account: AccountDescription }) {
           ) : null}
         </div>
       ) : null}
-    </>
+    </StepFade>
   );
 }
 
@@ -513,7 +516,8 @@ function LoginProgress({
   onRetry: () => void;
 }) {
   return (
-    <div
+    <StepFade
+      name={attempt.state}
       className={cn(SECTION, "flex flex-col gap-2")}
       data-testid="login-progress"
       data-login-state={attempt.state}
@@ -611,7 +615,7 @@ function LoginProgress({
           </button>
         </>
       ) : null}
-    </div>
+    </StepFade>
   );
 }
 
@@ -686,7 +690,8 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   if (inspection && inspection.state !== "gone") {
     return (
-      <div
+      <StepFade
+        name={inspection.state}
         className={cn(SECTION, "flex flex-col gap-2")}
         data-testid="approval-request"
         data-approval-state={inspection.state}
@@ -721,7 +726,7 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
           <span className="flex items-start gap-2">
             <Loader2
               size={10}
-              className="mt-1 shrink-0 animate-spin text-text-muted"
+              className="t-sync-spinner mt-1 shrink-0 animate-spin text-text-muted"
               aria-hidden="true"
             />
             <span className="min-w-0 text-meta text-text-muted">
@@ -745,7 +750,7 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
             Not now
           </button>
         </span>
-      </div>
+      </StepFade>
     );
   }
 
@@ -754,7 +759,7 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
   if (waiting.length === 0 && !error) return null;
 
   return (
-    <div className={cn(SECTION, "flex flex-col gap-2")}>
+    <StepFade name="requests" className={cn(SECTION, "flex flex-col gap-2")}>
       {error ? <p role="alert" className="m-0 text-meta text-danger">{error}</p> : null}
       {waiting.map((request) => (
         <div key={request.requestId} className="flex flex-col gap-1.5">
@@ -777,7 +782,7 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
           </button>
         </div>
       ))}
-    </div>
+    </StepFade>
   );
 }
 
@@ -899,7 +904,7 @@ function ExistingKeyStep({
 
       {replacing ? (
         <form
-          className="flex flex-col gap-1.5 border-t border-border-subtle pt-2"
+          className="t-step-fade flex flex-col gap-1.5 border-t border-border-subtle pt-2"
           onSubmit={(event) => {
             event.preventDefault();
             onReplaceKey(confirmation.trim());
@@ -1003,7 +1008,7 @@ function TransferRequest({
           <span className="flex items-start gap-2">
             <Loader2
               size={10}
-              className="mt-1 shrink-0 animate-spin text-text-muted"
+              className="t-sync-spinner mt-1 shrink-0 animate-spin text-text-muted"
               aria-hidden="true"
             />
             <span className="min-w-0 text-meta text-text-muted">

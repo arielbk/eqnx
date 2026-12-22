@@ -58,7 +58,6 @@ html:has(.top-bar) {
   width: 32px;
   color: var(--color-subtle);
   cursor: pointer;
-  transition: none;
 }
 
 .top-bar-button:is(:hover, :focus-visible),

@@ -7,6 +7,11 @@ import {
   resolveDocDisplayTitle,
   truncatePath,
 } from "../format.ts";
+import {
+  foldedListHeight,
+  unfoldFade,
+  useUnfold,
+} from "../lib/use-unfold.ts";
 import { cn } from "../lib/utils.ts";
 import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
@@ -65,11 +70,17 @@ export function LatestDocs({
   selectedPath?: string | null;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const { ref, shown, closing } = useUnfold<HTMLUListElement>(
+    showAll,
+    foldedListHeight,
+  );
   const docs = sortDocs(timeline);
   if (docs.length === 0) return null;
 
   const missing = docs.filter(isDocUnavailable).length;
   const newer = countNewerDocs(timeline);
+  const isExtra = (item: DocItem, i: number) =>
+    i >= LATEST_DOC_LIMIT && item.doc.path !== selectedPath;
   return (
     <TaskSection
       title="Docs"
@@ -103,23 +114,27 @@ export function LatestDocs({
           : undefined
       }
     >
-      <ul className="m-0 list-none divide-y divide-line p-0" aria-label="Documents">
-        {(showAll
-          ? docs
-          : docs.filter(
-              (item, i) =>
-                i < LATEST_DOC_LIMIT || item.doc.path === selectedPath,
-            )
-        ).map((item) => (
-          <TaskDocRow
-            key={item.doc.path}
-            item={item}
-            now={now}
-            newer={isDocNewer(item, timeline.stateUpdatedAt)}
-            selected={item.doc.path === selectedPath}
-            onOpenDoc={onOpenDoc}
-          />
-        ))}
+      <ul
+        ref={ref}
+        className="m-0 list-none divide-y divide-line p-0"
+        aria-label="Documents"
+      >
+        {docs.map((item, i) => {
+          const extra = isExtra(item, i);
+          if (extra && !shown) return null;
+          return (
+            <TaskDocRow
+              key={item.doc.path}
+              item={item}
+              now={now}
+              newer={isDocNewer(item, timeline.stateUpdatedAt)}
+              selected={item.doc.path === selectedPath}
+              extra={extra}
+              leaving={extra && closing}
+              onOpenDoc={onOpenDoc}
+            />
+          );
+        })}
       </ul>
     </TaskSection>
   );
@@ -138,11 +153,16 @@ function TaskDocRow({
   now,
   newer = false,
   selected = false,
+  extra = false,
+  leaving = false,
   onOpenDoc,
 }: Pick<DocsProps, "now" | "onOpenDoc"> & {
   item: DocItem;
   newer?: boolean;
   selected?: boolean;
+  /** Listed only while the whole list is shown. */
+  extra?: boolean;
+  leaving?: boolean;
 }) {
   const statusId = useId();
   const freshnessId = useId();
@@ -175,7 +195,11 @@ function TaskDocRow({
   }
 
   return (
-    <li className="group relative min-w-0">
+    <li
+      data-extra={extra ? "" : undefined}
+      inert={leaving}
+      className={cn("group relative min-w-0", extra && unfoldFade(leaving))}
+    >
       <button
         type="button"
         data-doc-path={doc.path}
@@ -228,7 +252,7 @@ function TaskDocRow({
             "shrink-0 text-right font-mono text-[11px] leading-5",
             missing
               ? "text-danger"
-              : "text-subtle opacity-0 transition-opacity duration-150 ease-out group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+              : "text-subtle opacity-0 transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         >
           {missing ? "Locate" : sizeBytes === null ? "" : formatBytes(sizeBytes)}
@@ -248,17 +272,19 @@ function TaskDocRow({
         </span>
         <span
           title={dateLabel ? formatRelativeTime(date, now) : undefined}
-          className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-150 ease-out group-focus-within:opacity-0 group-hover:opacity-0"
+          className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-0 group-hover:opacity-0"
         >
           {dateLabel}
         </span>
       </button>
-      <button
+      {/* The fade sits on a wrapper so the button keeps its own press motion. */}
+      <span className="pointer-events-none absolute top-1/2 -right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-(--dur-hover) ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
+        <button
           type="button"
           title={doc.path}
           aria-label={`Copy ${doc.path}`}
           onClick={() => void copy(doc.path)}
-          className="pointer-events-none absolute top-1/2 -right-2 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-muted opacity-0 transition-opacity duration-150 ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="t-control inline-flex size-8 cursor-pointer items-center justify-center rounded-control text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span
             className="t-icon-swap place-items-center"
@@ -276,6 +302,7 @@ function TaskDocRow({
             {copied ? "Copied" : ""}
           </span>
         </button>
+      </span>
     </li>
   );
 }

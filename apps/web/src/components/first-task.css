@@ -1,0 +1,18 @@
+/* The empty board, and the list that replaces it when the first task arrives.
+   Both are seen about once, so they settle into place instead of snapping. */
+.first-task-enter {
+  transition:
+    opacity   var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+}
+
+@starting-style {
+  .first-task-enter {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .first-task-enter { transition-property: opacity; }
+}

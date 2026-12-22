@@ -26,6 +26,7 @@ import {
 } from "./ConnectViews.tsx";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import { StepFade } from "./ui/StepFade.tsx";
 
 type ConnectionState =
   | { phase: "idle" }
@@ -233,7 +234,7 @@ export function LocalTraceConnection({
     const updating =
       failure.kind === "incompatible" && failure.action === "update";
     view = (
-      <>
+      <StepFade name={failure.title}>
         <ConnectIntro
           eyebrow={failure.eyebrow}
           tone="warn"
@@ -254,7 +255,7 @@ export function LocalTraceConnection({
             Check again
           </TextAction>
         </ActionRow>
-      </>
+      </StepFade>
     );
   } else if (state.phase === "connecting") {
     view = <FirstVisitView checking onRequestAccess={() => {}} />;
@@ -305,7 +306,7 @@ export function LocalConnectionBadge() {
   return (
     <Dropdown>
       <DropdownTrigger
-        className="relative inline-flex items-center justify-center size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors cursor-pointer"
+        className="t-control relative inline-flex items-center justify-center size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong cursor-pointer"
         aria-label={`Connection — ${connected ? "connected to EQNX on this device" : statusLabel.toLowerCase()}`}
         data-connection-state={connected ? "connected" : status}
       >

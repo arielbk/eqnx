@@ -28,10 +28,10 @@ export function ThemeToggle({ variant = "default" }: { variant?: "default" | "ba
     <button
       type="button"
       className={cn(
-        "inline-flex items-center justify-center size-8 cursor-pointer",
+        "t-control inline-flex items-center justify-center size-8 cursor-pointer",
         variant === "bare"
           ? "rounded-md border-0 bg-transparent text-subtle hover:text-heading"
-          : "rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors",
+          : "rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong",
       )}
       aria-label="Toggle color theme"
       aria-pressed={isDark}
@@ -40,11 +40,18 @@ export function ThemeToggle({ variant = "default" }: { variant?: "default" | "ba
     >
       {/* The default button shows where a click takes you; the bare pill
           button shows the theme you are in (moon in dark), per the design. */}
-      {(variant === "bare" ? isDark : !isDark) ? (
-        <Moon size={iconSize} aria-hidden="true" />
-      ) : (
-        <Sun size={iconSize} aria-hidden="true" />
-      )}
+      <span
+        className="t-icon-swap place-items-center"
+        data-state={(variant === "bare" ? isDark : !isDark) ? "b" : "a"}
+        aria-hidden="true"
+      >
+        <span className="t-icon inline-flex" data-icon="a">
+          <Sun size={iconSize} />
+        </span>
+        <span className="t-icon inline-flex" data-icon="b">
+          <Moon size={iconSize} />
+        </span>
+      </span>
     </button>
   );
 }

@@ -10,6 +10,7 @@ import {
   TerminalBlock,
   TextAction,
 } from "./ConnectViews.tsx";
+import { StepFade } from "./ui/StepFade.tsx";
 
 type State =
   | { phase: "preparing" }
@@ -99,7 +100,7 @@ export function BrowserPairing({
         />
       );
     return (
-      <>
+      <StepFade name="pairing-stopped">
         <ConnectIntro
           eyebrow="EQNX is running"
           title="Get a new command to let this browser in."
@@ -110,7 +111,7 @@ export function BrowserPairing({
             Get pairing command
           </TextAction>
         </ActionRow>
-      </>
+      </StepFade>
     );
   }
   const minutes = Math.max(
@@ -118,7 +119,7 @@ export function BrowserPairing({
     Math.round((state.expiresAt - Date.now()) / 60_000),
   );
   return (
-    <>
+    <StepFade name="pairing">
       <ConnectIntro
         eyebrow="EQNX is running"
         title="Let this browser in from Terminal."
@@ -138,6 +139,6 @@ export function BrowserPairing({
           <span role="status">Waiting for you to approve it…</span>
         </Step>
       </Steps>
-    </>
+    </StepFade>
   );
 }

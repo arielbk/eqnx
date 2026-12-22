@@ -4,6 +4,7 @@ import type { TaskTimeline } from "@trace/core/browser";
 import { truncatePath } from "../format.ts";
 import { downloadTaskExport } from "../lib/api.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import { useExit } from "../lib/motion.ts";
 import { cn } from "../lib/utils.ts";
 import { isDocUnavailable } from "./LatestDocs.tsx";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./icons.tsx";
 import { ConfirmationDialog } from "./ui/ConfirmationDialog.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import "./ui/bridge.css";
 
 export const TRANSCRIPT_EXPORT_WARNING =
   "Session transcripts can contain secrets, local file paths, and machine identifiers.";
@@ -125,7 +127,7 @@ export function TaskActionsMenu({
         <DropdownTrigger
           ref={triggerRef}
           className={cn(
-            "inline-flex items-center justify-center size-8 rounded-lg border border-border bg-surface text-text-muted cursor-pointer transition-colors hover:text-accent hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+            "inline-flex items-center justify-center size-8 rounded-lg border border-border bg-surface text-text-muted cursor-pointer t-control hover:text-accent hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
             className,
           )}
           aria-label="More actions"
@@ -300,7 +302,7 @@ export function TaskActionsMenu({
 }
 
 function ExportStatusToast({
-  status,
+  status: current,
   onRetry,
   onDismiss,
 }: {
@@ -308,11 +310,21 @@ function ExportStatusToast({
   onRetry: (kind: ExportKind) => void;
   onDismiss: () => void;
 }) {
+  const open = current.phase !== "idle";
+  const { mounted, closing } = useExit(open, "--dur-panel-close");
+  // Going idle clears the status, so the toast leaves showing its last one.
+  const [last, setLast] = useState(current);
+  if (open && last !== current) setLast(current);
+  const status = open ? current : last;
+
   return (
     <div aria-live="polite" aria-atomic="true">
-      {status.phase === "idle" ? null : (
+      {!mounted || status.phase === "idle" ? null : (
         <div
-          className="fixed bottom-5 right-5 z-[70] flex min-h-11 max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-caption text-text shadow-lg"
+          className={cn(
+            "t-toast fixed bottom-5 right-5 z-[70] flex min-h-11 max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-caption text-text shadow-lg",
+            closing && "is-closing",
+          )}
           data-export-status={status.phase}
         >
           <span className="inline-flex size-5 shrink-0 items-center justify-center text-accent">
@@ -344,7 +356,7 @@ function ExportStatusToast({
           {status.phase === "error" ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-control border border-border bg-transparent px-2 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong"
+              className="t-control inline-flex items-center gap-1 rounded-control border border-border bg-transparent px-2 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong"
               onClick={() => onRetry(status.kind)}
             >
               <RotateCcw size={12} aria-hidden="true" />
@@ -354,7 +366,7 @@ function ExportStatusToast({
           {status.phase === "error" ? (
             <button
               type="button"
-              className="inline-flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-text-muted cursor-pointer hover:bg-chip-bg hover:text-text"
+              className="t-control inline-flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-text-muted cursor-pointer hover:bg-chip-bg hover:text-text"
               aria-label="Dismiss export status"
               onClick={onDismiss}
             >

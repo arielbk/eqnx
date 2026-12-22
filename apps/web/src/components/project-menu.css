@@ -49,6 +49,11 @@
   backdrop-filter: blur(24px) saturate(150%);
 }
 
+/* Fades out where it was chosen from; see `holdInPlace`. */
+[data-radix-popper-content-wrapper][style*="--held-at"]:has(> .project-menu.is-closing) {
+  transform: var(--held-at) !important;
+}
+
 .project-menu-item {
   display: flex;
   flex: none;

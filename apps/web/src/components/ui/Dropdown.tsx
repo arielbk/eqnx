@@ -28,7 +28,10 @@ import { useDropdownTransition } from "./useDropdownTransition.ts";
  * the closing delay for the animation to survive.
  */
 
-/** Corner the dropdown scales out of; should match where the trigger sits. */
+/**
+ * Where the caller expects the trigger. The stylesheet scales from the corner
+ * Radix measured instead, which stays right when the popover flips.
+ */
 type DropdownOrigin =
   | "top-left"
   | "top-center"

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import "@testing-library/jest-dom/vitest";
 import {
   act,
@@ -1637,6 +1638,35 @@ describe("TaskRow hover-swap", () => {
 
     expect(html).not.toContain('aria-label="Pin CLI work"');
     expect(html).not.toContain('aria-label="Unpin CLI work"');
+  });
+
+  test("the archive commits exactly when the stylesheet's collapse ends", () => {
+    const css = readFileSync("src/index.css", "utf8");
+    expect(css).toContain(`--row-collapse-dur: ${ARCHIVE_EXIT_MS}ms;`);
+  });
+
+  test("leaving the page mid-collapse still unarchives", () => {
+    document.documentElement.style.setProperty("--row-collapse-dur", "350ms");
+    const onUnarchive = vi.fn();
+    const { unmount } = render(
+      <MemoryRouter>
+        <TaskList
+          tasks={[
+            summary({
+              id: "task-1",
+              title: "CLI work",
+              archivedAt: "2026-01-01T00:00:00.000Z",
+            }),
+          ]}
+          onUnarchive={onUnarchive}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unarchive CLI work" }));
+    expect(onUnarchive).not.toHaveBeenCalled();
+    unmount();
+    expect(onUnarchive).toHaveBeenCalledOnce();
+    document.documentElement.style.removeProperty("--row-collapse-dur");
   });
 
   test("clicking unarchive button calls onUnarchive with the task", () => {

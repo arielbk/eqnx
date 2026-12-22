@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { TaskSummary } from "@trace/core/browser";
 import { formatLaneTime } from "../format.ts";
 import { usePinTask, useUnpinTask } from "../lib/api.ts";
 import { partitionPinned, visibleTasks } from "../lib/task-list.ts";
+import type { usePanel } from "../lib/motion.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { SIDEBAR_ID, type SidebarState } from "../lib/use-sidebar.ts";
 import { PinIcon, UnpinIcon } from "./icons.tsx";
@@ -27,21 +28,29 @@ function inPopover(target: EventTarget | null): boolean {
  */
 export function Sidebar({
   state,
+  panel: { closing, entering },
   tasks,
   current,
 }: {
   state: SidebarState;
+  panel: ReturnType<typeof usePanel>;
   tasks: TaskSummary[];
   current?: TaskSummary;
 }) {
-  const { overlay, closeOverlay, buttonRef } = state;
+  const { closeOverlay, buttonRef } = state;
+  // It leaves the way it was: opening a split doc turns the pinned sidebar into
+  // an overlay, but not while that one is on its way out.
+  const [overlay, setOverlay] = useState(state.overlay);
+  if (!closing && overlay !== state.overlay) setOverlay(state.overlay);
   const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!overlay) return;
+    if (!overlay || closing) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (inPopover(event.target)) return;
+      // One press closes one thing; the doc behind listens for it too.
+      event.preventDefault();
       closeOverlay(true);
     }
     function onPointerDown(event: PointerEvent) {
@@ -61,7 +70,7 @@ export function Sidebar({
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [overlay, closeOverlay, buttonRef]);
+  }, [overlay, closing, closeOverlay, buttonRef]);
 
   const { capabilities } = useTraceDataSource();
   const pin = usePinTask();
@@ -133,11 +142,19 @@ export function Sidebar({
   }
 
   return (
-    <div className="sidebar-slot" data-overlay={overlay || undefined}>
+    <div
+      className="sidebar-slot"
+      data-overlay={overlay || undefined}
+      data-closing={closing || undefined}
+      aria-hidden={closing || undefined}
+      inert={closing}
+    >
       <nav
         ref={panel}
         id={SIDEBAR_ID}
-        className="sidebar"
+        className="sidebar t-panel"
+        data-closing={closing || undefined}
+        data-entering={entering || undefined}
         aria-label="Task navigation"
       >
         <div className="sidebar-rows">

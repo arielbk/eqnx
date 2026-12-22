@@ -26,7 +26,7 @@ export function CopyPromptButton({
     <button
       type="button"
       className={cn(
-        "inline-flex items-center gap-action-gap px-control-x py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer bg-accent-soft text-accent",
+        "t-control inline-flex items-center gap-action-gap px-control-x py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer bg-accent-soft text-accent",
         className,
       )}
       style={{
@@ -49,7 +49,7 @@ export function CopyPromptButton({
           <CheckIcon />
         </span>
       </span>
-      <TextSwapLabel value={copied ? "Copied" : label} />
+      <TextSwapLabel value={copied ? "Copied" : label} hold={label} />
     </button>
   );
 }

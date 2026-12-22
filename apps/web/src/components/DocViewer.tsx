@@ -23,6 +23,8 @@ export type PromotedDoc = {
 const QUIET =
   "cursor-pointer border-0 bg-transparent p-0 text-[12px] leading-4 text-text-muted hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+const OPEN_OVERLAY = ".sidebar-slot[data-overlay]:not([data-closing])";
+
 const MENU_ITEM =
   "flex w-full cursor-pointer flex-col gap-0.5 rounded-sm border-0 bg-transparent px-2.5 py-2 text-left hover:bg-chip-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-50";
 
@@ -51,6 +53,7 @@ export function DocViewer({
   split = false,
   compact = false,
   showBack = false,
+  closing = false,
   meta,
   onClose,
   onNavigateDocRoute,
@@ -67,6 +70,8 @@ export function DocViewer({
   compact?: boolean;
   /** Nothing beside the doc leads back to the task, so the header must. */
   showBack?: boolean;
+  /** On its way out: still on screen, but already closed. */
+  closing?: boolean;
   meta?: { updated?: string; sizeBytes?: number | null; newer?: boolean };
   onClose: () => void;
   onNavigateDocRoute?: (route: string) => void;
@@ -96,10 +101,11 @@ export function DocViewer({
     !query.data.contentType.startsWith("text/html");
 
   useEffect(() => {
-    titleRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!closing) titleRef.current?.focus({ preventScroll: true });
+  }, [closing]);
 
   useEffect(() => {
+    if (closing) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       // Menus, dialogs and the floating task list take Escape first.
@@ -109,12 +115,12 @@ export function DocViewer({
         target.closest("[data-radix-popper-content-wrapper], [role=dialog]")
       )
         return;
-      if (document.querySelector(".sidebar-slot[data-overlay]")) return;
+      if (document.querySelector(OPEN_OVERLAY)) return;
       onClose();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [closing, onClose]);
 
   function move() {
     moveDoc.mutate(
@@ -397,7 +403,7 @@ function DocViewerBody({
   });
 
   if (query.isPending) {
-    return <p className="text-text-muted">Loading…</p>;
+    return <p className="doc-loading text-text-muted">Loading…</p>;
   }
 
   if (query.isError) {
@@ -407,7 +413,7 @@ function DocViewerBody({
     // checkout (a pull, the right branch), not with EQNX.
     const notHereYet = notFound && Boolean(promoted);
     return (
-      <div role="alert" className="flex flex-col items-start gap-2.5">
+      <div role="alert" className="doc-body flex flex-col items-start gap-2.5">
         <p className="m-0 text-[15px] leading-[25px] text-chip-text">
           {notHereYet
             ? "This file isn’t on this machine yet."
@@ -435,7 +441,7 @@ function DocViewerBody({
     return (
       <div
         ref={proseRef}
-        className="doc-viewer-prose text-[15px] leading-[25px] text-chip-text"
+        className="doc-body doc-viewer-prose text-[15px] leading-[25px] text-chip-text"
         onClick={onClick}
         dangerouslySetInnerHTML={{ __html: html }}
       />
@@ -443,7 +449,7 @@ function DocViewerBody({
   }
 
   return (
-    <pre className="m-0 overflow-x-auto font-mono text-[13px] leading-[21px] whitespace-pre-wrap wrap-anywhere text-text">
+    <pre className="doc-body m-0 overflow-x-auto font-mono text-[13px] leading-[21px] whitespace-pre-wrap wrap-anywhere text-text">
       {query.data.body}
     </pre>
   );

@@ -36,7 +36,13 @@ export function ConfirmationDialog({
       <DialogPrimitive.Portal forceMount>
         <DialogPrimitive.Overlay
           forceMount
-          className="fixed inset-0 z-[60] bg-black/50 opacity-0 transition-opacity duration-150 data-[state=open]:opacity-100 motion-reduce:transition-none"
+          className={cn(
+            "t-modal-overlay fixed inset-0 z-[60] bg-black/50",
+            !open && "is-closing",
+          )}
+          // Radix sets this inline, which would keep the page blocked until the
+          // fade is over.
+          style={{ pointerEvents: open ? "auto" : "none" }}
         />
         <DialogPrimitive.Content
           forceMount
@@ -72,14 +78,14 @@ export function ConfirmationDialog({
             <DialogPrimitive.Close asChild>
               <button
                 type="button"
-                className="rounded-control border border-border bg-surface px-3 py-1.5 text-caption font-semibold text-text cursor-pointer hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                className="t-control rounded-control border border-border bg-surface px-3 py-1.5 text-caption font-semibold text-text cursor-pointer hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 Cancel
               </button>
             </DialogPrimitive.Close>
             <button
               type="button"
-              className="rounded-control border border-transparent bg-accent-soft px-3 py-1.5 text-caption font-semibold text-accent cursor-pointer hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              className="t-control rounded-control border border-transparent bg-accent-soft px-3 py-1.5 text-caption font-semibold text-accent cursor-pointer hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               onClick={() => {
                 onOpenChange(false);
                 onConfirm();

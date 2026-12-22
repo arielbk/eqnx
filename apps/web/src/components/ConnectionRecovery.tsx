@@ -1,5 +1,5 @@
 import { Cable, Loader2, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { TraceConnection } from "@trace/core/browser";
 import {
   useConnectionRecovery,
@@ -7,6 +7,8 @@ import {
   type ConnectionLoss,
 } from "../lib/connection-recovery.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import { Fold } from "./ui/Fold.tsx";
+import { StepFade, StepFadeGroup } from "./ui/StepFade.tsx";
 
 /** What the viewer is told, and what they can do about it. */
 type LossNotice = {
@@ -48,7 +50,7 @@ function describeLoss(loss: ConnectionLoss): LossNotice {
 }
 
 const BANNER_ACTION =
-  "inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-control border border-transparent bg-accent-soft px-3 text-meta font-semibold text-accent transition-colors cursor-pointer hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "t-control inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-control border border-transparent bg-accent-soft px-3 text-meta font-semibold text-accent cursor-pointer hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /**
  * Watches the connection the board is already reading, and reports it when it
@@ -70,30 +72,54 @@ export function ConnectionRecovery({
     probe: probe ?? (() => source.connect()),
   });
 
+  // A recovered connection has nothing left to say, so the banner keeps its
+  // last words while it folds away.
+  const current = status === "healthy" || !loss ? null : { status, loss };
+  const [last, setLast] = useState(current);
+  if (
+    current &&
+    (current.status !== last?.status || current.loss !== last.loss)
+  )
+    setLast(current);
+  const shown = current ?? last;
+
   return (
     <ConnectionHealthContext.Provider value={{ status, loss }}>
-      {status === "healthy" || !loss ? null : (
-        <div
-          role="status"
-          aria-live="polite"
-          className="sticky top-0 z-40 flex items-start gap-2.5 border-b border-border bg-surface px-5 py-2.5 text-caption text-text"
-        >
-          {status === "recovering" ? (
-            <>
-              <Loader2
-                size={14}
-                className="mt-0.5 shrink-0 animate-spin text-text-muted"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 text-text-muted">
-                Reconnecting to EQNX on this device…
-              </span>
-            </>
-          ) : (
-            <LostNotice notice={describeLoss(loss)} onReconnect={retry} />
-          )}
-        </div>
-      )}
+      <Fold
+        open={current !== null}
+        role="status"
+        aria-live="polite"
+        className="sticky top-0 z-40"
+      >
+        <StepFadeGroup>
+          {shown ? (
+            <div className="border-b border-border bg-surface px-5 py-2.5 text-caption text-text">
+              <StepFade
+                name={shown.status}
+                className="flex items-start gap-2.5"
+              >
+                {shown.status === "recovering" ? (
+                  <>
+                    <Loader2
+                      size={14}
+                      className="t-sync-spinner mt-0.5 shrink-0 animate-spin text-text-muted"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 text-text-muted">
+                      Reconnecting to EQNX on this device…
+                    </span>
+                  </>
+                ) : (
+                  <LostNotice
+                    notice={describeLoss(shown.loss)}
+                    onReconnect={retry}
+                  />
+                )}
+              </StepFade>
+            </div>
+          ) : null}
+        </StepFadeGroup>
+      </Fold>
       {children}
     </ConnectionHealthContext.Provider>
   );

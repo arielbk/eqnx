@@ -57,7 +57,8 @@ export function ProjectMenu({
               to={to}
               className="project-menu-item"
               aria-current={checked ? "page" : undefined}
-              onClick={() => {
+              onClick={(event) => {
+                holdInPlace(event.currentTarget);
                 close();
               }}
             >
@@ -88,4 +89,15 @@ export function ProjectMenu({
       </DropdownContent>
     </Dropdown>
   );
+}
+
+/**
+ * Choosing a project hides the view toggle, which moves the trigger. Radix
+ * would drag the closing menu along with it; the stylesheet keeps it here.
+ */
+function holdInPlace(item: HTMLElement) {
+  const wrapper = item.closest<HTMLElement>(
+    "[data-radix-popper-content-wrapper]",
+  );
+  wrapper?.style.setProperty("--held-at", wrapper.style.transform);
 }

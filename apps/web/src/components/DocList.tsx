@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
+import type { usePanel } from "../lib/motion.ts";
 import { SIDEBAR_ID } from "../lib/use-sidebar.ts";
 import { cn } from "../lib/utils.ts";
 import { BackToTask } from "./DocViewer.tsx";
@@ -44,11 +45,13 @@ function NewerDot({ item, since }: { item: DocItem; since?: string }) {
 export function DocList({
   timeline,
   selected,
+  panel: { closing, entering },
   onBack,
   onOpenDoc,
 }: {
   timeline: TaskTimeline;
   selected: string;
+  panel: ReturnType<typeof usePanel>;
   onBack: () => void;
   onOpenDoc: (path: string) => void;
 }) {
@@ -61,7 +64,14 @@ export function DocList({
     <nav
       id={SIDEBAR_ID}
       aria-label="Task documents"
-      className="sticky top-[var(--top-bar-height)] flex h-[calc(100dvh-var(--top-bar-height))] w-[280px] shrink-0 flex-col gap-0.5 self-start overflow-y-auto px-2 py-5"
+      data-closing={closing || undefined}
+      data-entering={entering || undefined}
+      aria-hidden={closing || undefined}
+      inert={closing}
+      className={cn(
+        "t-panel top-[var(--top-bar-height)] flex h-[calc(100dvh-var(--top-bar-height))] w-[280px] shrink-0 flex-col gap-0.5 self-start overflow-y-auto px-2 py-5",
+        closing ? "fixed left-0" : "sticky",
+      )}
     >
       <div className="flex flex-col items-start gap-1 px-3 pb-5">
         <BackToTask onClick={onBack} />

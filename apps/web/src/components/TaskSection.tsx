@@ -1,9 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-
-// Shared "Smooth ease out" curve — the transitions.dev token also used by the
-// doc viewer sheet, so panel-style reveals across the app feel of a piece.
-const revealEase: [number, number, number, number] = [0.22, 1, 0.36, 1];
+import { unfoldFade, useUnfold } from "../lib/use-unfold.ts";
 
 /** One list-style section of the task page: a quiet label over ruled rows. */
 export function TaskSection({
@@ -46,7 +42,9 @@ export function TaskSection({
   );
 }
 
-/** Slides detail open under the row that owns it. */
+const foldsAway = () => 0;
+
+/** Unfolds detail under the control that owns it. */
 export function Reveal({
   open,
   children,
@@ -54,25 +52,14 @@ export function Reveal({
   open: boolean;
   children: ReactNode;
 }) {
-  const shouldReduceMotion = useReducedMotion();
+  const { ref, shown, closing } = useUnfold<HTMLDivElement>(open, foldsAway);
   return (
-    <AnimatePresence initial={false}>
-      {open ? (
-        <motion.div
-          key="reveal"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : { duration: 0.24, ease: revealEase }
-          }
-          style={{ overflow: "hidden" }}
-        >
+    <div ref={ref}>
+      {shown ? (
+        <div inert={closing} className={unfoldFade(closing)}>
           {children}
-        </motion.div>
+        </div>
       ) : null}
-    </AnimatePresence>
+    </div>
   );
 }

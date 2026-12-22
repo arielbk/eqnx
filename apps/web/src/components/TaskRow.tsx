@@ -11,6 +11,7 @@ import {
   UnpinIcon,
 } from "./icons.tsx";
 import "./TaskRow.css";
+import { motionMs, useExit } from "../lib/motion.ts";
 import { cn } from "../lib/utils.ts";
 import {
   formatExactTime,
@@ -61,11 +62,21 @@ export function TaskRow({
   >("idle");
   const archiveExitTimer = useRef<number | null>(null);
   const archiveCommitTimer = useRef<number | null>(null);
+  const pendingUnarchive = useRef<(() => void) | null>(null);
   const untitled = isUntitled(task.title);
   // What to do next says more than what the task is, once there is one.
   const subtitle = task.nextStep?.trim() || task.description;
   const archived = task.archivedAt !== null;
   const pinned = task.pinnedAt !== null;
+  const suggestion = useExit(
+    Boolean(
+      task.archiveSuggested &&
+      !archived &&
+      onArchive &&
+      onDismissArchiveSuggestion,
+    ),
+    "--dur-hover",
+  );
   const freshTokens = freshTokenTotal(task.tokenTotals);
   // An archived row is about when it was put away, not when it was last touched.
   const shownAt = task.archivedAt ?? task.lastActivityAt;
@@ -99,6 +110,8 @@ export function TaskRow({
       if (archiveCommitTimer.current !== null) {
         window.clearTimeout(archiveCommitTimer.current);
       }
+      // Leaving the page cuts the collapse short, not the unarchive.
+      pendingUnarchive.current?.();
     };
   }, []);
 
@@ -114,7 +127,10 @@ export function TaskRow({
   }
 
   function cancelPendingArchive() {
+    // Already sent: the refetch is about to take the row away.
+    if (archiveCommitTimer.current === null) return;
     clearArchiveTimers();
+    pendingUnarchive.current = null;
     setArchivePhase("idle");
   }
 
@@ -151,13 +167,39 @@ export function TaskRow({
     }, ARCHIVE_SETTLE_MS);
   }
 
+  /** Leaves like an archived row does, without the wait: there is less to regret. */
+  function handleUnarchiveClick() {
+    if (archivePhase !== "idle") {
+      cancelPendingArchive();
+      return;
+    }
+    if (!onUnarchive) return;
+
+    const exitMs = motionMs("--row-collapse-dur");
+    if (exitMs === 0) {
+      runRowAction(onUnarchive, task);
+      return;
+    }
+    setArchivePhase("removing");
+    const commit = () => {
+      archiveCommitTimer.current = null;
+      pendingUnarchive.current = null;
+      void Promise.resolve(onUnarchive(task)).catch(() =>
+        setArchivePhase("idle"),
+      );
+    };
+    pendingUnarchive.current = commit;
+    archiveCommitTimer.current = window.setTimeout(commit, exitMs);
+  }
+
   return (
     <li
       className={cn(
-        "task-row t-row-collapse -mx-3 rounded-sm hover:bg-panel focus-within:bg-panel",
+        "task-row t-row-collapse -mx-3 rounded-sm hover:bg-panel has-[:focus-visible]:bg-panel",
         archived && "task-row-archived",
         archivePhase === "removing" && "is-collapsed",
       )}
+      data-shift-key={task.id}
       data-archive-phase={archivePhase}
       aria-hidden={archivePhase === "removing" || undefined}
       onMouseEnter={() => setIsHovered(true)}
@@ -192,12 +234,9 @@ export function TaskRow({
                     pinned
                   </span>
                 ) : null}
-                {task.archiveSuggested &&
-                !archived &&
-                archivePhase === "idle" &&
-                onArchive &&
-                onDismissArchiveSuggestion ? (
+                {suggestion.mounted ? (
                   <ArchiveSuggestionChip
+                    leaving={suggestion.closing || archivePhase !== "idle"}
                     taskLabel={untitled ? "untitled task" : task.title}
                     onArchive={handleArchiveClick}
                     onDismiss={() =>
@@ -231,9 +270,9 @@ export function TaskRow({
             ) : null}
             <div
               className={cn(
-                "task-row-meta t-text-swap flex flex-shrink-0 gap-5 font-mono text-meta leading-5 tabular-nums whitespace-nowrap text-right",
+                "task-row-meta flex flex-shrink-0 gap-5 font-mono text-meta leading-5 tabular-nums whitespace-nowrap text-right",
                 (isHovered || archivePhase !== "idle") &&
-                  "is-exit opacity-0 pointer-events-none",
+                  "opacity-0 pointer-events-none",
               )}
             >
               <span
@@ -269,10 +308,10 @@ export function TaskRow({
           {/* Row actions (visible on hover) */}
           <div
             className={cn(
-              "task-row-actions t-text-swap absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-2 bg-panel pl-3",
+              "task-row-actions absolute top-1/2 right-3 -translate-y-1/2 inline-flex items-center gap-2 bg-panel pl-3",
               isHovered || archivePhase !== "idle"
                 ? "opacity-100 pointer-events-auto"
-                : "is-exit opacity-0 focus-within:opacity-100 pointer-events-none",
+                : "opacity-0 pointer-events-none",
             )}
           >
             <ReEnterButton
@@ -284,7 +323,7 @@ export function TaskRow({
               <button
                 type="button"
                 className={cn(
-                  "task-row-action inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong",
+                  "task-row-action t-control inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong",
                   pinned && "text-accent",
                 )}
                 aria-label={pinned ? unpinLabel : pinLabel}
@@ -296,9 +335,9 @@ export function TaskRow({
             {archived && onUnarchive ? (
               <button
                 type="button"
-                className="task-row-action inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong"
+                className="task-row-action task-row-undo t-control inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong"
                 aria-label={unarchiveLabel}
-                onClick={() => runRowAction(onUnarchive, task)}
+                onClick={handleUnarchiveClick}
               >
                 <UnarchiveIcon />
               </button>
@@ -306,7 +345,7 @@ export function TaskRow({
               <button
                 type="button"
                 className={cn(
-                  "task-row-action inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong transition-colors",
+                  "task-row-action task-row-undo t-control inline-flex items-center justify-center size-row-action p-0 rounded-lg border border-border bg-surface text-text-muted cursor-pointer hover:text-accent hover:border-border-strong",
                   archivePhase !== "idle" &&
                     "text-accent border-border-strong bg-accent-soft",
                 )}

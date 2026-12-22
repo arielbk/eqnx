@@ -41,18 +41,11 @@
   backdrop-filter: blur(28px) saturate(150%);
 }
 
-/* Only opening animates, to show where the card came from. Closing snaps. */
-@media (prefers-reduced-motion: no-preference) {
-  .sidebar-slot[data-overlay] .sidebar {
-    animation: sidebar-enter var(--rail-peek-dur) var(--rail-peek-ease);
-  }
-}
-
-@keyframes sidebar-enter {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
+/* On its way out it holds its place without taking any, so the page can
+   already move into it. */
+.sidebar-slot[data-closing] {
+  position: fixed;
+  left: 0;
 }
 
 .sidebar a {
@@ -166,8 +159,8 @@
   color: var(--color-text-muted);
 }
 
-/* The pin action takes the date's place on hover; nothing reserves room for
-   it and nothing animates the swap. */
+/* The pin action takes the date's place on hover, in one short crossfade;
+   nothing reserves room for it. */
 .sidebar-row-action {
   position: absolute;
   /* Centred on the date's line, its icon's right edge on the date's. */
@@ -179,6 +172,11 @@
   height: 28px;
   border-radius: 6px;
   color: var(--color-chip-text);
+  transition: opacity var(--dur-hover) ease;
+}
+
+.sidebar-row time {
+  transition: opacity var(--dur-hover) ease;
 }
 
 @media (hover: hover) {
@@ -188,12 +186,12 @@
 }
 
 .sidebar-row:has(.sidebar-row-action):is(:hover, :focus-within) time {
-  visibility: hidden;
+  opacity: 0;
 }
 
 @media (hover: none) {
   .sidebar-row:has(.sidebar-row-action) time {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 
@@ -201,10 +199,6 @@
   margin: 0;
   padding: 8px 20px;
   color: var(--color-warning);
-}
-
-.sidebar .sidebar-row-action {
-  transition: none;
 }
 
 .sidebar .sidebar-row-action:is(:hover, :focus-visible) {

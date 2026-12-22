@@ -1,4 +1,6 @@
+import { TextSwapLabel } from "./TextSwapLabel.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
+import "./first-task.css";
 
 function SetupCommand({ label, command }: { label: string; command: string }) {
   const { copy, copied } = useClipboardCopy();
@@ -14,7 +16,7 @@ function SetupCommand({ label, command }: { label: string; command: string }) {
         title={`Copy ${command}`}
         onClick={() => void copy(command)}
       >
-        {copied ? "Copied" : command}
+        <TextSwapLabel value={copied ? "Copied" : command} />
       </button>
     </li>
   );
@@ -23,7 +25,7 @@ function SetupCommand({ label, command }: { label: string; command: string }) {
 export function FirstTask() {
   return (
     // Paper 20h-E: one 620px column, centred both ways in the window.
-    <div className="flex flex-col justify-center py-12 md:min-h-[calc(100dvh-var(--top-bar-height))] md:pt-6 md:pb-20">
+    <div className="first-task-enter flex flex-col justify-center py-12 md:min-h-[calc(100dvh-var(--top-bar-height))] md:pt-6 md:pb-20">
       <div className="mx-auto w-full max-w-[620px]">
         <div className="flex flex-col gap-3.5">
           <p className="text-[12px]/4 font-medium text-highlight">

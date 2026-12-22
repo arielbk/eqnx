@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ParsedStateMd } from "@trace/core";
@@ -20,12 +26,17 @@ import {
   docDate,
 } from "../components/LatestDocs.tsx";
 import { TaskUsage } from "../components/TaskUsage.tsx";
-import { Reveal, TaskSection } from "../components/TaskSection.tsx";
+import { TaskSection } from "../components/TaskSection.tsx";
 import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
 import { DocViewer } from "../components/DocViewer.tsx";
 import { DocList } from "../components/DocList.tsx";
-import { useDesktopRail, useDocLayout } from "../lib/use-desktop-rail.ts";
+import { useExit, usePanel, useSlideOnShift } from "../lib/motion.ts";
+import {
+  useDesktopRail,
+  useDocLayout,
+  useWideSidebar,
+} from "../lib/use-desktop-rail.ts";
 import { ReEnterButton } from "../components/ReEnterButton.tsx";
 import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { TaskActionsMenu } from "../components/TaskActionsMenu.tsx";
@@ -53,8 +64,19 @@ import {
 } from "../lib/api.ts";
 import { resolveTaskDocLink } from "../lib/doc-link-resolver.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import {
+  foldedListHeight,
+  unfoldFade,
+  useUnfold,
+} from "../lib/use-unfold.ts";
 
-export function TaskPage({ docListOpen = true }: { docListOpen?: boolean }) {
+export function TaskPage({
+  docListOpen = true,
+  sidebarPinned = false,
+}: {
+  docListOpen?: boolean;
+  sidebarPinned?: boolean;
+}) {
   const { id = "", "*": routeDocPath } = useParams();
   const navigate = useNavigate();
   const query = useTaskTimeline(id);
@@ -80,6 +102,7 @@ export function TaskPage({ docListOpen = true }: { docListOpen?: boolean }) {
           timeline={data}
           routedDocPath={routeDocPath ?? null}
           docListOpen={docListOpen}
+          sidebarPinned={sidebarPinned}
           onOpenDoc={(path) => navigate(docRoute(data.task.slug, path))}
           onNavigateDocRoute={(route) => navigate(route)}
           onCloseDoc={() =>
@@ -246,8 +269,11 @@ export function TaskTimelineView({
   onUnarchive,
   onDismissArchiveSuggestion,
   docListOpen = true,
+  sidebarPinned = false,
 }: {
   docListOpen?: boolean;
+  /** Takes room beside the task, so toggling it moves the column. */
+  sidebarPinned?: boolean;
   timeline: TaskTimeline;
   now?: Date;
   archivedAt?: string | null;
@@ -352,18 +378,47 @@ export function TaskTimelineView({
   const docOpen = selectedDocPath !== null;
   const split = docOpen && layout === "split";
   const showList = docOpen && layout === "list" && docListOpen;
-  const item = timeline.items.find(
-    (entry) => entry.type === "doc" && entry.doc.path === selectedDocPath,
+  const pane = usePanel(split, layout);
+  const list = usePanel(showList, `${layout},${docOpen}`);
+  // Without a split, the doc and the task take each other's place.
+  const swap = usePanel(docOpen && layout !== "split", layout);
+  const returned = usePanel(!docOpen || layout === "split", layout);
+  // A closing pane still shows the doc it had.
+  const [lastDocPath, setLastDocPath] = useState(selectedDocPath);
+  if (docOpen && lastDocPath !== selectedDocPath)
+    setLastDocPath(selectedDocPath);
+  const shownDocPath =
+    selectedDocPath ?? (pane.closing ? lastDocPath : null);
+  const beside = split || pane.closing;
+
+  const taskColumn = useRef<HTMLDivElement>(null);
+  const readingColumn = useRef<HTMLDivElement>(null);
+  const docPane = useRef<HTMLDivElement>(null);
+  const wide = useWideSidebar();
+  useSlideOnShift(
+    taskColumn,
+    `${split},${sidebarPinned}`,
+    `${layout},${wide}`,
   );
-  const viewer = selectedDocPath !== null && (
+  useSlideOnShift(readingColumn, `${showList}`, layout);
+  // Each doc starts at the top of the pane.
+  useLayoutEffect(() => {
+    if (docPane.current) docPane.current.scrollTop = 0;
+  }, [shownDocPath]);
+
+  const item = timeline.items.find(
+    (entry) => entry.type === "doc" && entry.doc.path === shownDocPath,
+  );
+  const viewer = shownDocPath !== null && (
     <DocViewer
-      key={selectedDocPath}
+      key={shownDocPath}
       taskRef={timeline.task.slug}
-      docPath={selectedDocPath}
+      docPath={shownDocPath}
       knownDocPaths={knownDocPaths}
-      split={split}
+      split={beside}
       compact={compact}
-      showBack={!split && !showList}
+      showBack={!beside && !showList}
+      closing={pane.closing}
       meta={
         item?.type === "doc"
           ? {
@@ -373,10 +428,10 @@ export function TaskTimelineView({
             }
           : undefined
       }
-      promoted={promotedDocs.get(selectedDocPath)}
+      promoted={promotedDocs.get(shownDocPath)}
       canMoveToRepo={
         Boolean(timeline.task.projectRoot) &&
-        knownDocPaths.includes(selectedDocPath)
+        knownDocPaths.includes(shownDocPath)
       }
       onMoved={openDoc}
       onNavigateDocRoute={onNavigateDocRoute}
@@ -387,7 +442,10 @@ export function TaskTimelineView({
   // Wide windows keep the whole task and open the doc in a pane beside it.
   // Narrower ones have room for one of the two, so the doc takes its place.
   const taskPage = (!docOpen || split) && (
-    <div className="@container mx-auto w-full max-w-[972px] min-w-0 self-start">
+    <div
+      ref={taskColumn}
+      className="@container mx-auto w-full max-w-[972px] min-w-0 self-start"
+    >
         <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
           <div className="md:hidden">
             <AppHeader
@@ -498,29 +556,53 @@ export function TaskTimelineView({
 
   return (
     <main className="flex w-full wrap-anywhere">
-      {split ? <div className="w-[47%] shrink-0">{taskPage}</div> : taskPage}
-      {showList && (
+      {/* One wrapper in every layout, so opening a doc never remounts the task. */}
+      {taskPage && (
+        <div
+          key="task"
+          className={cn(
+            "min-w-0",
+            split ? "w-[47%] shrink-0" : "w-full",
+            returned.entering && "t-panel-return",
+          )}
+        >
+          {taskPage}
+        </div>
+      )}
+      {shownDocPath !== null && list.mounted && (
         <DocList
           timeline={timeline}
-          selected={selectedDocPath!}
+          selected={shownDocPath}
+          panel={list}
           onBack={closeDoc}
           onOpenDoc={openDoc}
         />
       )}
-      {docOpen && (
+      {shownDocPath !== null && (
         <div
-          // Keyed so that each doc starts at the top of the pane.
-          key={split ? selectedDocPath : "column"}
+          key="doc"
+          ref={docPane}
+          data-side="right"
+          data-entering={pane.entering || swap.entering || undefined}
+          data-closing={pane.closing || undefined}
+          aria-hidden={pane.closing || undefined}
+          inert={pane.closing}
           className={cn(
-            "min-w-0 flex-1 pb-18",
-            split
-              ? "sticky top-[var(--top-bar-height)] h-[calc(100dvh-var(--top-bar-height))] self-start overflow-y-auto border-l border-line px-14 pt-12"
+            "t-panel min-w-0 pb-18",
+            beside
+              ? "top-[var(--top-bar-height)] h-[calc(100dvh-var(--top-bar-height))] self-start overflow-y-auto border-l border-line bg-bg px-14 pt-12"
               : compact
                 ? "px-5 pt-2"
                 : "px-8 pt-12",
+            // Leaving, it keeps its place without taking any, so the task can
+            // already move into it.
+            pane.closing ? "fixed right-0 w-[53%]" : "flex-1",
+            split && "sticky",
           )}
         >
-          <div className="mx-auto max-w-[680px]">{viewer}</div>
+          <div ref={readingColumn} className="mx-auto max-w-[680px]">
+            {viewer}
+          </div>
         </div>
       )}
     </main>
@@ -564,6 +646,10 @@ function SessionsSection({
   now?: Date;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const { ref, shown, closing } = useUnfold<HTMLOListElement>(
+    showAll,
+    foldedListHeight,
+  );
   return (
     <TaskSection
       title="Sessions"
@@ -577,11 +663,24 @@ function SessionsSection({
           : undefined
       }
     >
-      <ol className="m-0 list-none divide-y divide-line p-0">
-        {(showAll ? sessions : sessions.slice(0, LATEST_SESSION_LIMIT)).map(
-          (root) => (
-            <SessionRow key={root.item.session.id} root={root} now={now} />
-          ),
+      {/* flow-root keeps an open row's margin inside the measured height. */}
+      <ol
+        ref={ref}
+        className="m-0 flow-root list-none divide-y divide-line p-0"
+      >
+        {(shown ? sessions : sessions.slice(0, LATEST_SESSION_LIMIT)).map(
+          (root, i) => {
+            const extra = i >= LATEST_SESSION_LIMIT;
+            return (
+              <SessionRow
+                key={root.item.session.id}
+                root={root}
+                now={now}
+                extra={extra}
+                leaving={extra && closing}
+              />
+            );
+          },
         )}
       </ol>
     </TaskSection>
@@ -596,11 +695,32 @@ function sessionModel(session: SessionTimelineItem["session"]) {
 
 // One line per session, in the task list's lanes. The row opens to what only
 // matters once you've picked a session: token split, cache, cost, subagents,
-// resume. Open, header and detail read as one tinted block.
-function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
+// resume. Open, header and detail read as one tinted block, and everything
+// that changes on the way (tint, margin, title, detail) runs on one clock.
+function SessionRow({
+  root,
+  now,
+  extra = false,
+  leaving = false,
+}: {
+  root: SessionRoot;
+  now?: Date;
+  /** Listed only while the whole list is shown. */
+  extra?: boolean;
+  leaving?: boolean;
+}) {
   const { item, children } = root;
   const { session } = item;
   const [open, setOpen] = useState(false);
+  const { ref, shown, closing } = useUnfold<HTMLDivElement>(
+    open,
+    sessionHeaderHeight,
+  );
+  const resume = useExit(!open, "--dur-hover");
+  const unfoldTiming = cn(
+    "ease-out",
+    open ? "duration-(--dur-reveal)" : "duration-(--dur-panel-close)",
+  );
   const title =
     item.sessionName ?? sessionChildTitle(session) ?? "Untitled session";
   const originBadge = item.sessionName && sessionOriginBadge(session);
@@ -616,156 +736,197 @@ function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
   return (
     <li
       data-testid="timeline-session-row"
+      data-extra={extra ? "" : undefined}
+      inert={leaving}
       className={cn(
-        open && "-mx-3 my-1 rounded-md bg-state px-3 pb-3.5 border-transparent!",
+        "relative transition-[margin,border-color,opacity] motion-reduce:transition-opacity last:[&>[data-tint]]:bottom-0",
+        unfoldTiming,
+        open && "my-1 border-transparent!",
+        extra && "starting:opacity-0",
+        leaving && "opacity-0",
       )}
     >
-      <div className="group relative">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
-        >
-          <span className="flex w-[30px] shrink-0 items-center gap-1.5 self-start pt-[5px]">
-            <ChevronRight
-              size={10}
-              strokeWidth={2.6}
-              aria-hidden="true"
-              className={cn(
-                "shrink-0 text-subtle transition-transform duration-150 ease-out motion-reduce:transition-none",
-                open && "rotate-90 text-text-muted",
-              )}
-            />
-            <ToolMark tool={session.tool} size={13} />
-          </span>
-          <span
-            className={cn(
-              "min-w-0 flex-1 text-[14px] leading-5 text-text",
-              !open && "truncate",
-            )}
-          >
-            {title}
-            {item.fromAnotherMachine && (
-              <span
-                className="ml-2.5 text-[12px] text-subtle"
-                title="The transcript is on another machine"
-              >
-                Other machine
-              </span>
-            )}
-          </span>
-          <span className="hidden w-[150px] shrink-0 truncate text-[13px] leading-5 text-subtle @min-[680px]:block">
-            {sessionModel(session)}
-          </span>
-          <span
-            data-testid="session-tokens"
-            title={`${tokens} tokens`}
-            className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
-          >
-            {tokens > 0 ? roundedTokens(tokens) : "—"}
-          </span>
-          <time
-            data-testid="timeline-row-time"
-            dateTime={item.createdAt}
-            title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
-            className={cn(
-              "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted",
-              command &&
-                !open &&
-                "transition-opacity duration-150 ease-out group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
-            )}
-          >
-            {formatTaskDate(item.createdAt)}
-          </time>
-        </button>
-        {/* Resume takes the date's slot. Touch has no hover: open the row. */}
-        {command && !open && (
-          <span
-            data-testid="timeline-row-resume"
-            className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 opacity-0 transition-opacity duration-150 ease-out group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:hidden"
-          >
-            <CopyPromptButton
-              label="Resume"
-              copyLabel="Copy resume command"
-              value={command}
-              className="h-6 w-16 justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
-            />
-          </span>
+      {/* Reaches past the row's edges and over the rule beneath it. */}
+      <span
+        data-tint
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute -inset-x-3 top-0 -bottom-px rounded-md bg-state transition-opacity",
+          unfoldTiming,
+          !open && "opacity-0",
         )}
-      </div>
-      <Reveal open={open}>
-        <div className="flex flex-col gap-3.5 pl-[42px] @min-[680px]:pl-[50px]">
-          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-            <dl className="m-0 flex flex-wrap gap-x-9 gap-y-3">
-              {(
-                [
-                  ...(originBadge ? [["Origin", originBadge] as const] : []),
-                  [
-                    "This session",
-                    <span
-                      key="split"
-                      title={formatTokenBreakdown(session.tokenTotals)}
-                    >
-                      {sessionTokenLine(session)}
-                    </span>,
-                  ],
-                  ...(children.length > 0
-                    ? [["Subagents", fanOutLabel(children)] as const]
-                    : []),
-                  ...(cacheRead > 0
-                    ? [["Cache read", formatTokensCompact(cacheRead)] as const]
-                    : []),
-                  ...(cacheWritten > 0
-                    ? [
-                        [
-                          "Cache written",
-                          formatTokensCompact(cacheWritten),
-                        ] as const,
-                      ]
-                    : []),
-                  ...(costUsd !== null
-                    ? [
-                        [
-                          "Cost",
-                          <span key="cost" data-testid="session-cost">
-                            {formatUsd(costUsd)}
-                          </span>,
-                        ] as const,
-                      ]
-                    : hasCapturedTokens(session.tokenTotals)
-                      ? [["Cost", "No pricing"] as const]
-                      : []),
-                ] as const
-              ).map(([label, value]) => (
-                <div key={label} className="flex flex-col gap-1">
-                  <dt className="text-[12px]/4 text-subtle">{label}</dt>
-                  <dd className="m-0 font-mono text-[13px]/[18px] text-text tabular-nums">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            {command && (
+      />
+      <div ref={ref} className="relative">
+        <div data-session-header className="group relative">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
+          >
+            <span className="flex w-[30px] shrink-0 items-center gap-1.5 self-start pt-[5px]">
+              <ChevronRight
+                size={10}
+                strokeWidth={2.6}
+                aria-hidden="true"
+                className={cn(
+                  "shrink-0 text-subtle transition-transform motion-reduce:transition-none",
+                  unfoldTiming,
+                  open && "rotate-90 text-text-muted",
+                )}
+              />
+              <ToolMark tool={session.tool} size={13} />
+            </span>
+            <span
+              data-session-title
+              className={cn(
+                "min-w-0 flex-1 text-[14px] leading-5 text-text",
+                !shown && "truncate",
+              )}
+            >
+              {title}
+              {item.fromAnotherMachine && (
+                <span
+                  className="ml-2.5 text-[12px] text-subtle"
+                  title="The transcript is on another machine"
+                >
+                  Other machine
+                </span>
+              )}
+            </span>
+            <span className="hidden w-[150px] shrink-0 truncate text-[13px] leading-5 text-subtle @min-[680px]:block">
+              {sessionModel(session)}
+            </span>
+            <span
+              data-testid="session-tokens"
+              title={`${tokens} tokens`}
+              className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
+            >
+              {tokens > 0 ? roundedTokens(tokens) : "—"}
+            </span>
+            <time
+              data-testid="timeline-row-time"
+              dateTime={item.createdAt}
+              title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
+              className={cn(
+                "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out",
+                command &&
+                  !open &&
+                  "group-has-focus-visible:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
+              )}
+            >
+              {formatTaskDate(item.createdAt)}
+            </time>
+          </button>
+          {/* Resume takes the date's slot. Touch has no hover: open the row. */}
+          {command && resume.mounted && (
+            <span
+              data-testid="timeline-row-resume"
+              inert={open}
+              className={cn(
+                "pointer-events-none absolute top-[19px] right-0 -translate-y-1/2 opacity-0 transition-opacity duration-(--dur-hover) ease-out starting:opacity-0! [@media(hover:none)]:hidden",
+                !open &&
+                  "group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
+              )}
+            >
               <CopyPromptButton
-                label="Copy resume command"
+                label="Resume"
                 copyLabel="Copy resume command"
                 value={command}
-                className="h-7 rounded-sm border-border-strong! bg-transparent px-3 text-[12px] font-medium leading-4 text-highlight [&_.t-icon-swap]:hidden!"
+                className="h-6 w-16 justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
               />
-            )}
-          </div>
-          {children.length > 0 && (
-            <ul className="m-0 list-none border-l border-border-strong pl-4!">
-              {children.map((child) => (
-                <ChildSessionRow key={child.session.id} item={child} />
-              ))}
-            </ul>
+            </span>
           )}
         </div>
-      </Reveal>
+        {shown && (
+          <div
+            inert={closing}
+            className={cn(
+              "flex flex-col gap-3.5 pb-3.5 pl-[42px] @min-[680px]:pl-[50px]",
+              unfoldFade(closing),
+            )}
+          >
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+              <dl className="m-0 flex flex-wrap gap-x-9 gap-y-3">
+                {(
+                  [
+                    ...(originBadge ? [["Origin", originBadge] as const] : []),
+                    [
+                      "This session",
+                      <span
+                        key="split"
+                        title={formatTokenBreakdown(session.tokenTotals)}
+                      >
+                        {sessionTokenLine(session)}
+                      </span>,
+                    ],
+                    ...(children.length > 0
+                      ? [["Subagents", fanOutLabel(children)] as const]
+                      : []),
+                    ...(cacheRead > 0
+                      ? [["Cache read", formatTokensCompact(cacheRead)] as const]
+                      : []),
+                    ...(cacheWritten > 0
+                      ? [
+                          [
+                            "Cache written",
+                            formatTokensCompact(cacheWritten),
+                          ] as const,
+                        ]
+                      : []),
+                    ...(costUsd !== null
+                      ? [
+                          [
+                            "Cost",
+                            <span key="cost" data-testid="session-cost">
+                              {formatUsd(costUsd)}
+                            </span>,
+                          ] as const,
+                        ]
+                      : hasCapturedTokens(session.tokenTotals)
+                        ? [["Cost", "No pricing"] as const]
+                        : []),
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="flex flex-col gap-1">
+                    <dt className="text-[12px]/4 text-subtle">{label}</dt>
+                    <dd className="m-0 font-mono text-[13px]/[18px] text-text tabular-nums">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {command && (
+                <CopyPromptButton
+                  label="Copy resume command"
+                  copyLabel="Copy resume command"
+                  value={command}
+                  className="h-7 rounded-sm border-border-strong! bg-transparent px-3 text-[12px] font-medium leading-4 text-highlight [&_.t-icon-swap]:hidden!"
+                />
+              )}
+            </div>
+            {children.length > 0 && (
+              <ul className="m-0 list-none border-l border-border-strong pl-4!">
+                {children.map((child) => (
+                  <ChildSessionRow key={child.session.id} item={child} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
     </li>
   );
+}
+
+// A closed row is its header with the title back on one line.
+function sessionHeaderHeight(row: HTMLElement): number {
+  const header = row.querySelector<HTMLElement>("[data-session-header]")!;
+  const title = row.querySelector<HTMLElement>("[data-session-title]")!;
+  title.style.whiteSpace = "nowrap";
+  const { height } = header.getBoundingClientRect();
+  title.style.whiteSpace = "";
+  return height;
 }
 
 // A child sits in the parent's lanes but has no date lane of its own: it ran
@@ -1024,21 +1185,23 @@ function LastWorkedOnContext({
     <button
       type="button"
       data-testid="last-work-context"
-      className="cursor-pointer text-left font-mono hover:text-highlight"
+      className="relative cursor-pointer text-left font-mono hover:text-highlight"
       aria-label={copied ? `Copied branch ${branch}` : `Copy branch ${branch}`}
       title={`Last worked on ${branch} · click to copy`}
       onClick={() => void copy(branch)}
     >
       {branch}
       {worktree && ` · ${worktree}`}
-      {/* After the name, so the branch stays put and readable. */}
-      {copied && (
-        <Check
-          size={12}
-          className="ml-1.5 inline-block align-[-1px] text-highlight"
-          aria-hidden="true"
-        />
-      )}
+      {/* In the gap after the name, so nothing beside it moves. */}
+      <span
+        className="t-icon-swap absolute! top-1/2 left-full ml-1 -translate-y-1/2"
+        data-state={copied ? "b" : "a"}
+        aria-hidden="true"
+      >
+        <span className="t-icon inline-flex" data-icon="b">
+          <Check size={12} className="text-highlight" />
+        </span>
+      </span>
     </button>
   );
 }

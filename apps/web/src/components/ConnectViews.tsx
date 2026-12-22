@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { TextSwapLabel } from "./TextSwapLabel.tsx";
 import { TopBarShell } from "./TopBarShell.tsx";
+import { StepFade, StepFadeGroup } from "./ui/StepFade.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 
@@ -14,7 +16,9 @@ export function ConnectShell({ children }: { children: ReactNode }) {
       <TopBarShell />
       {/* Paper 20k-E: one 620px column centred below the bar. */}
       <main className="flex min-h-[calc(100dvh-var(--top-bar-height))] flex-col items-center px-5 pt-5 pb-12 md:justify-center md:px-10 md:pt-6 md:pb-20">
-        <div className="w-full max-w-[620px]">{children}</div>
+        <div className="w-full max-w-[620px]">
+          <StepFadeGroup>{children}</StepFadeGroup>
+        </div>
       </main>
     </>
   );
@@ -70,11 +74,14 @@ export function TerminalBlock({
         <p className="m-0 text-[12px]/4 text-subtle">In Terminal</p>
         <button
           type="button"
-          className="cursor-pointer text-[13px]/4 text-highlight hover:underline"
+          className="group/copy cursor-pointer text-[13px]/4 text-highlight"
           aria-label={copied ? "Copied" : `Copy ${value}`}
           onClick={() => void copy(value)}
         >
-          {copied ? "Copied" : "Copy"}
+          <TextSwapLabel
+            value={copied ? "Copied" : "Copy"}
+            className="group-hover/copy:underline"
+          />
         </button>
       </div>
       <pre className="m-0 overflow-x-auto font-mono text-[14px]/[22px] text-text">
@@ -160,7 +167,11 @@ export function StepCommand({ command }: { command: string }) {
       title={`Copy ${command}`}
       onClick={() => void copy(command)}
     >
-      {copied ? "Copied" : command}
+      <TextSwapLabel
+        value={copied ? "Copied" : command}
+        hold={command}
+        className="justify-self-end"
+      />
     </button>
   );
 }
@@ -177,7 +188,7 @@ export function TextAction({
   return (
     <button
       type="button"
-      className="cursor-pointer text-[13px]/4 text-highlight hover:underline disabled:cursor-wait disabled:opacity-60"
+      className="group/copy cursor-pointer text-[13px]/4 text-highlight hover:underline disabled:cursor-wait disabled:opacity-60"
       onClick={onClick}
       disabled={disabled}
     >
@@ -222,7 +233,7 @@ export function FirstVisitView({
   checking?: boolean;
 }) {
   return (
-    <>
+    <StepFade name="first-visit">
       <ConnectIntro
         eyebrow="Local connection"
         title={INTRO_TITLE}
@@ -239,7 +250,7 @@ export function FirstVisitView({
             ) : (
               <button
                 type="button"
-                className="-my-1 cursor-pointer rounded-md bg-highlight/12 px-2.5 py-1 text-[13px]/4 font-semibold text-highlight hover:bg-highlight/20"
+                className="t-control -my-1 cursor-pointer rounded-md bg-highlight/12 px-2.5 py-1 text-[13px]/4 font-semibold text-highlight hover:bg-highlight/20"
                 onClick={onRequestAccess}
               >
                 Request access
@@ -257,7 +268,7 @@ export function FirstVisitView({
         </Step>
       </Steps>
       <ConnectionScope />
-    </>
+    </StepFade>
   );
 }
 
@@ -270,7 +281,7 @@ export function NotRunningView({
   onRetry: () => void;
 }) {
   return (
-    <>
+    <StepFade name="not-running">
       <ConnectIntro
         eyebrow="EQNX isn’t running on this Mac"
         tone="warn"
@@ -291,7 +302,7 @@ export function NotRunningView({
         </Step>
       </Steps>
       <ConnectionScope />
-    </>
+    </StepFade>
   );
 }
 
@@ -308,7 +319,10 @@ export function UnsupportedBrowserView() {
       />
       <ActionRow>
         <TextAction onClick={() => void copy(window.location.href)}>
-          {copied ? "Copied" : "Copy link to this page"}
+          <TextSwapLabel
+            value={copied ? "Copied" : "Copy link to this page"}
+            className="group-hover/copy:underline"
+          />
         </TextAction>
       </ActionRow>
     </>

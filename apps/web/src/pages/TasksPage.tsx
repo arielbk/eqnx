@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   useArchiveTask,
   useDismissArchiveSuggestion,
@@ -33,6 +33,7 @@ import {
 } from "../components/ui/Dropdown.tsx";
 import { formatLaneTokens } from "../format.ts";
 import { cn } from "../lib/utils.ts";
+import { useRowShift } from "../lib/use-row-shift.ts";
 import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import {
@@ -103,6 +104,8 @@ export function TasksView({
     tasks.length === 0 &&
     !archived &&
     !selectedProjectSlug;
+  const [sawFirstRun, setSawFirstRun] = useState(firstRun);
+  if (firstRun && !sawFirstRun) setSawFirstRun(true);
 
   const openTasks = visibleTasks(tasks);
   const archivedTasks = tasks.filter((task) => task.archivedAt !== null);
@@ -175,12 +178,20 @@ export function TasksView({
     <main className="mx-auto max-w-[972px] px-5 pb-16 md:px-14">
       {header}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pt-5 md:pt-12">
-        <div className="flex flex-wrap items-baseline gap-x-3.5">
+        <div
+          className={cn(
+            "t-skel flex flex-wrap items-baseline gap-x-3.5",
+            reveal.revealing && "is-revealed",
+          )}
+        >
           <h1 className="m-0 text-list-title leading-[38px] font-bold tracking-[-0.02em] text-heading wrap-anywhere">
             {selectedProjectSlug ?? (archived ? "Archived" : "Tasks")}
           </h1>
           {failed ? null : reveal.showContent ? (
-            <p className="m-0 text-caption text-subtle" aria-live="polite">
+            <p
+              className="t-skel-content m-0 text-caption text-subtle"
+              aria-live="polite"
+            >
               <Summary
                 archived={archived}
                 view={view}
@@ -252,6 +263,7 @@ export function TasksView({
             }
             readOnly={readOnly}
             linkToDetail={source.capabilities.taskDetails}
+            className={sawFirstRun ? "first-task-enter" : undefined}
           />
         </SkeletonReveal>
       )}
@@ -342,6 +354,7 @@ export function TaskList({
   onDismissArchiveSuggestion,
   readOnly = false,
   linkToDetail = true,
+  className,
 }: {
   tasks: TaskSummary[];
   view?: TaskView | "archived";
@@ -354,8 +367,11 @@ export function TaskList({
   onDismissArchiveSuggestion?: (task: TaskSummary) => void | Promise<void>;
   readOnly?: boolean;
   linkToDetail?: boolean;
+  className?: string;
 }) {
   const now = new Date();
+  const listRef = useRef<HTMLDivElement>(null);
+  const shiftAfter = useRowShift(listRef, tasks);
 
   if (tasks.length === 0) {
     return (
@@ -375,8 +391,8 @@ export function TaskList({
         task={task}
         onArchive={readOnly ? undefined : onArchive}
         onUnarchive={readOnly ? undefined : onUnarchive}
-        onPin={readOnly ? undefined : onPin}
-        onUnpin={readOnly ? undefined : onUnpin}
+        onPin={readOnly ? undefined : shiftAfter(onPin)}
+        onUnpin={readOnly ? undefined : shiftAfter(onUnpin)}
         onDismissArchiveSuggestion={
           readOnly ? undefined : onDismissArchiveSuggestion
         }
@@ -387,34 +403,36 @@ export function TaskList({
   }
 
   if (view === "projects") {
-    return groupByProject(tasks).map((group) => {
+    const groups = groupByProject(tasks).map((group) => {
       const merged = group.projectSlug === null;
       const count = group.tasks.length;
       const noun = merged ? "project" : "task";
       return (
-        <section key={group.key} className="task-list-project pt-9">
-          <div className="flex items-baseline gap-5 pb-2">
-            <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
-              <h2
-                className={cn(
-                  "m-0 truncate text-row-compact font-semibold leading-5 text-heading",
-                  !merged && "font-mono",
-                )}
+        <section key={group.key} className="task-list-project task-group">
+          <GroupHead groupKey={group.key}>
+            <div className="flex items-baseline gap-5 pb-2">
+              <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                <h2
+                  className={cn(
+                    "m-0 truncate text-row-compact font-semibold leading-5 text-heading",
+                    !merged && "font-mono",
+                  )}
+                >
+                  {merged ? "One-task projects" : group.projectSlug}
+                </h2>
+                <span className="flex-shrink-0 text-lane text-subtle">
+                  {count} {count === 1 ? noun : `${noun}s`}
+                </span>
+              </div>
+              <span
+                className="task-list-project-tokens w-lane-tokens flex-shrink-0 text-right font-mono text-meta tabular-nums text-subtle"
+                title="Total tokens (input + output)"
               >
-                {merged ? "One-task projects" : group.projectSlug}
-              </h2>
-              <span className="flex-shrink-0 text-lane text-subtle">
-                {count} {count === 1 ? noun : `${noun}s`}
+                {formatLaneTokens(group.freshTokens)}
               </span>
+              <span className="w-lane-time flex-shrink-0" aria-hidden="true" />
             </div>
-            <span
-              className="task-list-project-tokens w-lane-tokens flex-shrink-0 text-right font-mono text-meta tabular-nums text-subtle"
-              title="Total tokens (input + output)"
-            >
-              {formatLaneTokens(group.freshTokens)}
-            </span>
-            <span className="w-lane-time flex-shrink-0" aria-hidden="true" />
-          </div>
+          </GroupHead>
           <ul className="flex flex-col m-0 p-0 list-none">
             {group.tasks.map((task) =>
               renderRow(task, {
@@ -427,27 +445,61 @@ export function TaskList({
         </section>
       );
     });
+    return (
+      <div ref={listRef} className={className}>
+        {groups}
+      </div>
+    );
   }
 
   const groups =
     view === "archived"
       ? groupByArchivedMonth(tasks)
       : groupByRecency(tasks, now);
-  return groups.map((group) => (
-    <section key={group.key} className={`task-list-${group.key} pt-9`}>
-      <h2 className="m-0 pb-1.5 text-lane font-medium leading-4 text-subtle">
-        {group.label}
-      </h2>
-      <ul className="flex flex-col m-0 p-0 list-none">
-        {group.tasks.map((task) =>
-          renderRow(task, {
-            compact: view === "archived" || group.key === "earlier",
-            showProject,
-          }),
-        )}
-      </ul>
-    </section>
-  ));
+  return (
+    <div ref={listRef} className={className}>
+      {groups.map((group) => (
+        <section
+          key={group.key}
+          className={`task-list-${group.key} task-group`}
+        >
+          <GroupHead groupKey={group.key}>
+            <h2 className="m-0 pb-1.5 text-lane font-medium leading-4 text-subtle">
+              {group.label}
+            </h2>
+          </GroupHead>
+          <ul className="flex flex-col m-0 p-0 list-none">
+            {group.tasks.map((task) =>
+              renderRow(task, {
+                compact: view === "archived" || group.key === "earlier",
+                showProject,
+              }),
+            )}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Collapses along with the group's last row; see `.task-group` in TaskRow.css. */
+function GroupHead({
+  groupKey,
+  children,
+}: {
+  groupKey: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="task-group-head t-row-collapse"
+      data-shift-key={`group:${groupKey}`}
+    >
+      <div className="t-row-collapse-inner">
+        <div className="pt-9">{children}</div>
+      </div>
+    </div>
+  );
 }
 
 const VIEWS: { value: TaskView; label: string }[] = [
@@ -475,7 +527,7 @@ export function ViewToggle({
           aria-pressed={view === value}
           onClick={() => onViewChange(value)}
           className={cn(
-            "rounded-sm border-0 px-3 py-[5px] text-caption leading-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            "t-control rounded-sm border-0 px-3 py-[5px] text-caption leading-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             view === value
               ? "bg-segment-active font-medium text-heading"
               : "bg-transparent text-text-muted hover:text-text",

@@ -26,6 +26,7 @@ function renderViewer(
     knownDocPaths?: readonly string[];
     onNavigateDocRoute?: (route: string) => void;
     promoted?: { repoPath: string; missing: boolean; otherCheckout?: string };
+    closing?: boolean;
   } = {},
 ) {
   return render(
@@ -38,6 +39,7 @@ function renderViewer(
         onClose={() => onClose(false)}
         onNavigateDocRoute={options.onNavigateDocRoute}
         promoted={options.promoted}
+        closing={options.closing}
       />
     </QueryClientProvider>,
   );
@@ -139,6 +141,17 @@ test("Escape closes the doc", async () => {
   fireEvent.keyDown(document, { key: "Escape" });
 
   expect(onClose).toHaveBeenCalledWith(false);
+});
+
+test("a doc on its way out leaves Escape and focus alone", () => {
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
+  const onClose = vi.fn();
+
+  renderViewer("/work/docs/plan.md", onClose, { closing: true });
+  fireEvent.keyDown(document, { key: "Escape" });
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(document.body).toHaveFocus();
 });
 
 test("the Close button closes the doc", async () => {

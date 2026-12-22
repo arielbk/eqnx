@@ -47,9 +47,18 @@ export function ThemeSwitch() {
     <div
       role="radiogroup"
       aria-label="Theme"
-      className="flex gap-0.5 p-0.5 rounded-[7px] border border-rail-border bg-segment-track"
+      className="relative flex gap-0.5 p-0.5 rounded-[7px] border border-rail-border bg-segment-track"
       onKeyDown={handleKeyDown}
     >
+      {/* One thumb slides between the segments. It is quick, because the arrow
+          keys move it too. */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0.5 left-0.5 w-[calc((100%-8px)/3)] rounded-[5px] bg-segment-active shadow-[inset_0_1px_0_var(--color-segment-highlight)] transition-transform duration-(--dur-press) ease-out motion-reduce:transition-none"
+        style={{
+          transform: `translateX(calc(${THEME_PREFERENCES.indexOf(preference)} * (100% + 2px)))`,
+        }}
+      />
       {THEME_PREFERENCES.map((value, index) => {
         const { label, Icon } = OPTIONS[value];
         const checked = value === preference;
@@ -65,10 +74,10 @@ export function ThemeSwitch() {
             tabIndex={checked ? 0 : -1}
             data-state={checked ? "checked" : "unchecked"}
             className={cn(
-              "flex flex-1 items-center justify-center gap-[5px] h-[26px] rounded-[5px] border-0 px-1.5 text-[12px] leading-4 font-medium cursor-pointer",
+              "relative flex flex-1 items-center justify-center gap-[5px] h-[26px] rounded-[5px] border-0 bg-transparent px-1.5 text-[12px] leading-4 font-medium cursor-pointer",
               checked
-                ? "bg-segment-active text-heading shadow-[inset_0_1px_0_var(--color-segment-highlight)]"
-                : "bg-transparent text-subtle hover:text-heading",
+                ? "text-heading"
+                : "text-subtle hover:text-heading",
             )}
             onClick={() => setPreference(value)}
           >

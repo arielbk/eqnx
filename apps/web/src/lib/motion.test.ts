@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { motionMs, useExit } from "./motion.ts";
+import { motionMs, useExit, usePanel } from "./motion.ts";
 
 const root = document.documentElement;
 
@@ -10,6 +10,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   root.style.removeProperty("--dur-test");
+  root.style.removeProperty("--dur-panel");
 });
 
 test("reads a duration in either unit, since the minifier rewrites 150ms as .15s", () => {
@@ -45,4 +46,29 @@ test("unmounts at once where there is no stylesheet", () => {
   );
   rerender({ open: false });
   expect(result.current.mounted).toBe(false);
+});
+
+test("a panel animates when toggled, not when the page around it changes", () => {
+  root.style.setProperty("--dur-panel", "100ms");
+  const { result, rerender } = renderHook(
+    ({ open, context }) => usePanel(open, context),
+    { initialProps: { open: true, context: "wide" } },
+  );
+  expect(result.current.entering).toBe(false);
+
+  rerender({ open: false, context: "narrow" });
+  expect(result.current.mounted).toBe(false);
+  rerender({ open: true, context: "wide" });
+  expect(result.current.entering).toBe(false);
+
+  rerender({ open: false, context: "wide" });
+  expect(result.current).toMatchObject({ mounted: true, closing: true });
+  // Choosing a task closes the overlay and then changes the page under it.
+  rerender({ open: false, context: "other task" });
+  expect(result.current.closing).toBe(true);
+  act(() => vi.advanceTimersByTime(100));
+  expect(result.current.mounted).toBe(false);
+
+  rerender({ open: true, context: "other task" });
+  expect(result.current.entering).toBe(true);
 });

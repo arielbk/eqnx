@@ -30,10 +30,20 @@ export function nextTheme(current: Theme): Theme {
   return current === "dark" ? "light" : "dark";
 }
 
-/** Reflect the active theme on the document root via `data-theme`. */
+/**
+ * Reflect the active theme on the document root via `data-theme`. The page
+ * recolors in one frame: anything that eases its own colors, like a button,
+ * would otherwise trail behind it.
+ */
 export function applyTheme(theme: Theme): void {
   if (typeof document === "undefined") return;
-  document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  if (root.dataset.theme === theme) return;
+  root.dataset.themeSwitching = "";
+  root.dataset.theme = theme;
+  // Settles the new colors while none of them ease.
+  void document.body?.offsetHeight;
+  delete root.dataset.themeSwitching;
 }
 
 /**

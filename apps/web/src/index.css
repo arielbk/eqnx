@@ -405,8 +405,6 @@
   opacity: 0;
   transition: none;
 }
-.task-row-meta.t-text-swap { display: flex; }
-.task-row-actions.t-text-swap { display: inline-flex; }
 
 /*
  * The feel of a control: anything that looks like a button, icon buttons
@@ -452,6 +450,14 @@
   pointer-events: none;
 }
 
+/* Set for one style pass while the theme changes; see applyTheme(). Movement
+   already under way carries on; only the colors stop easing. */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition-property: opacity, transform, translate, scale, filter, grid-template-rows !important;
+}
+
 /*
  * transitions-dev: menu dropdown (05-menu-dropdown), entry via @starting-style.
  * The content mounts directly in its open state and transitions from the
@@ -460,7 +466,9 @@
  * --dropdown-close-dur so the unmount stays in sync with the transition.
  */
 .t-dropdown {
-  transform-origin: top left;
+  /* Radix works this out from where the popover landed, so one that flips above
+     its trigger still grows out of it. */
+  transform-origin: var(--radix-popover-content-transform-origin, top left);
   transform: scale(1);
   opacity: 1;
   transition:
@@ -474,11 +482,6 @@
     opacity: 0;
   }
 }
-.t-dropdown[data-origin="top-right"]     { transform-origin: top right; }
-.t-dropdown[data-origin="top-center"]    { transform-origin: top center; }
-.t-dropdown[data-origin="bottom-left"]   { transform-origin: bottom left; }
-.t-dropdown[data-origin="bottom-center"] { transform-origin: bottom center; }
-.t-dropdown[data-origin="bottom-right"]  { transform-origin: bottom right; }
 
 .t-dropdown.is-closing {
   transform: scale(var(--dropdown-closing-scale));
@@ -487,6 +490,10 @@
   transition:
     transform var(--dropdown-close-dur) var(--dropdown-ease),
     opacity   var(--dropdown-close-dur) var(--dropdown-ease);
+}
+/* Radix's positioning wrapper is the same size and would still catch clicks. */
+[data-radix-popper-content-wrapper]:has(> .t-dropdown.is-closing) {
+  pointer-events: none;
 }
 
 .t-icon-swap {
@@ -543,6 +550,19 @@
     transform: scale(var(--modal-scale));
     opacity: 0;
   }
+}
+
+/* The dimmed page behind a dialog, on the dialog's own clock. */
+.t-modal-overlay {
+  opacity: 1;
+  transition: opacity var(--modal-open-dur) var(--modal-ease);
+}
+.t-modal-overlay.is-closing {
+  opacity: 0;
+  transition-duration: var(--modal-close-dur);
+}
+@starting-style {
+  .t-modal-overlay { opacity: 0; }
 }
 
 /* The sync spinner, on the account badge and in its popover. An inline SVG sits
@@ -637,12 +657,19 @@
   50%      { opacity: var(--skel-pulse-min); }
 }
 
+/* With these at rest only the fades are left: nothing moves, scales or blurs. */
 @media (prefers-reduced-motion: reduce) {
-  :root { --press-scale: 1; }
-  .t-text-swap,
-  .t-dropdown,
-  .t-modal,
-  .t-icon-swap .t-icon { transition-property: opacity !important; }
+  :root {
+    --press-scale: 1;
+    --text-swap-translate-y: 0px;
+    --text-swap-blur: 0px;
+    --dropdown-pre-scale: 1;
+    --dropdown-closing-scale: 1;
+    --modal-scale: 1;
+    --modal-scale-close: 1;
+    --icon-swap-blur: 0px;
+    --icon-swap-start-scale: 1;
+  }
   .t-success-check { animation: none !important; opacity: 1; }
   .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
   .t-skel-skeleton.is-pulsing > * { animation: none !important; }
@@ -820,10 +847,12 @@
   position: relative;
   overflow: hidden;
   interpolate-size: allow-keywords;
-  transition: max-height 300ms var(--dropdown-ease);
+  transition: max-height var(--dur-reveal) var(--ease-out);
 }
-.left-off-clamp-fade::after {
+.left-off-clamp::after {
   content: "";
+  opacity: 0;
+  transition: opacity var(--dur-reveal) var(--ease-out);
   position: absolute;
   left: 0;
   right: 0;
@@ -832,6 +861,7 @@
   background: linear-gradient(to bottom, transparent, var(--color-bg));
   pointer-events: none;
 }
+.left-off-clamp-fade::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .left-off-clamp { transition: none; }
 }
