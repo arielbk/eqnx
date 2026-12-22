@@ -901,14 +901,32 @@ export function setupOperation(
   }
 
   if (rawArgs.includes("--registered")) {
-    const targets = registeredTargets.map((target) => ({
-      adapter: SETUP_ADAPTERS[target.tool],
-      root: target.root,
-    }));
-    return reconcileInstalledTargets(targets, apply, ctx.env, registry, "skip", {
-      platform,
-      service: ctx.service,
-    });
+    // An update only refreshes what is still there. A root that has since been
+    // deleted — a tool uninstalled, a sandbox cleared — is forgotten rather
+    // than recreated on every update.
+    const missing = registeredTargets.filter(({ root }) => !existsSync(root));
+    const targets = registeredTargets
+      .filter(({ root }) => existsSync(root))
+      .map((target) => ({
+        adapter: SETUP_ADAPTERS[target.tool],
+        root: target.root,
+      }));
+    const result = reconcileInstalledTargets(
+      targets,
+      apply,
+      ctx.env,
+      registry,
+      "skip",
+      { platform, service: ctx.service },
+    );
+    if (missing.length === 0 || result.exitCode !== 0) return result;
+    if (apply) registry.removeMany(missing);
+    const verb = apply ? "Forgot" : "Will forget";
+    const notes = missing.map(
+      ({ tool, root }) =>
+        `${verb} ${TOOL_LABELS[tool]} at ${root}: the directory no longer exists.\n`,
+    );
+    return { ...result, stdout: `${notes.join("")}${result.stdout}` };
   }
 
   // When a tool is explicitly specified, route to that tool's setup.

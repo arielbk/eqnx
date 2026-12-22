@@ -84,7 +84,7 @@ export function collectTranscriptHead(
   return messages;
 }
 
-function normalizeLimit(limit: number | undefined): number {
+export function normalizeLimit(limit: number | undefined): number {
   return Number.isInteger(limit) && limit !== undefined && limit > 0
     ? limit
     : 8;

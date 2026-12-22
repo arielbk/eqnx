@@ -249,6 +249,14 @@ export {
   tailTranscriptMessages,
 } from "./transcript-tail.ts";
 export type { TranscriptMessage } from "./transcript-tail.ts";
+export {
+  hasTranscriptCopy,
+  keepTranscriptCopies,
+  keepTranscriptCopy,
+  readSessionTail,
+  transcriptCopyPath,
+} from "./transcript-copy.ts";
+export type { TranscriptRef } from "./transcript-copy.ts";
 export { getTranscriptAdapter } from "./transcript-adapter.ts";
 export type {
   ParsedTranscript,

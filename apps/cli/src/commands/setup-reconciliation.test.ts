@@ -145,6 +145,35 @@ test("setup --registered reconciles every target in the registry", () => {
   }
 });
 
+test("setup --registered forgets a root that was deleted instead of recreating it", () => {
+  const { dir, cleanup } = tempDir("trace-reconcile-missing-");
+  try {
+    const keptRoot = join(dir, "claude");
+    const goneRoot = join(dir, "sandbox");
+    const registryPath = join(dir, ".trace", "integrations.json");
+    const ctx = {
+      env: { HOME: dir, TRACE_CLI_PATH: CLI_PATH },
+      cwd: dir,
+      stdin: "",
+    };
+    setupOperation(["--target", `claude=${keptRoot}`, "--yes"], ctx);
+    setupOperation(["--target", `codex=${goneRoot}`, "--yes"], ctx);
+    rmSync(goneRoot, { recursive: true });
+
+    const preview = setupOperation(["--registered"], ctx);
+    expect(preview.stdout).toContain(`Will forget Codex at ${goneRoot}`);
+    expect(JSON.parse(readFileSync(registryPath, "utf8")).targets).toHaveLength(2);
+
+    const result = setupOperation(["--registered", "--yes"], ctx);
+    expect(result.exitCode).toBe(0);
+    expect(existsSync(goneRoot)).toBe(false);
+    const { targets } = JSON.parse(readFileSync(registryPath, "utf8"));
+    expect(targets.map(({ root }: { root: string }) => root)).toEqual([keptRoot]);
+  } finally {
+    cleanup();
+  }
+});
+
 test("reconciliation removes a renamed skill EQNX installed earlier", () => {
   const { dir, cleanup } = tempDir("trace-reconcile-renamed-");
   try {

@@ -1,6 +1,7 @@
 import {
   discoverCodexSubagentSessions,
   discoverCursorSubagentSessions,
+  hasTranscriptCopy,
   resolveTaskDocsDir,
   type TaskStore,
 } from "@trace/core";
@@ -194,7 +195,11 @@ export function skillReEnterOperation(
 
     return {
       exitCode: 0,
-      stdout: `${formatReEntryManifest(manifest)}${drift}`,
+      stdout: `${formatReEntryManifest(manifest, {
+        hasTranscriptCopy:
+          manifest.lastSession !== undefined &&
+          hasTranscriptCopy(databasePath, manifest.lastSession),
+      })}${drift}`,
       stderr: projectResolution,
     };
   });

@@ -1,10 +1,15 @@
 import {
   inferSessionIdentity,
+  keepTranscriptCopies,
+  openTraceStore,
   resolveDatabasePath,
 } from "@trace/core";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { runTraceCli } from "./trace.ts";
+
+// How long one session start may spend catching up on transcript copies.
+const TRANSCRIPT_COPY_BUDGET_MS = 500;
 
 type ClaudeSessionStartHookInput = {
   session_id?: string;
@@ -103,6 +108,29 @@ export function runClaudeSessionStartHook(
   let nudge = "";
   try {
     nudge = resolveSessionNudge(env, sessionId, input.cwd);
+  } catch (error) {
+    recordHookFailure(env, {
+      sessionId: input.session_id,
+      source: input.source,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  // Claude Code deletes old transcripts, so each start also copies any bound
+  // session's conversation EQNX does not have yet, oldest first. Same rule as
+  // the nudge: a failure here is logged and never costs the session.
+  try {
+    const databasePath = resolveDatabasePath(env);
+    const store = openTraceStore(databasePath);
+    try {
+      keepTranscriptCopies(
+        databasePath,
+        store.listBoundTranscripts(),
+        TRANSCRIPT_COPY_BUDGET_MS,
+      );
+    } finally {
+      store.close();
+    }
   } catch (error) {
     recordHookFailure(env, {
       sessionId: input.session_id,

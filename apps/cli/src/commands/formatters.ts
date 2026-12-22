@@ -131,7 +131,10 @@ export function formatSkillWorkOnTaskResult(
   ].join("\n");
 }
 
-export function formatReEntryManifest(manifest: ReEntryManifest): string {
+export function formatReEntryManifest(
+  manifest: ReEntryManifest,
+  options: { hasTranscriptCopy?: boolean } = {},
+): string {
   const lines = [
     "task:",
     `  id: ${manifest.task.id}`,
@@ -193,7 +196,9 @@ export function formatReEntryManifest(manifest: ReEntryManifest): string {
       tool: manifest.lastSession.tool,
     })
       ? ""
-      : " (not on this machine)";
+      : options.hasTranscriptCopy
+        ? ` (original removed; \`eqnx session tail ${manifest.lastSession.id}\` reads EQNX's copy)`
+        : " (not on this machine)";
     lines.push(
       "lastSession:",
       `  id: ${manifest.lastSession.id}`,

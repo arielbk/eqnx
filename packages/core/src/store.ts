@@ -150,6 +150,10 @@ class NodeSqliteTaskStore implements TaskStore {
     this.#cursorProjectsRoot = options?.cursorProjectsRoot;
     mkdirSync(dirname(resolvedPath), { recursive: true });
     this.#sqlite = new (getDatabaseSync())(resolvedPath);
+    // First, so every later statement waits its turn: hooks from several
+    // sessions open this file at once, and SQLite's default is to fail the
+    // moment another process holds the write lock.
+    this.#sqlite.exec("PRAGMA busy_timeout = 5000");
     this.#sqlite.exec("PRAGMA journal_mode = WAL");
     this.#sqlite.exec("PRAGMA foreign_keys = ON");
     applyMigrations(this.#sqlite);
@@ -1041,6 +1045,16 @@ class NodeSqliteTaskStore implements TaskStore {
       )
       .all()
       .map((row) => this.#refreshSession(sessionFromRow(row as SessionRow)));
+  }
+
+  listBoundTranscripts(): Pick<Session, "id" | "tool" | "transcriptPath">[] {
+    return this.#sqlite
+      .prepare(
+        `SELECT id, tool, transcript_path AS transcriptPath FROM sessions
+         WHERE task_id IS NOT NULL AND origin != 'subagent'
+         ORDER BY created_at, rowid`,
+      )
+      .all() as Pick<Session, "id" | "tool" | "transcriptPath">[];
   }
 
   listSessionsForTask(taskId: string): Session[] {

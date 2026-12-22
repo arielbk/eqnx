@@ -1,4 +1,4 @@
-import { openTraceStore, resolveDatabasePath } from "@trace/core";
+import { keepTranscriptCopies, openTraceStore, resolveDatabasePath } from "@trace/core";
 import { inferCliSessionIdentity } from "./commands/identity.ts";
 import { runTraceCli } from "./trace.ts";
 
@@ -61,12 +61,15 @@ export function runCopilotAgentStopHook(
   const sessionId = input.sessionId?.trim();
   if (!sessionId) return ok();
 
-  const store = openTraceStore(resolveDatabasePath(env));
+  const databasePath = resolveDatabasePath(env);
+  const store = openTraceStore(databasePath);
   let task: { slug: string } | null = null;
   try {
-    const taskId = store.getSession(sessionId)?.taskId;
+    const session = store.getSession(sessionId);
+    const taskId = session?.taskId;
     const candidate = taskId ? store.getTask(taskId) : null;
     task = candidate && !candidate.archivedAt ? candidate : null;
+    if (task && session) keepTranscriptCopies(databasePath, [session], Infinity);
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error), 1);
   } finally {

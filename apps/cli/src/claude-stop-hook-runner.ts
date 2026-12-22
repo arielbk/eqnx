@@ -1,5 +1,6 @@
 import {
   inferSessionIdentity,
+  keepTranscriptCopies,
   openTraceStore,
   resolveDatabasePath,
 } from "@trace/core";
@@ -42,10 +43,6 @@ export function runClaudeStopHook(
     );
   }
 
-  // Already continuing from a prior block — do not block again. Blocking once
-  // per drift is the contract; a second block here would loop the agent.
-  if (input.stop_hook_active) return ok();
-
   // Resolve the live session id from the payload (with env as fallback), the
   // same override contract the SessionStart runner uses.
   const identity = inferSessionIdentity(env, {
@@ -61,6 +58,10 @@ export function runClaudeStopHook(
   let task: { slug: string } | null = null;
   try {
     task = resolveStrictlyBoundTask(store, sessionId);
+    const session = task ? store.getSession(sessionId) : null;
+    // Keep the conversation while it is certainly still on disk. The batch form
+    // swallows a bad transcript, which must not cost the turn its state check.
+    if (session) keepTranscriptCopies(databasePath, [session], Infinity);
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error), 1);
   } finally {
@@ -69,6 +70,10 @@ export function runClaudeStopHook(
 
   // Unbound session (or bound to an archived/missing task) — nothing to check.
   if (!task) return ok();
+
+  // Already continuing from a prior block — do not block again. Blocking once
+  // per drift is the contract; a second block here would loop the agent.
+  if (input.stop_hook_active) return ok();
 
   // Hand the resolved binding to `eqnx state check`, which recomputes the
   // verdict. It re-resolves the session from env, so surface this session's id
