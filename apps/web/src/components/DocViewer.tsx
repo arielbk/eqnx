@@ -337,7 +337,7 @@ function DocMenu({
       >
         •••
       </DropdownTrigger>
-      <DropdownContent origin="top-right" align="end" className="w-72 p-1.5">
+      <DropdownContent align="end" className="w-72 p-1.5">
         {({ close }) => (
           <div className="flex flex-col">
             {path && (

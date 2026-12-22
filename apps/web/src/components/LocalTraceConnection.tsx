@@ -314,7 +314,6 @@ export function LocalConnectionBadge() {
       </DropdownTrigger>
       <DropdownContent
         aria-label="Connection"
-        origin="top-right"
         align="end"
         sideOffset={8}
         className="w-64 text-caption text-text"

@@ -39,7 +39,6 @@ export function ProjectMenu({
       </DropdownTrigger>
       <DropdownContent
         aria-label="Projects"
-        origin="top-right"
         side="bottom"
         align="end"
         sideOffset={6}

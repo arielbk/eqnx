@@ -42,8 +42,7 @@ export function useUnfold<T extends HTMLElement>(
         ? foldedHeight(element)
         : element.getBoundingClientRect().height;
     settle();
-    // There is no separate token for folding; it leaves like the panels do.
-    const duration = motionMs(open ? "--dur-reveal" : "--dur-panel-close");
+    const duration = motionMs(open ? "--dur-reveal" : "--dur-reveal-close");
     if (
       duration === 0 ||
       typeof element.animate !== "function" ||
@@ -91,7 +90,7 @@ export function useUnfold<T extends HTMLElement>(
 /** The fade that goes with it, for what appears inside. */
 export function unfoldFade(closing: boolean): string {
   return closing
-    ? "opacity-0 transition-opacity duration-(--dur-panel-close) ease-out"
+    ? "opacity-0 transition-opacity duration-(--dur-reveal-close) ease-out"
     : "transition-opacity duration-(--dur-reveal) ease-out starting:opacity-0";
 }
 

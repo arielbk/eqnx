@@ -19,7 +19,7 @@
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
-  transition-duration: var(--dur-panel-close);
+  transition-duration: var(--dur-reveal-close);
 }
 
 /* A notice in the corner, over the page. */
@@ -33,12 +33,12 @@
   opacity: 0;
   transform: translateY(var(--toast-travel));
   pointer-events: none;
-  transition-duration: var(--dur-panel-close);
+  transition-duration: var(--dur-reveal-close);
 }
 
 @starting-style {
   .t-step-fade { opacity: 0; }
-  .t-fold {
+  .t-fold:not([data-leave-only]) {
     grid-template-rows: 0fr;
     opacity: 0;
   }

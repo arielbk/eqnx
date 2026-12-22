@@ -261,6 +261,7 @@
   --press-scale: 0.97;
   /* Detail that opens in place, under the control that owns it. */
   --dur-reveal: 220ms;
+  --dur-reveal-close: 180ms;
   /* The sidebar and the doc pane. */
   --dur-panel: 260ms;
   --dur-panel-close: 180ms;
@@ -287,9 +288,9 @@
   --modal-ease: var(--ease-out);
 
   /* transitions-dev: icon swap */
-  --icon-swap-dur: 250ms;
+  --icon-swap-dur: 180ms;
   --icon-swap-blur: 2px;
-  --icon-swap-start-scale: 0.25;
+  --icon-swap-start-scale: 0.8;
   --icon-swap-ease: ease-in-out;
 
   /* transitions-dev: success check */
@@ -312,10 +313,6 @@
   --row-collapse-dur: 350ms;
   --row-collapse-fade-dur: 200ms;
   --row-collapse-ease: var(--ease-out);
-
-  /* Task rail hover peek (enter only; close snaps) */
-  --rail-peek-dur: 180ms;
-  --rail-peek-ease: var(--ease-out);
 
   /* transitions-dev: skeleton reveal */
   --skel-pulse-dur: 1000ms;

@@ -136,7 +136,6 @@ export function TaskActionsMenu({
         </DropdownTrigger>
         <DropdownContent
           aria-label="Task actions"
-          origin="top-right"
           align="end"
           sideOffset={8}
           className="w-72 p-1.5"
@@ -311,7 +310,7 @@ function ExportStatusToast({
   onDismiss: () => void;
 }) {
   const open = current.phase !== "idle";
-  const { mounted, closing } = useExit(open, "--dur-panel-close");
+  const { mounted, closing } = useExit(open, "--dur-reveal-close");
   // Going idle clears the status, so the toast leaves showing its last one.
   const [last, setLast] = useState(current);
   if (open && last !== current) setLast(current);

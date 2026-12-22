@@ -46,6 +46,7 @@ import {
   SkeletonReveal,
   useSkeletonReveal,
 } from "../components/SkeletonReveal.tsx";
+import { Fold } from "../components/ui/Fold.tsx";
 import { cn } from "../lib/utils.ts";
 import {
   formatContextUsage,
@@ -513,21 +514,24 @@ export function TaskTimelineView({
                 )}
               </div>
             </div>
-            {timeline.archiveSuggested &&
-            !isArchived &&
-            source.capabilities.taskMutations &&
+            {source.capabilities.taskMutations &&
             onArchive &&
             onDismissArchiveSuggestion ? (
-              <ArchiveSuggestionCallout
-                onArchive={() =>
-                  void Promise.resolve(onArchive()).catch(() => {})
-                }
-                onDismiss={() =>
-                  void Promise.resolve(onDismissArchiveSuggestion()).catch(
-                    () => {},
-                  )
-                }
-              />
+              <Fold
+                open={Boolean(timeline.archiveSuggested) && !isArchived}
+                leaveOnly
+              >
+                <ArchiveSuggestionCallout
+                  onArchive={() =>
+                    void Promise.resolve(onArchive()).catch(() => {})
+                  }
+                  onDismiss={() =>
+                    void Promise.resolve(onDismissArchiveSuggestion()).catch(
+                      () => {},
+                    )
+                  }
+                />
+              </Fold>
             ) : null}
           </div>
           <LeftOffPanel
@@ -719,7 +723,7 @@ function SessionRow({
   const resume = useExit(!open, "--dur-hover");
   const unfoldTiming = cn(
     "ease-out",
-    open ? "duration-(--dur-reveal)" : "duration-(--dur-panel-close)",
+    open ? "duration-(--dur-reveal)" : "duration-(--dur-reveal-close)",
   );
   const title =
     item.sessionName ?? sessionChildTitle(session) ?? "Untitled session";

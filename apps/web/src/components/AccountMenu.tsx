@@ -86,7 +86,6 @@ export function AccountMenu({
       </DropdownTrigger>
       <DropdownContent
         aria-label="Account"
-        origin="top-right"
         align="end"
         sideOffset={8}
         className="w-64 text-caption text-text"

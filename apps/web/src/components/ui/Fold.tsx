@@ -6,17 +6,23 @@ import "./bridge.css";
 /**
  * A block that comes and goes in the flow of the page, easing whatever is below
  * it out of the way and back. The children must still render while it closes.
+ * `leaveOnly` is for blocks that load with the page and should just be there.
  */
 export function Fold({
   open,
+  leaveOnly = false,
   className,
   children,
   ...props
-}: { open: boolean } & ComponentPropsWithoutRef<"div">) {
-  const { mounted, closing } = useExit(open, "--dur-panel-close");
+}: { open: boolean; leaveOnly?: boolean } & ComponentPropsWithoutRef<"div">) {
+  const { mounted, closing } = useExit(open, "--dur-reveal-close");
   if (!mounted) return null;
   return (
-    <div className={cn("t-fold", closing && "is-closing", className)} {...props}>
+    <div
+      className={cn("t-fold", closing && "is-closing", className)}
+      data-leave-only={leaveOnly || undefined}
+      {...props}
+    >
       <div className="t-fold-inner">{children}</div>
     </div>
   );

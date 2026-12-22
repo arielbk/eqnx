@@ -579,7 +579,6 @@ export function ProjectFilter({
         <ChevronDownIcon />
       </DropdownTrigger>
       <DropdownContent
-        origin="top-right"
         align="end"
         className="filter-bar-project-popover w-56 p-1"
       >
