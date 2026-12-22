@@ -33,7 +33,7 @@ export function ProjectMenu({
 
   return (
     <Dropdown>
-      <DropdownTrigger className="project-menu-trigger">
+      <DropdownTrigger className="project-menu-trigger" onClick={releaseHeld}>
         <span className="project-menu-value">{label}</span>
         <ChevronDown size={10} aria-hidden="true" />
       </DropdownTrigger>
@@ -99,4 +99,12 @@ function holdInPlace(item: HTMLElement) {
     "[data-radix-popper-content-wrapper]",
   );
   wrapper?.style.setProperty("--held-at", wrapper.style.transform);
+}
+
+/** Reopened before it had gone, the menu belongs under its trigger again. */
+function releaseHeld() {
+  document
+    .querySelector(".project-menu")
+    ?.closest<HTMLElement>("[data-radix-popper-content-wrapper]")
+    ?.style.removeProperty("--held-at");
 }

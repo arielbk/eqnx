@@ -20,6 +20,7 @@ export function Fold({
   return (
     <div
       className={cn("t-fold", closing && "is-closing", className)}
+      inert={closing}
       data-leave-only={leaveOnly || undefined}
       {...props}
     >

@@ -36,7 +36,15 @@ export function useSidebar(available: boolean, forceOverlay = false) {
     if (restoreFocus) buttonRef.current?.focus();
   }, []);
 
-  return { open, overlay: !wide, toggle, closeOverlay, buttonRef };
+  return {
+    open,
+    overlay: !wide,
+    /** Leaving the doc pins it again, so choosing a task must not close it. */
+    pinsOnLeave: forceOverlay,
+    toggle,
+    closeOverlay,
+    buttonRef,
+  };
 }
 
 const docListKey = "eqnx.docListOpen";
@@ -51,7 +59,14 @@ export function useDocList(): SidebarState {
     setOpen(!open);
     savePreference(docListKey, String(!open));
   }
-  return { open, overlay: false, toggle, closeOverlay: () => {}, buttonRef };
+  return {
+    open,
+    overlay: false,
+    pinsOnLeave: false,
+    toggle,
+    closeOverlay: () => {},
+    buttonRef,
+  };
 }
 
 export type SidebarState = ReturnType<typeof useSidebar>;

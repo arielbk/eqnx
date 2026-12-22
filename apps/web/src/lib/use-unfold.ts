@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { motionMs } from "./motion.ts";
+import { easeOut, motionMs, prefersReducedMotion } from "./motion.ts";
 
 /**
  * Unfolds an element in place, like a list growing or a row opening. The open
@@ -20,16 +20,12 @@ export function useUnfold<T extends HTMLElement>(
   if (open && !held) setHeld(true);
   const lastOpen = useRef(open);
   const animation = useRef<Animation | null>(null);
+  const width = useRef(0);
 
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const settle = () => {
-      animation.current?.cancel();
-      animation.current = null;
-      element.style.overflowY = "";
-      document.documentElement.style.overflowAnchor = "";
-    };
+    const settle = () => settleUnfold(element, animation);
     if (lastOpen.current === open) {
       if (!held) settle();
       return;
@@ -46,7 +42,7 @@ export function useUnfold<T extends HTMLElement>(
     if (
       duration === 0 ||
       typeof element.animate !== "function" ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+      prefersReducedMotion()
     ) {
       if (!open) setHeld(false);
       return;
@@ -63,17 +59,27 @@ export function useUnfold<T extends HTMLElement>(
       [{ height: `${from}px` }, { height: `${to}px` }],
       {
         duration,
-        easing:
-          getComputedStyle(document.documentElement)
-            .getPropertyValue("--ease-out")
-            .trim() || "ease-out",
+        easing: easeOut(),
         // Folded, it holds until the closed layout has rendered.
         fill: "forwards",
       },
     );
     next.onfinish = () => (open ? settle() : setHeld(false));
     animation.current = next;
+    width.current = element.offsetWidth;
   }, [open, held, foldedHeight]);
+
+  // A doc opening beside it narrows the column, and the text wraps to another
+  // height than the one it is heading for. Stop there instead of missing it.
+  // Any commit can bring that, and clearing the animation keeps it from looping.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !animation.current) return;
+    if (element.offsetWidth === width.current) return;
+    settleUnfold(element, animation);
+    if (!open) setHeld(false);
+  });
 
   // Leaving the page halfway must not leave scroll anchoring off.
   useLayoutEffect(
@@ -85,6 +91,16 @@ export function useUnfold<T extends HTMLElement>(
 
   const shown = open || held;
   return { ref, shown, closing: shown && !open };
+}
+
+function settleUnfold(
+  element: HTMLElement,
+  animation: { current: Animation | null },
+) {
+  animation.current?.cancel();
+  animation.current = null;
+  element.style.overflowY = "";
+  document.documentElement.style.overflowAnchor = "";
 }
 
 /** The fade that goes with it, for what appears inside. */

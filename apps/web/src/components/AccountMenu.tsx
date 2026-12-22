@@ -690,7 +690,8 @@ function ApprovalRequests({ enabled }: { enabled: boolean }) {
   if (inspection && inspection.state !== "gone") {
     return (
       <StepFade
-        name={inspection.state}
+        // One step throughout: the code arriving must not remount its buttons.
+        name="inspection"
         className={cn(SECTION, "flex flex-col gap-2")}
         data-testid="approval-request"
         data-approval-state={inspection.state}

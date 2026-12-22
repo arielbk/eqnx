@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { TaskSummary } from "@trace/core/browser";
-import { motionMs } from "./motion.ts";
+import { easeOut, motionMs, prefersReducedMotion } from "./motion.ts";
 
 type RowAction = (task: TaskSummary) => void | Promise<void>;
 type Move = { id: string; wasPinned: boolean; before: Map<string, number> };
@@ -38,12 +38,11 @@ export function useRowShift(
     running.current = [];
     if (typeof list.animate !== "function") return;
 
-    const styles = getComputedStyle(document.documentElement);
     const timing = {
       duration: motionMs("--dur-reveal"),
-      easing: styles.getPropertyValue("--ease-out").trim() || "ease-out",
+      easing: easeOut(),
     };
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = prefersReducedMotion();
     const listTop = list.getBoundingClientRect().top;
     const onScreen = (top: number) =>
       top + listTop > -100 && top + listTop < window.innerHeight;

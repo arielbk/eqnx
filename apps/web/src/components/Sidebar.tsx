@@ -102,7 +102,8 @@ export function Sidebar({
           className="sidebar-task"
           title={task.title}
           onClick={() => {
-            if (overlay) closeOverlay(true);
+            if (state.pinsOnLeave) buttonRef.current?.focus();
+            else if (overlay) closeOverlay(true);
           }}
         >
           <span className="sidebar-task-text">

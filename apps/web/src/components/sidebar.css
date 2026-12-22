@@ -204,3 +204,11 @@
 .sidebar .sidebar-row-action:is(:hover, :focus-visible) {
   color: var(--color-heading);
 }
+
+/* Pinned, it has no surface of its own. Without the slide the page is already
+   in its place, so fading there would lay one text over the other. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-slot[data-closing]:not([data-overlay]) .t-panel {
+    transition: none;
+  }
+}

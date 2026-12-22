@@ -16,6 +16,21 @@ export function motionMs(
   return value.endsWith("ms") ? amount : amount * 1000;
 }
 
+/** The shared curve, for animations that script starts. */
+export function easeOut(): string {
+  return (
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--ease-out")
+      .trim() || "ease-out"
+  );
+}
+
+export function prefersReducedMotion(): boolean {
+  return (
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
+  );
+}
+
 /**
  * Keeps something mounted while it animates out. `closing` drives the exit
  * styles for as long as the duration token says. Reopening halfway cancels the
@@ -117,14 +132,13 @@ export function useSlideOnShift(
     animation.current?.cancel();
     if (before.context !== context || Math.abs(distance) < 1) return;
     if (typeof element.animate !== "function") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
 
-    const styles = getComputedStyle(element);
     animation.current = element.animate(
       [{ transform: `translateX(${distance}px)` }, { transform: "none" }],
       {
         duration: motionMs("--panel-dur", element) || motionMs("--dur-panel"),
-        easing: styles.getPropertyValue("--ease-out").trim() || "ease-out",
+        easing: easeOut(),
       },
     );
   });
