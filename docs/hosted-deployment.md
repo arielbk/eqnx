@@ -46,22 +46,6 @@ Pages still serves the app through Cloudflare with HTTPS.
 
 The apex, `eqnx.ai`, belongs to the product page.
 
-## Move from the old account
-
-`eqnx-app` was first hosted in a different account from the zone. To move it:
-
-1. Create and deploy the project in the zone's account, as above, from the
-   commit that should be live. Check that its `*.pages.dev` address loads and
-   returns the expected headers. It cannot pair there: the local service only
-   accepts `https://app.eqnx.ai` by default.
-2. Note the current `app` CNAME target, so the move can be undone.
-3. Remove `app.eqnx.ai` from the old project's custom domains, then register it
-   on the new project straight away and point the `app` CNAME at the new
-   hostname. The board can be unreachable until the new certificate is active.
-4. Run the checks under [Verification](#verification).
-5. Keep the old project for a few days. To go back, reverse step 3. Delete it,
-   and this section, once the move has settled.
-
 ## Verification
 
 - Confirm the homepage and a direct task route both serve the application.
