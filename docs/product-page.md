@@ -15,12 +15,5 @@ code has moved on from it since. The domain
 is written in `site/links.ts` and in the head of `site/index.html`.
 `site/public/og.png` is a screenshot of the hero: retake it when the hero changes.
 
-## Deploying
-
-```sh
-pnpm --filter @trace/web deploy:site --branch main
-```
-
-This uploads `apps/web/dist-site` to the `eqnx-site` Cloudflare Pages project.
 Old board links on the apex (`/task/…`, `/tasks`, `/archived`) forward to
 `app.eqnx.ai` through `site/public/_redirects`.

@@ -45,9 +45,8 @@ notes. Never republish or retarget an existing version/tag.
 
 ## Hosted deployment
 
-Follow [the hosted deployment runbook](hosted-deployment.md). Its --branch main
-argument selects the Cloudflare production environment; it does not prove the
-checked-out Git source is main. Record the source commit and deployment ID.
+The hosted board is deployed separately by the maintainer. Deploy it from the
+release's exact source commit, and record that commit and the deployment ID.
 A client release and a static deployment are separate operations.
 
 ## Publishing authentication
