@@ -17,16 +17,19 @@ is written in `site/links.ts` and in the head of `site/index.html`.
 
 ## Going live
 
-Host it in the Cloudflare account that manages the `eqnx.ai` zone. That is not
-the account that hosts the board (`eqnx-app`), and Pages wants an apex domain's
-zone in its own account.
+Host it in the Cloudflare account that holds the `eqnx.ai` zone: Pages wants an
+apex domain's zone in its own account. The board (`eqnx-app`) belongs there too;
+see [the hosted board](hosted-deployment.md) for moving it. The two are separate
+projects, so either can go first.
 
-1. `npx --yes wrangler@4.110.0 login` to that account, then `whoami` to check.
+1. `npx --yes wrangler@4.110.0 whoami` should list that account. Then
+   `export CLOUDFLARE_ACCOUNT_ID='<hosting-account-id>'`, so that a login with
+   several accounts uses the right one.
 2. `npx --yes wrangler@4.110.0 pages project create eqnx-site --production-branch main`
 3. `pnpm --filter @trace/web deploy:site --branch main`, then check the
    `*.pages.dev` address it prints.
-4. In the dashboard, open the project's **Custom domains** and add `eqnx.ai`.
-   Replace the existing apex DNS record if it asks.
+4. In the project's **Custom domains**, add `eqnx.ai`. Replace the existing
+   apex DNS record if it asks, after noting what it was.
 5. In the `eqnx.ai` zone, delete the rule that sends `eqnx.ai` to
    `https://app.eqnx.ai`. Leave the `app` CNAME alone.
 

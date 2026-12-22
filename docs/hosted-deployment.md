@@ -1,8 +1,8 @@
 # Deploy the hosted board
 
 The board is a static Cloudflare Pages application at `https://app.eqnx.ai`.
-Deploy it in the app owner's Cloudflare account. The `eqnx.ai` DNS zone can
-remain in a separate account; no zone or registrar transfer is needed.
+Deploy it in the Cloudflare account that holds the `eqnx.ai` zone, beside the
+[product page](product-page.md) (`eqnx-site`).
 Only the built UI is uploaded. The board accesses the EQNX API on each user's
 computer at `http://127.0.0.1:4317`. That local service stores tasks and can sync
 them to the separately deployed EQNX Cloud service. Browser-only cloud access
@@ -31,22 +31,36 @@ branch. Deploy only a reviewed commit. For an isolated preview, use another
 branch name. Preview origins require an explicit local `TRACE_WEB_ORIGIN`
 override to pair; production uses the default `https://app.eqnx.ai`.
 
-## Connect the domain across accounts
+## Connect the domain
 
-1. In the hosting account, open the Pages project's **Custom domains**, and
-   register `app.eqnx.ai`.
-2. Read the actual `*.pages.dev` hostname returned for the project.
-3. In the account managing `eqnx.ai`, add a **DNS-only CNAME** named `app`
-   pointing to that hostname. Do not overwrite an existing record without
-   inspecting its purpose.
+1. In the Pages project's **Custom domains**, register `app.eqnx.ai`.
+2. Read the actual `*.pages.dev` hostname returned for the project. It has a
+   suffix when the plain name is already taken.
+3. Make sure the zone has a **DNS-only CNAME** named `app` pointing to that
+   hostname. Inspect any existing record before replacing it.
 4. Wait for the Pages custom domain and HTTPS certificate to become active.
-5. Configure the apex redirect in the DNS-zone account: requests for `eqnx.ai`
-   should redirect to `https://app.eqnx.ai`, preserving paths and query strings.
-   Inspect existing apex routing first. Do not redirect `app.eqnx.ai` itself.
 
 Register the custom domain on Pages before adding the CNAME. DNS-only here
 avoids placing another Cloudflare proxy in front of the Pages deployment;
 Pages still serves the app through Cloudflare with HTTPS.
+
+The apex, `eqnx.ai`, belongs to the product page.
+
+## Move from the old account
+
+`eqnx-app` was first hosted in a different account from the zone. To move it:
+
+1. Create and deploy the project in the zone's account, as above, from the
+   commit that should be live. Check that its `*.pages.dev` address loads and
+   returns the expected headers. It cannot pair there: the local service only
+   accepts `https://app.eqnx.ai` by default.
+2. Note the current `app` CNAME target, so the move can be undone.
+3. Remove `app.eqnx.ai` from the old project's custom domains, then register it
+   on the new project straight away and point the `app` CNAME at the new
+   hostname. The board can be unreachable until the new certificate is active.
+4. Run the checks under [Verification](#verification).
+5. Keep the old project for a few days. To go back, reverse step 3. Delete it,
+   and this section, once the move has settled.
 
 ## Verification
 
