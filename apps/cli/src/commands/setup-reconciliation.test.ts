@@ -1,5 +1,6 @@
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -97,7 +98,7 @@ test("reconciliation removes obsolete files from EQNX-owned skills", () => {
     const obsoletePackagedFile = join(
       codexRoot,
       "skills",
-      "trace",
+      "eqnx",
       "resources",
       "obsolete.md",
     );
@@ -139,6 +140,68 @@ test("setup --registered reconciles every target in the registry", () => {
     expect(result.exitCode).toBe(0);
     expect(existsSync(claudeSkill)).toBe(true);
     expect(existsSync(codexSkill)).toBe(true);
+  } finally {
+    cleanup();
+  }
+});
+
+test("reconciliation removes a renamed skill EQNX installed earlier", () => {
+  const { dir, cleanup } = tempDir("trace-reconcile-renamed-");
+  try {
+    const skillsRoot = join(dir, ".codex", "skills");
+    const registryPath = join(dir, ".trace", "integrations.json");
+    const ctx = {
+      env: { HOME: dir, TRACE_CLI_PATH: CLI_PATH },
+      cwd: dir,
+      stdin: "",
+    };
+    expect(setupOperation(["--tool", "codex", "--yes"], ctx).exitCode).toBe(0);
+
+    // Rewind to how a release before the rename left this machine.
+    rmSync(join(skillsRoot, "eqnx"), { recursive: true });
+    mkdirSync(join(skillsRoot, "trace"));
+    writeFileSync(join(skillsRoot, "trace", "SKILL.md"), "name: trace\n");
+    mkdirSync(join(skillsRoot, "mine"));
+    writeFileSync(join(skillsRoot, "mine", "SKILL.md"), "name: mine\n");
+    const registry = JSON.parse(readFileSync(registryPath, "utf8"));
+    registry.targets[0].skills = registry.targets[0].skills.map(
+      (skill: string) => (skill === "eqnx" ? "trace" : skill),
+    );
+    writeFileSync(registryPath, JSON.stringify(registry));
+
+    const preview = setupOperation(["--registered"], ctx);
+    expect(preview.stdout).toContain("removes old skills: trace");
+    expect(existsSync(join(skillsRoot, "trace"))).toBe(true);
+
+    const result = setupOperation(["--registered", "--yes"], ctx);
+
+    expect(result.exitCode).toBe(0);
+    expect(existsSync(join(skillsRoot, "eqnx", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(skillsRoot, "trace"))).toBe(false);
+    expect(existsSync(join(skillsRoot, "mine", "SKILL.md"))).toBe(true);
+    const { targets } = JSON.parse(readFileSync(registryPath, "utf8"));
+    expect(targets[0].skills).toContain("eqnx");
+    expect(targets[0].skills).not.toContain("trace");
+  } finally {
+    cleanup();
+  }
+});
+
+test("setup leaves a trace skill it did not install alone", () => {
+  const { dir, cleanup } = tempDir("trace-reconcile-unowned-");
+  try {
+    const own = join(dir, ".codex", "skills", "trace", "SKILL.md");
+    mkdirSync(join(dir, ".codex", "skills", "trace"), { recursive: true });
+    writeFileSync(own, "mine\n");
+
+    const result = setupOperation(["--tool", "codex", "--yes"], {
+      env: { HOME: dir, TRACE_CLI_PATH: CLI_PATH },
+      cwd: dir,
+      stdin: "",
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(readFileSync(own, "utf8")).toBe("mine\n");
   } finally {
     cleanup();
   }

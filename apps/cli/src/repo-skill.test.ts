@@ -10,7 +10,7 @@ const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 // name, which differs across clones and worktrees.
 const projectSlug = basename(repoRoot).toLowerCase();
 const traceBin = fileURLToPath(new URL("./trace.ts", import.meta.url));
-const skillReadme = join(repoRoot, "skills", "trace", "SKILL.md");
+const skillReadme = join(repoRoot, "skills", "eqnx", "SKILL.md");
 
 test("eqnx skill resolves or creates a task by title, binds a simulated session, and re-enters context", () => {
   expect(existsSync(skillReadme)).toBe(true);
@@ -299,7 +299,7 @@ test("repo skill prose is pruned to the bind verb and dispatches the host nudge"
   const claudeResource = join(
     repoRoot,
     "skills",
-    "trace",
+    "eqnx",
     "resources",
     "claude.md",
   );
@@ -308,9 +308,9 @@ test("repo skill prose is pruned to the bind verb and dispatches the host nudge"
   );
 
   // The re-entry protocol and the board verb have moved to their own skills.
-  // The dispatcher hands off to the trace-reenter skill rather than restating
+  // The dispatcher hands off to the eqnx-reenter skill rather than restating
   // the protocol here.
-  expect(prose).toContain("trace-reenter");
+  expect(prose).toContain("eqnx-reenter");
   expect(prose.toLowerCase()).not.toContain("never paste raw transcripts");
   expect(prose).not.toContain("skill re-enter");
   expect(prose).not.toContain("eqnx serve listening on http://");

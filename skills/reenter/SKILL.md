@@ -1,6 +1,6 @@
 ---
-name: trace-reenter
-description: Re-enter a EQNX task the user names by its exact slug or title — bind the current session to it and load its context back from the re-entry manifest (state file, docs, prior session tail). Use when the user asks to re-enter, resume, reopen, or get back into a task and gives an exact slug or exact title; not for vague references (that is trace-recall) and not for starting or binding new work (that is trace).
+name: eqnx-reenter
+description: Re-enter a EQNX task the user names by its exact slug or title — bind the current session to it and load its context back from the re-entry manifest (state file, docs, prior session tail). Use when the user asks to re-enter, resume, reopen, or get back into a task and gives an exact slug or exact title; not for vague references (that is eqnx-recall) and not for starting or binding new work (that is trace).
 ---
 
 # EQNX re-enter
@@ -11,13 +11,13 @@ task", "resume break-stop-and-stale-expiry". It binds the current session to
 that task and loads you back into its context from the re-entry manifest.
 
 Do **not** use this skill when the user only gestures vaguely at prior work
-("that archiving thing", "where were we on checkout") — that is `trace-recall`,
+("that archiving thing", "where were we on checkout") — that is `eqnx-recall`,
 which resolves identity first and then delegates here. Do not use it to start or
-bind genuinely new work — that is the `trace` skill's **We're working on X**
+bind genuinely new work — that is the `eqnx` skill's **We're working on X**
 verb.
 
 This skill is the single owner of the **manifest-consumption protocol**. Other
-skills that need to re-enter a resolved task (e.g. `trace-recall` after a
+skills that need to re-enter a resolved task (e.g. `eqnx-recall` after a
 confident match) delegate here rather than restating these rules.
 
 ## Re-enter the task
@@ -58,7 +58,7 @@ Treat the command's output as a manifest and consume it in this order:
    or task-to-worktree relationship.
 3. If the manifest carries a `state:` field, **read that file first** and treat
    it as the authoritative snapshot of where the task stands. It is the living
-   state file written by the `trace-state` skill — a one-sentence summary, a
+   state file written by the `eqnx-state` skill — a one-sentence summary, a
    short current position, and one next action or unresolved question. Open
    with a recap drawn from it.
 4. `docs:` is an **index**, not content — each entry carries a title, an
@@ -84,7 +84,7 @@ re-entries won't carry it.
 
 When it is present: **orient first, then repair.** Finish consuming the
 manifest as above — re-entry stays a read — and open with your recap. Then, in
-the same turn, invoke the `trace-state` skill to write or refresh the prose
+the same turn, invoke the `eqnx-state` skill to write or refresh the prose
 (it stamps the pass via `eqnx state reflect <slug>` when done). Do not ask
 the user for permission to do this; the block is the instruction.
 

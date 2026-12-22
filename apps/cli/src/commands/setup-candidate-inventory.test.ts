@@ -157,7 +157,7 @@ test("bare --yes reconciles supported targets while preserving a newer target ty
 
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
-    expect(existsSync(join(codexRoot, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(codexRoot, "skills", "eqnx", "SKILL.md"))).toBe(true);
     const stored = JSON.parse(readFileSync(registryPath, "utf8")) as {
       targets: Array<{ tool: string }>;
     };

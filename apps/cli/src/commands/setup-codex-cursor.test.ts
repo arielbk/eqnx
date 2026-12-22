@@ -28,7 +28,7 @@ test("Codex setup honors CODEX_HOME and records a skills-only target", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(root, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(root, "skills", "eqnx", "SKILL.md"))).toBe(true);
     expect(targets(dir)[0]).toMatchObject({ tool: "codex", root, hooks: [] });
   } finally {
     cleanup();
@@ -62,7 +62,7 @@ test("Cursor setup installs and records a skills-only target", () => {
     });
     const root = join(dir, ".cursor");
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(root, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(root, "skills", "eqnx", "SKILL.md"))).toBe(true);
     expect(targets(dir)[0]).toMatchObject({ tool: "cursor", root, hooks: [] });
   } finally {
     cleanup();
@@ -81,8 +81,8 @@ test("setup without --tool installs every detected host", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(dir, ".codex", "skills", "trace", "SKILL.md"))).toBe(true);
-    expect(existsSync(join(dir, ".cursor", "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".codex", "skills", "eqnx", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".cursor", "skills", "eqnx", "SKILL.md"))).toBe(true);
     expect(targets(dir).map(({ tool }) => tool).sort()).toEqual(["codex", "cursor"]);
   } finally {
     cleanup();

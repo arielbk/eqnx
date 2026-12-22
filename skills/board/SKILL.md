@@ -1,14 +1,14 @@
 ---
-name: trace-board
-description: Open the EQNX task board — the web UI for browsing tasks. Use only when the user asks to open the board, open the task board, view tasks in the browser, or start the EQNX web UI. Not for binding, re-entering, or recalling tasks (those are trace, trace-reenter, and trace-recall).
+name: eqnx-board
+description: Open the EQNX task board — the web UI for browsing tasks. Use only when the user asks to open the board, open the task board, view tasks in the browser, or start the EQNX web UI. Not for binding, re-entering, or recalling tasks (those are trace, eqnx-reenter, and eqnx-recall).
 ---
 
 # EQNX board
 
 Use this skill only when the user asks to **open the task board** — the web UI
 for browsing EQNX tasks. Other intents belong elsewhere: binding or starting
-work is `trace`, re-entering a named task is `trace-reenter`, and resolving a
-vague reference is `trace-recall`.
+work is `eqnx`, re-entering a named task is `eqnx-reenter`, and resolving a
+vague reference is `eqnx-recall`.
 
 **Open the board for the user yourself — never ask them to run a command.**
 

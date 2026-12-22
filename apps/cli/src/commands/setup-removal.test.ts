@@ -43,7 +43,7 @@ test("removal previews without changing the registered target", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("removal plan");
     expect(result.stdout).toContain("--yes");
-    expect(existsSync(join(dir, ".claude", "skills", "trace"))).toBe(true);
+    expect(existsSync(join(dir, ".claude", "skills", "eqnx"))).toBe(true);
     expect(registeredTargets(dir)).toHaveLength(1);
   } finally {
     cleanup();
@@ -69,7 +69,7 @@ test("Claude removal deletes owned artifacts and preserves unrelated settings", 
     );
 
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(dir, ".claude", "skills", "trace"))).toBe(false);
+    expect(existsSync(join(dir, ".claude", "skills", "eqnx"))).toBe(false);
     const remaining = JSON.parse(readFileSync(settingsPath, "utf8"));
     expect(remaining.model).toBe("claude-3");
     expect(remaining.hooks).toEqual({
@@ -98,8 +98,8 @@ test("explicit removal removes only the exact registered target", () => {
     );
 
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(rootA, "skills", "trace"))).toBe(false);
-    expect(existsSync(join(rootB, "skills", "trace"))).toBe(true);
+    expect(existsSync(join(rootA, "skills", "eqnx"))).toBe(false);
+    expect(existsSync(join(rootB, "skills", "eqnx"))).toBe(true);
     expect(registeredTargets(dir)).toEqual([{ tool: "claude", root: rootB }]);
   } finally {
     cleanup();
@@ -125,7 +125,7 @@ test("removal without a selector removes every registered target", () => {
 
     expect(result.exitCode).toBe(0);
     for (const root of [claudeRoot, codexRoot, cursorRoot]) {
-      expect(existsSync(join(root, "skills", "trace"))).toBe(false);
+      expect(existsSync(join(root, "skills", "eqnx"))).toBe(false);
     }
     expect(registeredTargets(dir)).toHaveLength(0);
   } finally {

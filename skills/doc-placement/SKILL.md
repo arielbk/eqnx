@@ -1,5 +1,5 @@
 ---
-name: trace-doc-placement
+name: eqnx-doc-placement
 description: Place a document (spec, PRD, plan, handoff, note) in the correct docs directory for the current EQNX task. Use when the user is creating any task-level document and wants it saved in the right place, or when another planning or spec-driven workflow (writing a spec, PRD, brainstorm, design doc, or task breakdown) is about to write a planning artifact and needs to know where to put it.
 ---
 
@@ -30,12 +30,12 @@ either `re-enter <slug>` (a recent candidate exists) or `work-on-task <title>`
 verb before placing the document:
 
 - When stderr names a `re-enter` command: offer to **Re-enter X** (the
-  `trace` skill's re-enter verb) so the session picks up from where it left off.
+  `eqnx` skill's re-enter verb) so the session picks up from where it left off.
 - When stderr names a `work-on-task` command: offer to **Start tracking X**
-  (the `trace` skill's work-on-task verb) so a new or existing task is created
+  (the `eqnx` skill's work-on-task verb) so a new or existing task is created
   and bound.
 
-Once the user agrees and the bind completes (the `trace` skill emits
+Once the user agrees and the bind completes (the `eqnx` skill emits
 `taskDocsDir: <path>`), capture that path and continue to step 2.
 
 Do not guess a directory, create one ad-hoc, or fall back to the repo root.

@@ -1,5 +1,5 @@
 ---
-name: trace-recall
+name: eqnx-recall
 description: Resolve a vague reference to prior work ("let's get back to that archiving thing", "what was that task about checkout", "pick up where we left off on the wizard") against the current project's tasks, then re-enter and bind the right one. Use when the user gestures at earlier work without naming an exact task title.
 ---
 
@@ -12,8 +12,8 @@ vague reference into the right existing task and re-enter it, or — when nothin
 matches confidently — to ask rather than guess.
 
 Do **not** use this skill when the user names an exact slug or title (that is
-the `trace-reenter` skill), starts genuinely new work (the `trace` skill), or
-asks to open the board (the `trace-board` skill).
+the `eqnx-reenter` skill), starts genuinely new work (the `eqnx` skill), or
+asks to open the board (the `eqnx-board` skill).
 
 ## Flow
 
@@ -62,7 +62,7 @@ Read the user's reference and compare it against each candidate's `title` and
 When unsure between confident and ambiguous, treat it as ambiguous and ask. A
 wrong silent bind is worse than one clarifying question.
 
-### 3. Confident match → announce, then delegate to `trace-reenter`
+### 3. Confident match → announce, then delegate to `eqnx-reenter`
 
 State the match. Announce in this shape (use the task's stored description
 when present):
@@ -70,7 +70,7 @@ when present):
 > Re-entering **{title}** — {description}
 
 Recall's job ends at _resolving identity_. Once you have a confident match,
-hand off to the **`trace-reenter` skill** — it owns the re-entry flow. Re-enter
+hand off to the **`eqnx-reenter` skill** — it owns the re-entry flow. Re-enter
 the resolved task by its slug (the canonical ref):
 
 ```sh
@@ -79,11 +79,11 @@ eqnx skill re-enter "{slug}"
 
 This single command both fetches the re-entry manifest **and** binds the
 current session to the task, atomically — there is no separate `work-on-task`
-bind step. Then consume the manifest exactly as the `trace-reenter` skill
+bind step. Then consume the manifest exactly as the `eqnx-reenter` skill
 documents (read `state.md` first as authoritative, then `docs:` as linked, then
 the `lastSession:` transcript tail only as a fallback; never paste raw
 transcripts; never re-ask for context the manifest already covers). The
-manifest-consumption protocol lives in one place — `trace-reenter` — so recall
+manifest-consumption protocol lives in one place — `eqnx-reenter` — so recall
 does not restate it here.
 
 ### 4. Ambiguous or no match → ask, never auto-create
@@ -96,7 +96,7 @@ the user which they mean. Always include an explicit escape hatch:
 Only create a new task when the user explicitly chooses to. A failed recall
 **must never auto-create** and **must never auto-bind** a task — silent creation
 on a missed reference is exactly the friction this skill exists to avoid. When
-the user does choose to create, hand off to the `trace` skill's work-on-task
+the user does choose to create, hand off to the `eqnx` skill's work-on-task
 flow with a description drawn from the conversation.
 
 ## Notes

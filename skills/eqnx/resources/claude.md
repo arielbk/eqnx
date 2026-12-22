@@ -1,6 +1,6 @@
 # EQNX in Claude Code
 
-This is the Claude Code binding flow for the `trace` skill. The shared verbs
+This is the Claude Code binding flow for the `eqnx` skill. The shared verbs
 (`work-on-task`, re-entry) live in `../SKILL.md`; this file covers what is
 specific to Claude Code.
 
@@ -16,7 +16,7 @@ it — follow through rather than letting the signal pass:
 
 - If the line names the project's most recent task ("the most recent task in
   this project is `<title>`"), and the work in this session is continuing that
-  task, **offer to re-enter it** — handing off to the `trace-reenter` skill,
+  task, **offer to re-enter it** — handing off to the `eqnx-reenter` skill,
   which owns the re-entry flow — rather than creating a near-duplicate. Prefer
   re-entry whenever a fitting recent task exists.
 - If there is no such task, or the work is plainly new, **offer to start

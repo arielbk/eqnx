@@ -42,7 +42,7 @@ test("Copilot setup installs skills and a version-1 hooks file on the absolute C
     const root = join(dir, ".copilot");
 
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(root, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(root, "skills", "eqnx", "SKILL.md"))).toBe(true);
 
     const hooks = hooksFile(root);
     expect(hooks.version).toBe(1);
@@ -215,7 +215,7 @@ test("removal deletes the Copilot hooks file and deregisters the target", () => 
     expect(result.exitCode).toBe(0);
     expect(existsSync(join(root, "hooks", "trace.json"))).toBe(false);
     expect(existsSync(join(root, "hooks", "other.json"))).toBe(true);
-    expect(existsSync(join(root, "skills", "trace"))).toBe(false);
+    expect(existsSync(join(root, "skills", "eqnx"))).toBe(false);
     expect(targets(dir)).toEqual([]);
   } finally {
     cleanup();

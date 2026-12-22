@@ -10,7 +10,7 @@ export type CliPathCheck = { ok: true } | { ok: false; error: string };
 const WINDOWS_SHIM_EXTENSIONS = [".cmd", ".exe", ".bat"];
 
 /**
- * Finds the `trace` shim on `PATH`.
+ * Finds the `eqnx` shim on `PATH`.
  *
  * On Windows `argv[1]` is the raw script — the `.cmd` shim invoked `node` with
  * it and dropped out of the picture. The shim is the durable identity: it is
@@ -75,8 +75,11 @@ export function checkManagedCliPath(cliPath: string): CliPathCheck {
     return {
       ok: false,
       error:
-        `EQNX setup cannot register the source checkout executable at ${cliPath}.\n` +
-        "  Install @eqnx/cli as a persistent global CLI, then run eqnx setup again.",
+        `This \`eqnx\` runs from a source checkout, which EQNX setup cannot register: ${cliPath}\n` +
+        "  Setup needs a persistent global CLI. If you have already installed @eqnx/cli,\n" +
+        "  this copy comes before it on your PATH. `which -a eqnx` (`where eqnx` on Windows)\n" +
+        "  lists the copies on your PATH, and `npm prefix -g` shows where npm installs.\n" +
+        "  Unlink this copy or put the installed one first, then run eqnx setup again.",
     };
   }
   return { ok: true };

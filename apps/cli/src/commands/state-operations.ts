@@ -116,8 +116,8 @@ export function proseDriftReason(
   slug: string,
 ): string {
   return mode === "seed"
-    ? `state.md has no prose yet — invoke the \`trace-state\` skill to write the living-state prose (it stamps via \`eqnx state reflect ${slug}\` when done).`
-    : `state.md prose may be stale — the docs changed since it was last written. Use your judgment: if the changes carry meaningful new context (not just routine appends like logs), invoke the \`trace-state\` skill to refresh it (it stamps via \`eqnx state reflect ${slug}\` when done); otherwise no refresh is needed.`;
+    ? `state.md has no prose yet — invoke the \`eqnx-state\` skill to write the living-state prose (it stamps via \`eqnx state reflect ${slug}\` when done).`
+    : `state.md prose may be stale — the docs changed since it was last written. Use your judgment: if the changes carry meaningful new context (not just routine appends like logs), invoke the \`eqnx-state\` skill to refresh it (it stamps via \`eqnx state reflect ${slug}\` when done); otherwise no refresh is needed.`;
 }
 
 // `eqnx state reflect <task>` — recompute the current docs fingerprint and

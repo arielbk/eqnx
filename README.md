@@ -84,8 +84,8 @@ already current.
 <details>
 <summary>What this does</summary>
 
-`eqnx setup` copies the six canonical EQNX skills (`trace`, `trace-reenter`,
-`trace-recall`, `trace-state`, `trace-doc-placement`, `trace-board`) into each
+`eqnx setup` copies the six canonical EQNX skills (`eqnx`, `eqnx-reenter`,
+`eqnx-recall`, `eqnx-state`, `eqnx-doc-placement`, `eqnx-board`) into each
 agent's user-level skills directory, registers Claude Code's `SessionStart`,
 `SubagentStop`, and `Stop` hooks with the CLI's absolute path so hooks survive
 across updates, and records each installed target in `~/.trace/integrations.json`
@@ -253,12 +253,12 @@ yours to keep or replace.
 
 | Skill                   | Fires when you…                                       | What it does                                                                                                 |
 | ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **trace**               | say you're working on / scoping / defining something  | binds the session to a task (creating it if absent); nudges you when an untracked session is doing real work |
-| **trace-reenter**       | name a task by its exact slug or title                | reloads that task's full context from its re-entry manifest                                                  |
-| **trace-recall**        | gesture vaguely at past work ("that archiving thing") | figures out _which_ task you mean, then re-enters it                                                         |
-| **trace-state**         | wrap up, hand off, or EQNX reports state drift       | distills the session into the task's living `state.md`; also runs when EQNX detects the docs moved ahead    |
-| **trace-doc-placement** | write a spec, PRD, plan, or note                      | lands the file in the current task's docs directory                                                          |
-| **trace-board**         | ask to open the board                                 | starts the local web UI for browsing tasks                                                                   |
+| **eqnx**                | say you're working on / scoping / defining something  | binds the session to a task (creating it if absent); nudges you when an untracked session is doing real work |
+| **eqnx-reenter**        | name a task by its exact slug or title                | reloads that task's full context from its re-entry manifest                                                  |
+| **eqnx-recall**         | gesture vaguely at past work ("that archiving thing") | figures out _which_ task you mean, then re-enters it                                                         |
+| **eqnx-state**          | wrap up, hand off, or EQNX reports state drift       | distills the session into the task's living `state.md`; also runs when EQNX detects the docs moved ahead    |
+| **eqnx-doc-placement**  | write a spec, PRD, plan, or note                      | lands the file in the current task's docs directory                                                          |
+| **eqnx-board**          | ask to open the board                                 | starts the local web UI for browsing tasks                                                                   |
 
 ## Status
 
