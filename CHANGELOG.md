@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## @eqnx/cli 0.25.0
 
 - Name the skills after EQNX: `trace` is now `eqnx`, and `trace-recall`,
   `trace-reenter`, `trace-state`, `trace-doc-placement` and `trace-board` are
@@ -9,6 +9,9 @@
   yourself are left alone.
 - Explain which `eqnx` is running when setup refuses a source checkout, and how
   to find the installed one.
+- Keep the Resume button clear of the token count in session rows.
+- Let documents scroll under the top bar in split view.
+- Add a favicon that follows the light or dark theme.
 
 ## @eqnx/cli 0.24.0
 
