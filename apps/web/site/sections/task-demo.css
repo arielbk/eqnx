@@ -1,0 +1,202 @@
+/*
+ * Three depths, so it is plain what is in front: a lighter band across the whole
+ * page, the app on it, and the agent's terminal over the app's corner.
+ */
+.demo-stage {
+  --stage-gutter: 12px;
+  position: relative;
+  padding: 0 var(--stage-gutter) 44px;
+  @media (width >= 768px) {
+    padding-bottom: 88px;
+  }
+  /* The band starts part of the way down the app, like a horizon. */
+  background: linear-gradient(
+    transparent 160px,
+    var(--site-stage) 160px
+  );
+  @media (width >= 768px) {
+    --stage-gutter: 28px;
+  }
+}
+.demo-windows {
+  position: relative;
+  max-width: 1720px;
+  margin-inline: auto;
+}
+
+.task-demo {
+  position: relative;
+  height: 850px;
+  @media (width >= 768px) {
+    height: 700px;
+  }
+  overflow: clip;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-bg);
+  box-shadow: 0 30px 80px -20px rgb(3 6 9 / 0.7);
+  @media (width >= 1200px) {
+    --app-zoom: 1.1;
+    height: 660px;
+  }
+}
+.demo-body {
+  position: relative;
+  display: flex;
+}
+.demo-task {
+  flex: 1;
+  min-width: 0;
+}
+/* The app sizes these to the browser window; here they have one of their own. */
+.task-demo .top-bar {
+  position: relative;
+}
+.task-demo .sidebar-slot {
+  position: static;
+  height: 480px;
+}
+/* Leaving, the app fixes it to the browser window. */
+.task-demo .sidebar-slot[data-closing] {
+  position: absolute;
+  top: 0;
+}
+/* Narrower, a pinned sidebar would push Next under the rest of the state, so it
+   lies over the task instead. The prerendered page has it pinned. */
+@media (width < 1400px) {
+  .task-demo .sidebar-slot:not([data-overlay]) {
+    display: none;
+  }
+}
+@media (width < 768px) {
+  .task-demo .sidebar-slot,
+  .demo-sidebar-toggle.top-bar-button {
+    display: none;
+  }
+}
+.task-demo-fade {
+  height: 150px;
+}
+/* Here the app puts Next under the rest of the state. The panel leaves out what
+   comes between, so that the part a run changes most is in view. */
+@media (width < 900px) {
+  .task-demo-fade {
+    height: 48px;
+  }
+  .task-demo [data-testid="state-card"] .left-off-prose ~ div {
+    display: none;
+  }
+}
+
+.terminal-place {
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 16px);
+  margin: -56px auto 0;
+}
+.terminal {
+  overflow: clip;
+  border: 1px solid #3b4753;
+  border-radius: 10px;
+  background: #000;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.5),
+    0 28px 70px -8px rgb(0 0 0 / 0.85);
+  color: var(--color-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", monospace;
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.terminal-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  background: #1c242c;
+}
+.terminal-lights {
+  display: flex;
+  gap: 7px;
+}
+.terminal-lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #46525e;
+}
+.terminal-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-heading);
+  transition: opacity var(--dur-reveal) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.terminal-text {
+  padding: 16px 18px 20px;
+}
+.terminal-prompt {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  margin-bottom: 8px;
+  color: var(--color-heading);
+}
+.terminal-caret {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 8px;
+  height: 16px;
+  background: var(--color-highlight);
+}
+.terminal-line {
+  min-height: 1lh;
+  padding-left: 18px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+}
+/* Only arriving is eased: a new run starts on a clear window. */
+.terminal-line[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+}
+@media (width >= 768px) {
+  .terminal-place {
+    position: absolute;
+    right: 40px;
+    bottom: -44px;
+    width: 600px;
+    margin: 0;
+  }
+  .terminal {
+    font-size: 13px;
+    line-height: 22px;
+  }
+}
+
+/* The menu opens on the body, outside the piece of the app it belongs to. */
+.t-dropdown[aria-label="Task actions"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  @media (width < 768px) {
+    width: 168px;
+  }
+  @media (width >= 1200px) {
+    zoom: 1.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-line {
+    transform: none;
+  }
+}

@@ -3,6 +3,7 @@ import { config } from "@repo/eslint-config/react-internal";
 /** @type {import("eslint").Linter.Config[]} */
 export default [
   ...config,
+  { ignores: ["dist-site/**", "dist-site-ssr/**", "dist-hosted/**"] },
   {
     // Headless primitives are wrapped once in src/components/ui and consumed
     // from there. Importing them directly re-scatters the styling and the

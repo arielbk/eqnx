@@ -1,0 +1,146 @@
+/*
+ * Stacked: copy, list, then the pane, which still runs off the right edge.
+ * From 1025px the list lies over the pane's corner, in the board's proportions.
+ */
+.docs-section {
+  /* The board's 640px, and more where narrow text would push the plan's
+     checkboxes under the fade. */
+  --pane-h: 780px;
+  --pane-pad: 20px;
+  /* How far the viewport reaches past the 1440px page on each side. */
+  --bleed: max(0px, (100vw - 1440px) / 2);
+  position: relative;
+  padding-top: 112px;
+}
+
+.docs-copy {
+  max-width: 440px;
+  margin-inline: var(--site-gutter);
+}
+
+.docs-list {
+  --app-zoom: 1;
+  position: relative;
+  z-index: 1;
+  margin: 40px var(--site-gutter) 0;
+}
+
+.docs-slot {
+  height: calc(var(--pane-h) + 20px);
+  padding: 20px 0 0 var(--site-gutter);
+  transition: height var(--dur-panel) var(--ease-out);
+}
+
+.docs-pane {
+  --panel-dur: var(--dur-panel);
+  height: var(--pane-h);
+  margin-right: calc(-1 * var(--bleed));
+}
+.docs-pane[data-closing] {
+  --panel-dur: var(--dur-panel-close);
+}
+
+.docs-text {
+  margin-left: var(--pane-pad);
+  width: min(100% - var(--pane-pad) - var(--site-gutter), 650px);
+}
+
+/* Fades out what the pane cuts off. A doc that ends inside the pane pushes the
+   fade below itself and out of sight. */
+.docs-fade {
+  --inner: calc(var(--pane-h) - 2px);
+  --at: calc(var(--inner) - 130px);
+  top: max(var(--at), var(--at) + (var(--inner) - 100%) * 999);
+  bottom: auto;
+  height: 130px;
+}
+
+/* Closed, nothing is left to look at where the pane was, so the page closes up. */
+@media (width < 1025px) {
+  .docs-section[data-open="false"] .docs-slot {
+    height: 0;
+    padding-top: 0;
+    transition-duration: var(--dur-panel-close);
+  }
+}
+
+@media (width >= 640px) {
+  .docs-section {
+    --pane-h: 640px;
+  }
+}
+@media (width >= 768px) {
+  .docs-section {
+    --pane-pad: 40px;
+  }
+}
+
+@media (width >= 1025px) {
+  .docs-section {
+    --pane-h: 740px;
+    height: calc(var(--pane-h) + 160px);
+    padding-top: 160px;
+  }
+  .docs-copy {
+    position: absolute;
+    top: 216px;
+    left: var(--site-gutter);
+    width: min(440px, 45.83% - var(--site-gutter) - 24px);
+    margin: 0;
+  }
+  .docs-list {
+    --app-zoom: 0.9275;
+    position: absolute;
+    top: 484px;
+    left: var(--site-gutter);
+    width: calc(47.78% - var(--site-gutter));
+    height: 244px;
+    margin: 0;
+    padding-inline: 15px;
+  }
+  .docs-slot {
+    position: absolute;
+    top: 160px;
+    right: 0;
+    left: 45.8333%;
+    height: var(--pane-h);
+    padding: 0;
+  }
+  /* Closed, the list moves up into the pane's place beside the copy, and the
+     page closes up under it. */
+  .docs-section,
+  .docs-copy,
+  .docs-list {
+    transition:
+      height var(--dur-panel) var(--ease-out),
+      top var(--dur-panel) var(--ease-out),
+      left var(--dur-panel) var(--ease-out),
+      width var(--dur-panel) var(--ease-out);
+  }
+  .docs-section[data-open="false"] {
+    height: 404px;
+  }
+  .docs-section[data-open="false"] .docs-list {
+    top: 160px;
+    left: 50%;
+    width: calc(50% - var(--site-gutter));
+  }
+  .docs-section[data-open="false"] .docs-copy {
+    top: 192px;
+  }
+}
+
+@media (width >= 1340px) {
+  .docs-section {
+    --pane-h: 640px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-section,
+  .docs-copy,
+  .docs-list,
+  .docs-slot {
+    transition: none;
+  }
+}

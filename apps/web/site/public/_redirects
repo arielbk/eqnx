@@ -1,0 +1,4 @@
+# eqnx.ai used to forward everything to the board. Its links still do.
+/task/* https://app.eqnx.ai/task/:splat 302
+/tasks https://app.eqnx.ai/tasks 302
+/archived https://app.eqnx.ai/archived 302

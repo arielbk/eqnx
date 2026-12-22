@@ -123,7 +123,7 @@ export function useSlideOnShift(
       return;
     }
     const offset = currentOffset(element);
-    const left = element.getBoundingClientRect().left - offset;
+    const left = layoutLeft(element) - offset;
     last.current = { element, left, shiftKey, context };
     if (before?.element !== element || before.shiftKey === shiftKey) return;
 
@@ -147,13 +147,26 @@ export function useSlideOnShift(
     function onResize() {
       const element = ref.current;
       if (!element || !last.current) return;
-      last.current.left =
-        element.getBoundingClientRect().left - currentOffset(element);
+      last.current.left = layoutLeft(element) - currentOffset(element);
     }
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [ref]);
 }
+
+/**
+ * Page pixels per pixel of the element's own. Under CSS `zoom` (the product
+ * page) a box is measured in the first and styled in the second.
+ */
+export const zoomOf = (element: Element): number => element.currentCSSZoom || 1;
+
+function layoutLeft(element: HTMLElement): number {
+  return element.getBoundingClientRect().left / zoomOf(element);
+}
+
+/** An element's height, in the pixels its styles are in. */
+export const layoutHeight = (element: Element): number =>
+  element.getBoundingClientRect().height / zoomOf(element);
 
 function currentOffset(element: HTMLElement): number {
   const { transform } = getComputedStyle(element);

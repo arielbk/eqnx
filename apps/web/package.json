@@ -6,12 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:site": "vite --config vite.site.config.ts",
+    "build:site": "vite build --config vite.site.config.ts && vite build --config vite.site.config.ts --ssr entry-server.tsx --outDir ../dist-site-ssr && node site/prerender.ts",
     "build:hosted": "vite build --mode hosted",
     "preview": "vite preview",
+    "preview:site": "vite preview --config vite.site.config.ts",
     "preview:hosted": "vite preview --mode hosted",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
+    "deploy:site": "pnpm build:site && npx --yes wrangler@4.110.0 pages deploy dist-site --project-name eqnx-site",
     "deploy:hosted": "pnpm build:hosted && npx --yes wrangler@4.110.0 pages deploy dist-hosted"
   },
   "dependencies": {

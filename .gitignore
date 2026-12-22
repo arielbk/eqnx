@@ -53,3 +53,7 @@ docs/**/qa-artifacts/
 
 # generated at pack time from the root README so the npm page is not blank
 /apps/cli/README.md
+
+# product page build
+apps/web/dist-site/
+apps/web/dist-site-ssr/

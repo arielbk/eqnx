@@ -37,3 +37,4 @@ jobs:
       - run: pnpm -r --if-present test
       - run: pnpm test:evals
       - run: pnpm --filter @trace/web build:hosted
+      - run: pnpm --filter @trace/web build:site

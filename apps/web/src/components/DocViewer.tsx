@@ -54,6 +54,7 @@ export function DocViewer({
   compact = false,
   showBack = false,
   closing = false,
+  takesFocus = true,
   meta,
   onClose,
   onNavigateDocRoute,
@@ -72,6 +73,8 @@ export function DocViewer({
   showBack?: boolean;
   /** On its way out: still on screen, but already closed. */
   closing?: boolean;
+  /** Off where the doc is part of a page rather than what was just opened. */
+  takesFocus?: boolean;
   meta?: { updated?: string; sizeBytes?: number | null; newer?: boolean };
   onClose: () => void;
   onNavigateDocRoute?: (route: string) => void;
@@ -101,8 +104,9 @@ export function DocViewer({
     !query.data.contentType.startsWith("text/html");
 
   useEffect(() => {
-    if (!closing) titleRef.current?.focus({ preventScroll: true });
-  }, [closing]);
+    if (!closing && takesFocus)
+      titleRef.current?.focus({ preventScroll: true });
+  }, [closing, takesFocus]);
 
   useEffect(() => {
     if (closing) return;
