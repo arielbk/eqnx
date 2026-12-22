@@ -8,7 +8,7 @@ what EQNX is and how to use it, see the [README](./README.md).
 EQNX is a local CLI and a SQLite file, with no model calls of its own, so EQNX
 itself never spends tokens.
 
-- The **`trace` CLI**, published to npm and installed globally. It owns the
+- The **`eqnx` CLI**, published to npm and installed globally. It owns the
   skills and hooks installed by `eqnx setup`.
 - A **SQLite store** at `~/.trace/trace.sqlite` recording tasks and the sessions
   bound to them.
@@ -64,7 +64,7 @@ The skill-routing eval (`pnpm eval`) is a separate, quota-costing report that
 drives real `claude -p` calls against a sandbox config dir. See
 [`evals/README.md`](./evals/README.md) for setup and how to run it.
 
-- `apps/cli`: the `trace` CLI
+- `apps/cli`: the `eqnx` CLI
 - `apps/web`: the board (the local web UI)
 - `packages/core`: the store, transcript adapters, and re-entry manifest
 - `skills/`: the one canonical skills tree, shared by every host. The CLI build
@@ -72,8 +72,8 @@ drives real `claude -p` calls against a sandbox config dir. See
   `eqnx setup` installs from whichever of the two it finds. No generated
   mirror, and no plugin manifest — the marketplace install channel was retired
   in favour of the global CLI plus `eqnx setup`.
-- The only per-host skill, `trace`, is a host-neutral dispatcher
-  (`skills/trace/SKILL.md`) that points at `resources/claude.md` or
+- The only per-host skill, `eqnx`, is a host-neutral dispatcher
+  (`skills/eqnx/SKILL.md`) that points at `resources/claude.md` or
   `resources/codex.md` for the host-specific binding flow.
 
 ## Testing skills and the CLI locally

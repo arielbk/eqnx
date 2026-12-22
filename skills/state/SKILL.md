@@ -1,5 +1,5 @@
 ---
-name: trace-state
+name: eqnx-state
 description: Distill the current session into the bound task's living state file (`state.md`) — its prose sections, in the structure the board and re-entry read. Use when the user signals they are wrapping up, moving to a new chat, handing off, or says phrases like "let's hand this off", "hand off", "wrap this up", "new chat", "end of session", or "save state"; and whenever a EQNX trigger (the `Stop` hook or `eqnx state check`) reports that `state.md`'s prose has drifted from — or is missing for — the task's current docs.
 ---
 
@@ -32,7 +32,7 @@ verb. Write `state.md` whenever a trigger above asks for it.
 
 ### 1. Resolve the docs directory
 
-Follow the `trace-doc-placement` skill's resolution flow verbatim:
+Follow the `eqnx-doc-placement` skill's resolution flow verbatim:
 
 ```sh
 eqnx skill docs-dir

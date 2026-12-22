@@ -130,8 +130,8 @@ test("a preview installs nothing", () => {
 test("a batch where every target fails preflight installs nothing", () => {
   const claudeRoot = join(home, ".claude");
   // An unowned skill directory is the guardrail that skips this target.
-  mkdirSync(join(claudeRoot, "skills", "trace"), { recursive: true });
-  writeFileSync(join(claudeRoot, "skills", "trace", "SKILL.md"), "mine\n");
+  mkdirSync(join(claudeRoot, "skills", "eqnx"), { recursive: true });
+  writeFileSync(join(claudeRoot, "skills", "eqnx", "SKILL.md"), "mine\n");
 
   const { calls, service } = launchd(notLoaded);
   const result = setupOperation(
@@ -195,7 +195,7 @@ test("launchd refusing the job does not fail the integration install", () => {
 
   // The skills landed; only the login service did not.
   expect(result.exitCode).toBe(0);
-  expect(existsSync(join(home, "codex", "skills", "trace", "SKILL.md"))).toBe(
+  expect(existsSync(join(home, "codex", "skills", "eqnx", "SKILL.md"))).toBe(
     true,
   );
   expect(result.stdout).toContain("launchctl bootstrap gui/501");

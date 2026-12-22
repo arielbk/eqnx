@@ -1,6 +1,6 @@
 # EQNX in GitHub Copilot CLI
 
-This is the GitHub Copilot CLI binding flow for the `trace` skill. The shared
+This is the GitHub Copilot CLI binding flow for the `eqnx` skill. The shared
 verbs (`work-on-task`, re-entry) live in `../SKILL.md`; this file covers what is
 specific to Copilot.
 
@@ -20,4 +20,4 @@ exception.
 
 The `agentStop` hook checks the bound task for state freshness when a turn ends.
 Everything else — creating or resolving the task, `--description`, `--project`,
-and re-entry via the `trace-reenter` skill — is identical to the shared flow.
+and re-entry via the `eqnx-reenter` skill — is identical to the shared flow.

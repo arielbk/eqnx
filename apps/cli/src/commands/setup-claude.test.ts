@@ -6,7 +6,7 @@ import { runTraceCli } from "../trace.ts";
 import { setupOperation } from "./setup-operations.ts";
 
 const CLI_PATH = "/opt/global/bin/trace";
-const SKILLS = ["board", "doc-placement", "recall", "reenter", "state", "trace"];
+const SKILLS = ["board", "doc-placement", "recall", "reenter", "state", "eqnx"];
 
 function tempDir(prefix: string): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -81,7 +81,7 @@ test("eqnx setup dispatches through the CLI", () => {
       "",
     );
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(dir, ".claude", "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".claude", "skills", "eqnx", "SKILL.md"))).toBe(true);
   } finally {
     cleanup();
   }
@@ -107,7 +107,7 @@ test("setup refuses to register an ephemeral npx cache executable", () => {
       "temporary",
       "node_modules",
       "@arielbk",
-      "trace",
+      "eqnx",
       "dist",
       "trace.js",
     );
@@ -142,6 +142,8 @@ test("setup refuses to register a source-checkout executable", () => {
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toMatch(/source checkout/i);
     expect(result.stderr).toMatch(/persistent global CLI/i);
+    expect(result.stderr).toContain(cliPath);
+    expect(result.stderr).toContain("which -a eqnx");
     expect(existsSync(join(dir, ".claude"))).toBe(false);
     expect(existsSync(join(dir, ".trace", "integrations.json"))).toBe(false);
   } finally {

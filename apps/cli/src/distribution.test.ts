@@ -21,7 +21,7 @@ const CANONICAL_SKILLS = [
   "recall",
   "reenter",
   "state",
-  "trace",
+  "eqnx",
 ] as const;
 
 /**
@@ -30,7 +30,7 @@ const CANONICAL_SKILLS = [
  */
 function ensurePackedDist(): void {
   const traceJs = join(appRoot, "dist", "trace.js");
-  const skillMarker = join(appRoot, "dist", "skills", "trace", "SKILL.md");
+  const skillMarker = join(appRoot, "dist", "skills", "eqnx", "SKILL.md");
   execFileSync("pnpm", ["--filter", "@eqnx/cli", "build"], {
     cwd: repoRoot,
     encoding: "utf8",
@@ -40,7 +40,7 @@ function ensurePackedDist(): void {
   assert.equal(
     existsSync(skillMarker),
     true,
-    "dist/skills/trace/SKILL.md missing after build",
+    "dist/skills/eqnx/SKILL.md missing after build",
   );
 }
 
@@ -89,7 +89,7 @@ describe("CLI distribution", () => {
       );
       assert.equal(
         existsSync(
-          join(unpackDir, "package", "dist", "skills", "trace", "SKILL.md"),
+          join(unpackDir, "package", "dist", "skills", "eqnx", "SKILL.md"),
         ),
         true,
         "packed install must include dist/skills templates",

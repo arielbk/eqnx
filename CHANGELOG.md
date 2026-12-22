@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Name the skills after EQNX: `trace` is now `eqnx`, and `trace-recall`,
+  `trace-reenter`, `trace-state`, `trace-doc-placement` and `trace-board` are
+  now `eqnx-recall` and so on. `eqnx update` and `eqnx setup` install the new
+  names and remove the old `trace` skill they installed. Skills you wrote
+  yourself are left alone.
+- Explain which `eqnx` is running when setup refuses a source checkout, and how
+  to find the installed one.
+
 ## @eqnx/cli 0.24.0
 
 - Redesign the board. The task page leads with the current state and next step,

@@ -75,7 +75,7 @@ describe("CLI bundle", () => {
       "recall",
       "reenter",
       "state",
-      "trace",
+      "eqnx",
     ];
     for (const skill of expectedSkills) {
       assert.equal(

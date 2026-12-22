@@ -255,7 +255,7 @@ test("skill re-enter materializes the state.md footer and reports seed drift for
     expect(reentered.stdout).toContain("stateFreshness:");
     expect(reentered.stdout).toContain("needsProsePass: true");
     expect(reentered.stdout).toContain("mode: seed");
-    expect(reentered.stdout).toContain("`trace-state` skill");
+    expect(reentered.stdout).toContain("`eqnx-state` skill");
     expect(reentered.stdout).toContain(`eqnx state reflect ${slug}`);
   });
 });
@@ -291,7 +291,7 @@ test("skill re-enter stays silent when the prose already reflects the docs", () 
       "Spec body.\n",
     );
     writeFileSync(statePath, "# Fresh prose\n\nWhere things stand.\n");
-    // Stamp the marker the way the trace-state skill does after a prose write.
+    // Stamp the marker the way the eqnx-state skill does after a prose write.
     const reflected = stateReflectOperation([slug], ctx);
     expect(reflected.exitCode).toBe(0);
 

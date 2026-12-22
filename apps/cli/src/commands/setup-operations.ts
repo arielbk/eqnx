@@ -45,13 +45,13 @@ function unsupportedTool(tool: string): string {
 }
 
 /** Canonical user-level skills installed into every supported host. */
-const TRACE_SKILLS = [
+const EQNX_SKILLS = [
   "board",
   "doc-placement",
   "recall",
   "reenter",
   "state",
-  "trace",
+  "eqnx",
 ] as const;
 
 /** The Claude Code hook events EQNX registers, with their settings matchers. */
@@ -117,7 +117,7 @@ function resolvePackagedSkillsDir(): string {
   const candidates = [join(sourceRoot, "skills"), join(bundleDir, "skills")];
 
   for (const candidate of candidates) {
-    if (existsSync(join(candidate, "trace", "SKILL.md"))) {
+    if (existsSync(join(candidate, "eqnx", "SKILL.md"))) {
       return candidate;
     }
   }
@@ -551,15 +551,30 @@ const SETUP_ADAPTERS: Record<ToolName, SetupAdapter> = {
   },
 };
 
+/**
+ * Skills EQNX installed into this target earlier but no longer ships, such as
+ * one that was renamed. Only the registry's own record counts, so a skill the
+ * user wrote is never a candidate.
+ */
+function retiredSkills(options: AgentSetupOptions, tool: ToolName): string[] {
+  const shipped: readonly string[] = EQNX_SKILLS;
+  const owned = options.registry.target(tool, options.configRoot)?.skills ?? [];
+  return owned.filter((skill) => !shipped.includes(skill));
+}
+
 function planInstalledTarget(
   options: AgentSetupOptions,
   adapter: SetupAdapter,
 ): string {
+  const retired = retiredSkills(options, adapter.tool);
   const lines = [
     `EQNX setup plan for ${adapter.label} (v${options.version}, via ${options.packageManager})`,
     `  target root: ${options.configRoot}`,
     `  CLI command: ${options.cliPath}`,
-    `  skills: ${TRACE_SKILLS.join(", ")}`,
+    `  skills: ${EQNX_SKILLS.join(", ")}`,
+    ...(retired.length > 0
+      ? [`  removes old skills: ${retired.join(", ")}`]
+      : []),
     ...(adapter.hooks.length > 0
       ? [`  hooks: ${adapter.hooks.map(({ event }) => event).join(", ")}`]
       : []),
@@ -577,7 +592,7 @@ function checkInstalledTarget(
   const ownedSkills = new Set(
     options.registry.target(adapter.tool, options.configRoot)?.skills ?? [],
   );
-  for (const skill of TRACE_SKILLS) {
+  for (const skill of EQNX_SKILLS) {
     const skillPath = join(options.configRoot, "skills", skill);
     if (existsSync(skillPath) && !ownedSkills.has(skill)) {
       return {
@@ -596,7 +611,13 @@ function applyInstalledTarget(
   options: AgentSetupOptions,
   adapter: SetupAdapter,
 ): void {
-  installSkills(options, TRACE_SKILLS);
+  installSkills(options, EQNX_SKILLS);
+  for (const skill of retiredSkills(options, adapter.tool)) {
+    rmSync(join(options.configRoot, "skills", skill), {
+      recursive: true,
+      force: true,
+    });
+  }
   adapter.installConfig?.(options);
 }
 
@@ -778,7 +799,7 @@ function reconcileInstalledTargets(
         targetRecord(
           options,
           adapter.tool,
-          TRACE_SKILLS,
+          EQNX_SKILLS,
           adapter.hooks.map(({ event }) => event),
         ),
       ),

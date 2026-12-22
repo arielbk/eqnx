@@ -28,7 +28,7 @@ test("explicit Claude target wins over environment and default roots", () => {
       stdin: "",
     });
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(explicit, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(explicit, "skills", "eqnx", "SKILL.md"))).toBe(true);
     expect(existsSync(envRoot)).toBe(false);
     expect(existsSync(join(dir, ".claude"))).toBe(false);
   } finally {
@@ -46,7 +46,7 @@ test("ordinary Claude setup honors CLAUDE_CONFIG_DIR", () => {
       stdin: "",
     });
     expect(result.exitCode).toBe(0);
-    expect(existsSync(join(root, "skills", "trace", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(root, "skills", "eqnx", "SKILL.md"))).toBe(true);
   } finally {
     cleanup();
   }

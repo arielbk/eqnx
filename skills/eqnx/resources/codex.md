@@ -1,6 +1,6 @@
 # EQNX in Codex
 
-This is the Codex binding flow for the `trace` skill. The shared verbs
+This is the Codex binding flow for the `eqnx` skill. The shared verbs
 (`work-on-task`, re-entry) live in `../SKILL.md`; this file covers what is
 specific to Codex.
 
@@ -25,4 +25,4 @@ start of the binding flow, then proceed to the **We're working on X** verb in
 The CLI infers the current Codex thread from `CODEX_THREAD_ID` and the
 transcript from `CODEX_TRANSCRIPT_PATH` when present. Everything else — creating
 or resolving the task, `--description`, `--project`, and re-entry via the
-`trace-reenter` skill — is identical to the shared flow.
+`eqnx-reenter` skill — is identical to the shared flow.

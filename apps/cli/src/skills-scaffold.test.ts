@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const rootPackage = join(repoRoot, "package.json");
 const skillsRoot = join(repoRoot, "skills");
-const traceSkill = join(skillsRoot, "trace", "SKILL.md");
-const traceClaudeResource = join(skillsRoot, "trace", "resources", "claude.md");
-const traceCodexResource = join(skillsRoot, "trace", "resources", "codex.md");
-const traceCursorResource = join(skillsRoot, "trace", "resources", "cursor.md");
+const traceSkill = join(skillsRoot, "eqnx", "SKILL.md");
+const traceClaudeResource = join(skillsRoot, "eqnx", "resources", "claude.md");
+const traceCodexResource = join(skillsRoot, "eqnx", "resources", "codex.md");
+const traceCursorResource = join(skillsRoot, "eqnx", "resources", "cursor.md");
 const traceCopilotResource = join(
   skillsRoot,
-  "trace",
+  "eqnx",
   "resources",
   "copilot.md",
 );
@@ -26,7 +26,7 @@ const pluginBinDir = join(repoRoot, "bin");
 
 /** Persistent global CLI invocation used by skills and hooks after cutover. */
 function bareTraceCommand(): string {
-  return "trace";
+  return "eqnx";
 }
 
 describe("skills scaffold", () => {
@@ -99,7 +99,7 @@ describe("skills scaffold", () => {
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
     const meta = frontmatter?.[1];
     assert.equal(typeof meta, "string");
-    assert.match(meta as string, /^name:\s*trace\s*$/m);
+    assert.match(meta as string, /^name:\s*eqnx\s*$/m);
     assert.match(meta as string, /^description:\s*.+$/m);
     // The description must not be hard-bound to one host — it triggers in both.
     assert.equal((meta as string).includes("Claude Code session"), false);
@@ -110,8 +110,8 @@ describe("skills scaffold", () => {
     assert.match(source, /resources\/codex\.md/);
     assert.match(source, /resources\/cursor\.md/);
     assert.match(source, /resources\/copilot\.md/);
-    // Re-entry is delegated to the trace-reenter skill, not inlined here.
-    assert.match(source, /trace-reenter/);
+    // Re-entry is delegated to the eqnx-reenter skill, not inlined here.
+    assert.match(source, /eqnx-reenter/);
 
     // Claude resource: the SessionStart nudge flow and Claude session env var.
     const claude = readFileSync(traceClaudeResource, "utf8");
@@ -166,22 +166,22 @@ describe("skills scaffold", () => {
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
     const meta = frontmatter?.[1];
     assert.equal(typeof meta, "string");
-    assert.match(meta as string, /^name:\s*trace-recall\s*$/m);
+    assert.match(meta as string, /^name:\s*eqnx-recall\s*$/m);
     assert.match(meta as string, /^description:\s*.+$/m);
 
     // It fetches the candidate pool from the persistent CLI, never invents matches.
     assert.equal(source.includes(bareTraceCommand()), true);
     assert.equal(source.includes("skill recall-candidates"), true);
 
-    // Confident match delegates to the trace-reenter skill via skill re-enter,
+    // Confident match delegates to the eqnx-reenter skill via skill re-enter,
     // which fetches the manifest AND binds atomically — recall no longer issues
     // a vestigial second `skill work-on-task` bind command.
-    assert.match(source, /trace-reenter/);
+    assert.match(source, /eqnx-reenter/);
     assert.equal(source.includes("skill re-enter"), true);
     assert.equal(source.includes("skill work-on-task"), false);
 
     // The manifest-consumption protocol is not restated here — it lives in
-    // trace-reenter. Recall must not carry its own copy.
+    // eqnx-reenter. Recall must not carry its own copy.
     assert.equal(source.includes("eqnx session tail"), false);
 
     // Ambiguity/no-match asks with near-misses; failed recall never auto-creates.
@@ -198,7 +198,7 @@ describe("skills scaffold", () => {
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
     const meta = frontmatter?.[1];
     assert.equal(typeof meta, "string");
-    assert.match(meta as string, /^name:\s*trace-reenter\s*$/m);
+    assert.match(meta as string, /^name:\s*eqnx-reenter\s*$/m);
     assert.match(meta as string, /^description:\s*.+$/m);
     assert.match(meta as string, /slug|title/i);
 
@@ -233,10 +233,10 @@ describe("skills scaffold", () => {
 
     // It consumes the manifest's stateFreshness block — the portable prose
     // trigger for hosts without a live Stop hook: orient first, then invoke
-    // the trace-state skill (which stamps via `eqnx state reflect`).
+    // the eqnx-state skill (which stamps via `eqnx state reflect`).
     assert.match(source, /stateFreshness/);
     assert.match(source, /orient first/i);
-    assert.match(source, /trace-state/);
+    assert.match(source, /eqnx-state/);
     assert.match(source, /eqnx state reflect/);
 
     // It consumes the manifest's archiveSuggestion block as an offer only:
@@ -256,7 +256,7 @@ describe("skills scaffold", () => {
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
     const meta = frontmatter?.[1];
     assert.equal(typeof meta, "string");
-    assert.match(meta as string, /^name:\s*trace-board\s*$/m);
+    assert.match(meta as string, /^name:\s*eqnx-board\s*$/m);
     assert.match(meta as string, /^description:\s*.+$/m);
     assert.match(meta as string, /board/i);
 
@@ -287,7 +287,7 @@ describe("skills scaffold", () => {
     const frontmatter = /^---\n([\s\S]*?)\n---/.exec(source);
     const meta = frontmatter?.[1];
     assert.equal(typeof meta, "string");
-    assert.match(meta as string, /^name:\s*trace-state\s*$/m);
+    assert.match(meta as string, /^name:\s*eqnx-state\s*$/m);
 
     assert.match(source, /## Current state/);
     assert.match(source, /## Next step/);
