@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { agentAfter, BEATS, type Beat, type Run } from "./agent-run-script.ts";
 import { swapState } from "./agent-run-swap.ts";
-import { demoTask } from "./task-store.ts";
+import type { DemoTask } from "./task-store.ts";
 
 /**
  * One agent picking the task up, from the pasted prompt to the updated page.
- * The store only changes at one point, so a run dismissed before it leaves the
- * task as it was, and one dismissed after it leaves the task a step further.
- * When another section moves the task on, what the run says is no longer true,
- * so it leaves.
+ * The store only changes at one point. When another section moves the task on,
+ * what the run says is no longer true, so its terminal goes back to waiting.
  */
-export function useAgentRun(root: RefObject<HTMLElement | null>) {
-  // The run stays after it closes, for the pane to show on its way out.
+export function useAgentRun(
+  root: RefObject<HTMLElement | null>,
+  demoTask: DemoTask,
+) {
   const [run, setRun] = useState<Run | null>(null);
   const [beat, setBeat] = useState<Beat>("open");
   const [open, setOpen] = useState(false);
@@ -24,7 +30,7 @@ export function useAgentRun(root: RefObject<HTMLElement | null>) {
       demoTask.subscribe(() => {
         if (demoTask.get().runs.length !== finished.current) setOpen(false);
       }),
-    [],
+    [demoTask],
   );
 
   const change = useCallback(
@@ -39,9 +45,9 @@ export function useAgentRun(root: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open || !run) return;
     const at = BEATS.findIndex(({ name }) => name === beat);
+    const next = BEATS[at + 1];
+    if (!next) return;
     const timer = window.setTimeout(() => {
-      const next = BEATS[at + 1];
-      if (!next) return setOpen(false);
       setBeat(next.name);
       if (next.name === "updated")
         change(() => {
@@ -52,7 +58,7 @@ export function useAgentRun(root: RefObject<HTMLElement | null>) {
         });
     }, BEATS[at]!.hold);
     return () => window.clearTimeout(timer);
-  }, [open, run, beat, change]);
+  }, [open, run, beat, change, demoTask]);
 
   function start() {
     finishSwap.current?.();
@@ -72,7 +78,11 @@ export function useAgentRun(root: RefObject<HTMLElement | null>) {
     beat,
     open,
     start,
-    dismiss: () => setOpen(false),
+    /** Before another task is shown: a change under way lands on this one. */
+    leave() {
+      finishSwap.current?.();
+      setOpen(false);
+    },
     startOver() {
       setOpen(false);
       change(demoTask.reset);

@@ -10,7 +10,8 @@ pnpm --filter @trace/web dev:site     # http://localhost:3100
 pnpm --filter @trace/web build:site   # apps/web/dist-site, prerendered
 ```
 
-The design is the Paper board "A2 · Everything for a task, livelier". The domain
+The design began as the Paper board "A2 · Everything for a task, livelier"; the
+code has moved on from it since. The domain
 is written in `site/links.ts` and in the head of `site/index.html`.
 `site/public/og.png` is a screenshot of the hero: retake it when the hero changes.
 

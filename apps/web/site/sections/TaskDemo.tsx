@@ -1,132 +1,251 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { TextSwapLabel } from "../../src/components/TextSwapLabel.tsx";
-import { TOOL_LABELS } from "../../src/components/ToolMark.tsx";
+import { PanelLeft } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
+import { Sidebar } from "../../src/components/Sidebar.tsx";
+import { TopBarShell } from "../../src/components/TopBarShell.tsx";
 import { buildReEnterPrompt } from "../../src/format.ts";
-import { useExit } from "../../src/lib/motion.ts";
+import "../../src/components/panels.css";
+import {
+  usePanel,
+  usePanelPace,
+  useSlideOnShift,
+} from "../../src/lib/motion.ts";
+import type { SidebarState } from "../../src/lib/use-sidebar.ts";
 import { LeftOffPanel, TaskHeader } from "../../src/pages/TaskPage.tsx";
-import { AgentRunPane } from "../demo/agent-run-pane.tsx";
-import { agentAfter, captionFor } from "../demo/agent-run-script.ts";
+import { AgentTerminal } from "../demo/agent-terminal.tsx";
+import { agentAfter } from "../demo/agent-run-script.ts";
 import { useAgentRun } from "../demo/agent-run.ts";
-import { demoTask, useDemoTask } from "../demo/task-store.ts";
-import { StartOver } from "./StartOver.tsx";
+import { hintFor } from "../demo/guide.ts";
+import { sidebarTasks } from "../demo/sidebar-tasks.ts";
+import {
+  demoTask,
+  findDemoTask,
+  useDemoTask,
+  useDemoTimelines,
+} from "../demo/task-store.ts";
+import { Beacon, useSpot } from "./Beacon.tsx";
 import "./task-demo.css";
-import { CAPTION } from "./type.ts";
+import { useMedia } from "./use-media.ts";
 
+/** The app edge to edge, with the agent's terminal as a window in front of it. */
 export function TaskDemo() {
-  const { timeline, archived, runs } = useDemoTask();
+  const [shown, setShown] = useState(demoTask);
+  const { timeline, archived, runs } = useDemoTask(shown);
   const { task } = timeline;
   const prompt = buildReEnterPrompt(task.title, task.slug);
+  const tasks = sidebarTasks(useDemoTimelines());
 
   const panel = useRef<HTMLDivElement>(null);
-  const { run, beat, open, start, dismiss, startOver } = useAgentRun(panel);
-  const pane = useExit(open, "--dur-panel-close");
+  const sidebarButton = useRef<HTMLButtonElement>(null);
+  const { run, beat, open, start, leave, startOver } = useAgentRun(
+    panel,
+    shown,
+  );
+  // As in the app: beside the task where there is room, else a card over it that
+  // starts closed.
+  const overlay = useMedia("(width < 1400px)");
+  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  if (overlayOpen && !overlay) setOverlayOpen(false);
+  const sidebarOpen = overlay ? overlayOpen : pinnedOpen;
+  const closeOverlay = useCallback((restoreFocus: boolean) => {
+    setOverlayOpen(false);
+    if (restoreFocus) sidebarButton.current?.focus({ preventScroll: true });
+  }, []);
+  // The same motion as in the app: the sidebar slides, and the task with it.
+  const sidebarPanel = usePanel(sidebarOpen, String(overlay));
+  const pace = usePanelPace(false, sidebarOpen);
+  const taskColumn = useRef<HTMLDivElement>(null);
+  useSlideOnShift(taskColumn, String(sidebarOpen && !overlay), String(overlay));
   const [askedForProject, setAskedForProject] = useState(false);
 
-  const done = demoTask.nextStep() === undefined;
-  let caption = "Press Re-enter to hand this task to an agent.";
-  if (open && run) caption = captionFor(run, beat);
-  else if (askedForProject)
-    caption = `In the app, this opens every task in ${task.projectSlug}.`;
-  else if (archived)
-    caption = "Archived. The same menu brings the task back.";
-  else if (done)
-    caption = "The plan is done. Every step is on the task.";
-  else if (runs.length > 0)
-    caption = `Press Re-enter again and ${TOOL_LABELS[agentAfter(runs.at(-1))]} picks it up from here.`;
+  const [seen, setSeen] = useState(false);
+  const [atReEnter, setAtReEnter] = useState(false);
+  const done = shown.nextStep() === undefined;
+  const nextAgent = agentAfter(runs.at(-1));
+  const hint = hintFor({
+    run: open ? run : null,
+    beat,
+    seen,
+    done,
+    archived,
+    nextAgent,
+    askedForProject: askedForProject ? task.projectSlug : undefined,
+  });
+  // The terminal is not among the app's elements: it holds its own beacon.
+  const place = useSpot(taskColumn, hint.spot, (spot) => {
+    if (spot === "terminal") return null;
+    if (spot === "re-enter") return reEnterButton();
+    return panel.current?.querySelector(
+      spot === "next"
+        ? '[data-testid="state-next-step"]'
+        : 'a[href*="?project="]',
+    );
+  });
+
+  // What explains itself leaves when the visitor moves on.
+  const dismissible = hint.auto && hint.spot !== "terminal";
+  useEffect(() => {
+    if (!dismissible) return;
+    function dismiss(event: Event) {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if ((event.target as Element).closest?.(".beacon")) return;
+      setSeen(true);
+      setAskedForProject(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", dismiss);
+    };
+  }, [dismissible]);
 
   /** The app's own button, known by the prompt it copies. */
-  const reEnterButton = () =>
-    Array.from(panel.current?.querySelectorAll("button") ?? []).find(
+  function reEnterButton() {
+    return Array.from(panel.current?.querySelectorAll("button") ?? []).find(
       (button) => button.title === prompt,
     );
+  }
 
-  // A pane that leaves with the focus in it hands it back to the button.
-  useLayoutEffect(() => {
-    if (!open && document.activeElement?.closest(".agent-pane"))
-      reEnterButton()?.focus({ preventScroll: true });
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      // An open menu takes the first Escape.
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // Pressed in another section, it is meant for that one.
-      const { activeElement } = document;
-      if (
-        activeElement === document.body ||
-        panel.current?.contains(activeElement)
-      )
-        dismiss();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  });
+  const isReEnter = (target: EventTarget) => {
+    const button = (target as Element).closest("button");
+    return button !== null && button === reEnterButton();
+  };
 
   function onClick(event: MouseEvent) {
-    const button = (event.target as Element).closest("button");
+    if (!isReEnter(event.target)) return;
     setAskedForProject(false);
-    if (button && button === reEnterButton()) start();
+    setSeen(false);
+    start();
   }
 
-  // The app's link leads to a list this page does not have.
+  const beacon = (
+    <Beacon
+      // A new spot is a new dot; it does not travel there.
+      key={hint.spot}
+      hint={hint}
+      pointed={hint.spot === "re-enter" && atReEnter}
+      style={place}
+      onStartOver={() => {
+        reEnterButton()?.focus({ preventScroll: true });
+        startOver();
+      }}
+    />
+  );
+
+  // The sidebar's links switch the task. The others lead to pages this one does
+  // not have.
   function onLink(event: MouseEvent) {
-    if (!(event.target as Element).closest("a")) return;
+    const link = (event.target as Element).closest("a");
+    if (!link) return;
     event.preventDefault();
     event.stopPropagation();
-    setAskedForProject(true);
+    const next = findDemoTask(link.pathname.split("/").pop()!);
+    setAskedForProject(!next);
+    if (!next) return;
+    if (next !== shown) {
+      leave();
+      setSeen(false);
+      setShown(next);
+    }
+    if (overlay) closeOverlay(true);
   }
 
+  const sidebar: SidebarState = {
+    open: sidebarOpen,
+    overlay,
+    pinsOnLeave: false,
+    toggle: () =>
+      overlay ? setOverlayOpen(!overlayOpen) : setPinnedOpen(!pinnedOpen),
+    closeOverlay,
+    buttonRef: sidebarButton,
+  };
+
   return (
-    // Above the next section, whose padding the caption hangs into.
-    <section className="relative z-1 px-(--site-gutter)">
-      <div
-        ref={panel}
-        onClick={onClick}
-        onClickCapture={onLink}
-        onAuxClickCapture={onLink}
-        className="task-demo relative flex justify-center overflow-clip rounded-[12px] border border-line bg-bg md:pt-8"
-      >
-        <div className="app-piece @container w-full max-w-[924px] min-[1200px]:[--app-zoom:1.2]">
-          <div className="flex flex-col gap-8 px-5 pt-6 md:gap-10 md:px-8">
-            <TaskHeader
-              titleAs="h2"
-              timeline={timeline}
-              isArchived={archived}
-              onArchive={() => demoTask.setArchived(true)}
-              onUnarchive={() => demoTask.setArchived(false)}
-            />
-            <LeftOffPanel task={task} state={timeline.state} />
-          </div>
-        </div>
-        <div className="app-fade task-demo-fade" />
-        {pane.mounted && run && (
-          <AgentRunPane
-            run={run}
-            beat={beat}
-            prompt={prompt}
-            closing={pane.closing}
-            onClose={dismiss}
+    <section className="demo-stage">
+      <div className="demo-windows">
+        <div
+          ref={panel}
+          onClick={onClick}
+          onClickCapture={onLink}
+          onAuxClickCapture={onLink}
+          onPointerOver={(event) =>
+            setAtReEnter(
+              event.pointerType === "mouse" && isReEnter(event.target),
+            )
+          }
+          onPointerLeave={() => setAtReEnter(false)}
+          className="task-demo app-piece"
+        >
+          <TopBarShell
+            sidebarButton={
+              <button
+                ref={sidebarButton}
+                type="button"
+                className="demo-sidebar-toggle top-bar-button t-control"
+                aria-label="Toggle sidebar"
+                aria-expanded={sidebarOpen}
+                onClick={sidebar.toggle}
+              >
+                <PanelLeft size={15} aria-hidden="true" />
+              </button>
+            }
           />
-        )}
+          <div
+            className="demo-body"
+            style={{ "--panel-dur": pace } as CSSProperties}
+          >
+            {sidebarPanel.mounted && (
+              <Sidebar
+                state={sidebar}
+                panel={sidebarPanel}
+                tasks={tasks}
+                current={tasks.find(({ id }) => id === task.id)}
+              />
+            )}
+            <div className="demo-task @container">
+              <div
+                ref={taskColumn}
+                className="relative mx-auto flex max-w-[924px] flex-col gap-8 px-5 pt-3 md:gap-10 md:px-8"
+              >
+                <TaskHeader
+                  key={`header-${task.id}`}
+                  titleAs="h2"
+                  timeline={timeline}
+                  isArchived={archived}
+                  onArchive={() => shown.setArchived(true)}
+                  onUnarchive={() => shown.setArchived(false)}
+                />
+                <LeftOffPanel
+                  key={task.id}
+                  task={task}
+                  state={timeline.state}
+                />
+                {place && beacon}
+              </div>
+            </div>
+          </div>
+          <div className="app-fade task-demo-fade" />
+        </div>
+        <AgentTerminal
+          tool={open && run ? run.tool : nextAgent}
+          run={open ? run : null}
+          beat={beat}
+          prompt={prompt}
+        >
+          {hint.spot === "terminal" && beacon}
+        </AgentTerminal>
       </div>
-      <p className={`${CAPTION} absolute inset-x-(--site-gutter) top-full pt-4`}>
-        <TextSwapLabel value={caption} />
-        {done && !open && (
-          <>
-            {" "}
-            <StartOver
-              onClick={() => {
-                reEnterButton()?.focus({ preventScroll: true });
-                startOver();
-              }}
-            />
-          </>
-        )}
-      </p>
-      {/* Only what was asked for here: the caption also follows other sections. */}
+      {/* Only what was asked for here: the hint also follows other sections. */}
       <span className="sr-only" role="status">
-        {open || askedForProject ? caption : ""}
+        {open || askedForProject ? `${hint.title}. ${hint.text}` : ""}
       </span>
     </section>
   );

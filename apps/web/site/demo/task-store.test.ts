@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { agentAfter } from "./agent-run-script.ts";
-import { demoTask, STEPS } from "./task-store.ts";
+import { RECALL_TASKS } from "./recall.ts";
+import { demoTask, demoTasks, STEPS } from "./task-store.ts";
 
 afterEach(() => demoTask.reset());
 
@@ -22,4 +23,25 @@ it("hands the task to a different agent than the last one", () => {
   expect(agentAfter(undefined)).toBe("claude");
   expect(agentAfter("codex")).toBe("cursor");
   expect(agentAfter("cursor")).toBe("claude");
+});
+
+describe("the other tasks", () => {
+  it("are the ones the recall prompt can find", () => {
+    expect(RECALL_TASKS.map(({ slug, title }) => [slug, title])).toEqual(
+      demoTasks.map(({ slug, initial }) => [slug, initial.timeline.task.title]),
+    );
+  });
+
+  it("move on without touching the checkout", () => {
+    const other = demoTasks[1]!;
+    other.setPinned(true);
+    other.runNext("codex");
+    expect(other.get().timeline.state?.nextStep).toContain("Count how many");
+    expect(demoTask.get().runs).toHaveLength(0);
+
+    other.reset();
+    expect(other.get().runs).toHaveLength(0);
+    expect(other.get().pinned).toBe(true);
+    other.setPinned(false);
+  });
 });

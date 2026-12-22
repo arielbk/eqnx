@@ -4,13 +4,14 @@ import { INSTALL_COMMAND } from "../links.ts";
 import "./install.css";
 
 /** The install line. Pressing it copies the command. */
-export function InstallCommand() {
+export function InstallCommand({ boxed = false }: { boxed?: boolean }) {
   const { copied, copy } = useClipboardCopy(1600);
   return (
     <>
       <button
         type="button"
         className="install t-control"
+        data-boxed={boxed || undefined}
         aria-label={`Copy ${INSTALL_COMMAND}`}
         onClick={() => void copy(INSTALL_COMMAND)}
       >

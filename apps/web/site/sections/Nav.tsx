@@ -1,15 +1,16 @@
 import { APP_URL, GITHUB_URL } from "../links.ts";
 
+/** On the app's own bar: its height, and its wordmark's place at the edge. */
 export function Nav() {
   return (
-    <header className="flex h-20 items-center justify-between px-(--site-gutter)">
+    <header className="flex h-(--top-bar-height) items-center justify-between pr-5 pl-5 md:pl-7">
       <a
         href="/"
-        className="font-mono text-[15px] leading-5 font-bold text-heading no-underline rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        className="font-mono text-[13px] leading-4 font-bold text-heading no-underline rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       >
         EQNX
       </a>
-      <nav className="flex items-center gap-6">
+      <nav className="flex items-center gap-5">
         <a href={GITHUB_URL} aria-label="EQNX on GitHub" className="t-control -m-3 rounded-sm p-3 text-secondary! hover:text-heading! focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent">
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" className="block">
             <path
@@ -20,7 +21,7 @@ export function Nav() {
         </a>
         <a
           href={APP_URL}
-          className="t-control flex h-9 items-center rounded-sm border border-accent bg-accent-soft px-[15px] text-[14px] leading-[18px] font-semibold text-highlight! no-underline hover:border-highlight hover:text-heading! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="t-control flex h-8 items-center rounded-sm border border-accent bg-accent-soft px-3 text-[13px] leading-[18px] font-semibold text-highlight! no-underline hover:border-highlight hover:text-heading! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Open the app
         </a>

@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { easeOut, motionMs, prefersReducedMotion } from "./motion.ts";
+import {
+  easeOut,
+  layoutHeight,
+  motionMs,
+  prefersReducedMotion,
+  zoomOf,
+} from "./motion.ts";
 
 /**
  * Unfolds an element in place, like a list growing or a row opening. The open
@@ -36,7 +42,7 @@ export function useUnfold<T extends HTMLElement>(
     const from =
       open && !animation.current
         ? foldedHeight(element)
-        : element.getBoundingClientRect().height;
+        : layoutHeight(element);
     settle();
     const duration = motionMs(open ? "--dur-reveal" : "--dur-reveal-close");
     if (
@@ -49,7 +55,7 @@ export function useUnfold<T extends HTMLElement>(
     }
 
     const to = open
-      ? element.getBoundingClientRect().height
+      ? layoutHeight(element)
       : foldedHeight(element);
     element.style.overflowY = "clip";
     // Near the page's end the browser may hold on to what follows instead, and
@@ -118,17 +124,17 @@ export function foldedListHeight(list: HTMLElement): number {
   const rows = [...list.children] as HTMLElement[];
   const first = rows.findIndex((row) => "extra" in row.dataset);
   const above = rows[first - 1];
-  if (!above) return list.getBoundingClientRect().height;
+  if (!above) return layoutHeight(list);
   const { marginBottom, borderBottomWidth } = getComputedStyle(above);
   // A selected doc stays listed even below the fold.
   const keptBelow = rows
     .slice(first)
     .filter((row) => !("extra" in row.dataset))
-    .reduce((sum, row) => sum + row.getBoundingClientRect().height, 0);
+    .reduce((sum, row) => sum + layoutHeight(row), 0);
   const rule = "extra" in rows[rows.length - 1]!.dataset;
   return (
-    above.getBoundingClientRect().bottom -
-    list.getBoundingClientRect().top +
+    (above.getBoundingClientRect().bottom - list.getBoundingClientRect().top) /
+      zoomOf(list) +
     parseFloat(marginBottom) +
     keptBelow -
     (rule ? parseFloat(borderBottomWidth) : 0)

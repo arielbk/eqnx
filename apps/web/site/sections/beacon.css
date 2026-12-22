@@ -1,0 +1,148 @@
+.beacon {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  z-index: 3;
+  width: 0;
+  height: 0;
+}
+.beacon-dot {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: help;
+}
+.beacon-dot::before,
+.beacon-dot::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-highlight);
+}
+.beacon-dot::before {
+  box-shadow: 0 0 0 3px var(--color-bg);
+}
+.beacon-dot::after {
+  animation: beacon 2s var(--ease-out) infinite;
+}
+/* Being read, it has done its work. */
+.beacon[data-open] .beacon-dot::after {
+  animation: none;
+  opacity: 0;
+}
+.beacon-dot:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+@keyframes beacon {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+.beacon-card {
+  position: absolute;
+  top: var(--card-y);
+  left: var(--card-x);
+  width: 256px;
+  padding: 12px 14px 13px;
+  border: 1px solid #46525e;
+  border-radius: 10px;
+  background: #26313b;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.35),
+    0 16px 40px -6px rgb(0 0 0 / 0.6);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: normal;
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+}
+.beacon:not([data-open]) .beacon-card {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+/* Keeps the pointer on its way from the dot to the card. */
+.beacon-card::before {
+  content: "";
+  position: absolute;
+  inset: -14px 0 auto;
+  height: 14px;
+}
+.beacon-title,
+.beacon-text {
+  margin: 0;
+}
+.beacon-title {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+.beacon-text {
+  margin-top: 2px;
+  color: #b9c3cd;
+}
+.beacon-card .start-over {
+  margin-top: 8px;
+  color: var(--color-highlight);
+}
+
+/* Hangs from the button's right edge, and from its left where that is at the
+   edge of the screen. */
+.beacon[data-spot="re-enter"] .beacon-card {
+  @media (width >= 640px) {
+    right: calc(-1 * var(--card-x));
+    left: auto;
+  }
+  @media (width < 640px) {
+    left: -98px;
+  }
+}
+
+/* On the terminal's title bar, its card above the window. */
+.beacon[data-spot="terminal"] {
+  top: 18px;
+  right: 20px;
+  left: auto;
+}
+.beacon[data-spot="terminal"] .beacon-dot::before {
+  box-shadow: none;
+}
+.beacon[data-spot="terminal"] .beacon-card {
+  top: auto;
+  right: -20px;
+  bottom: 30px;
+  left: auto;
+  font-size: 14px;
+  line-height: 20px;
+  width: 280px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon-dot::after {
+    animation: none;
+    opacity: 0.3;
+    transform: scale(1.8);
+  }
+  .beacon:not([data-open]) .beacon-card {
+    transform: none;
+  }
+}

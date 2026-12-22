@@ -88,12 +88,9 @@ export function RecallPrompt({
 /** Something to tap for people who would rather not type. */
 export function RecallPhrases({
   value,
-  engaged,
   onPick,
 }: {
   value: string;
-  /** The visitor has asked for something, so these stay in view. */
-  engaged: boolean;
   onPick: (value: string) => void;
 }) {
   return (
@@ -101,14 +98,14 @@ export function RecallPhrases({
       className="recall-phrases"
       role="group"
       aria-label="Other ways to ask"
-      data-engaged={engaged || undefined}
     >
+      <span aria-hidden="true">Or try</span>
       {PHRASES.map((phrase) => (
         <button
           key={phrase}
           type="button"
           aria-pressed={value === phrase}
-          className={cn("recall-phrase", value === phrase && "is-current")}
+          className={cn("recall-phrase t-control", value === phrase && "is-current")}
           onClick={() => onPick(phrase)}
         >
           {phrase}

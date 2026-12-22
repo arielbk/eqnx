@@ -81,8 +81,49 @@
   border-bottom: 0;
 }
 
+.handoff {
+  display: flex;
+  align-items: center;
+  padding-top: 20px;
+}
+/* Three agents as one stack, the first in front. Pointed at, they move apart.
+   Touch has no hover, so there they already are. */
+.agents {
+  --size: 52px;
+  --step: 40px;
+  --apart: 0px;
+  display: flex;
+  flex-shrink: 0;
+  width: calc(var(--size) + 2 * var(--step));
+}
+.agents,
+.handoff-label {
+  --spread: 20px;
+}
 .agent {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  margin-right: calc(var(--step) - var(--size));
+  padding: 0;
+  border: 1px solid #46525e;
+  border-radius: 50%;
+  background: var(--color-bg);
+  /* The page's own color, cut out of the one behind. */
+  box-shadow: 0 0 0 4px var(--site-bg);
+  translate: calc(var(--i) * var(--apart)) 0;
+  transition:
+    translate var(--dur-panel-close) var(--ease-out),
+    border-color var(--dur-hover) ease;
   cursor: pointer;
+}
+.agent:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .agent[aria-disabled="true"] {
   cursor: default;
@@ -93,17 +134,41 @@
 .agent[aria-disabled="true"] .agent-mark {
   opacity: 0.4;
 }
+.handoff-label {
+  min-width: 0;
+  padding-left: 20px;
+  transition: translate var(--dur-panel-close) var(--ease-out);
+}
+.agents:has(:focus-visible) {
+  --apart: var(--spread);
+}
+.agents:has(:focus-visible) + .handoff-label {
+  translate: calc(2 * var(--spread)) 0;
+}
 @media (hover: hover) {
+  .agents:hover {
+    --apart: var(--spread);
+  }
+  .agents:hover + .handoff-label {
+    translate: calc(2 * var(--spread)) 0;
+  }
   .agent:hover:not([aria-disabled="true"]) {
-    border-color: var(--color-subtle);
+    border-color: var(--color-secondary);
   }
 }
-
-.agent-hint {
-  text-wrap: balance;
-  transition: opacity var(--dur-reveal) ease;
-  @starting-style {
-    opacity: 0;
+@media (hover: none) {
+  .agents {
+    --step: 60px;
+  }
+  .agents,
+  .handoff-label {
+    --spread: 0px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent,
+  .handoff-label {
+    transition: none;
   }
 }
 

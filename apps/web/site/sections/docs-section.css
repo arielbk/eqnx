@@ -55,10 +55,6 @@
   height: 130px;
 }
 
-.docs-hint {
-  display: none;
-}
-
 /* Closed, nothing is left to look at where the pane was, so the page closes up. */
 @media (width < 1025px) {
   .docs-section[data-open="false"] .docs-slot {
@@ -110,20 +106,27 @@
     height: var(--pane-h);
     padding: 0;
   }
-  .docs-hint {
-    display: block;
-    position: absolute;
-    top: 324px;
-    left: 0;
-    z-index: 2;
-    padding-left: 64px;
-    line-height: 244px;
-    transition: opacity var(--dur-panel) var(--ease-out);
+  /* Closed, the list moves up into the pane's place beside the copy, and the
+     page closes up under it. */
+  .docs-section,
+  .docs-copy,
+  .docs-list {
+    transition:
+      height var(--dur-panel) var(--ease-out),
+      top var(--dur-panel) var(--ease-out),
+      left var(--dur-panel) var(--ease-out),
+      width var(--dur-panel) var(--ease-out);
   }
-  @starting-style {
-    .docs-hint {
-      opacity: 0;
-    }
+  .docs-section[data-open="false"] {
+    height: 404px;
+  }
+  .docs-section[data-open="false"] .docs-list {
+    top: 160px;
+    left: 50%;
+    width: calc(50% - var(--site-gutter));
+  }
+  .docs-section[data-open="false"] .docs-copy {
+    top: 192px;
   }
 }
 
@@ -134,6 +137,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .docs-section,
+  .docs-copy,
+  .docs-list,
   .docs-slot {
     transition: none;
   }

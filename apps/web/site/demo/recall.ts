@@ -2,15 +2,15 @@
 export type RecallTask = {
   id: "checkout" | "webhooks" | "offline" | "limits";
   title: string;
+  slug: string;
   keywords: readonly string[];
-  /** Missing for the checkout: its next step moves on with the demo task. */
-  nextStep?: string;
 };
 
 export const RECALL_TASKS: readonly RecallTask[] = [
   {
     id: "checkout",
     title: "Rework the checkout into a multi-step wizard",
+    slug: "rework-the-checkout-into-a-multi-step-wizard",
     keywords: [
       "checkout", "wizard", "cart", "stripe", "payment", "pay", "shipping",
       "confirmation", "receipt", "abandonment", "steps",
@@ -19,32 +19,29 @@ export const RECALL_TASKS: readonly RecallTask[] = [
   {
     id: "webhooks",
     title: "Webhook delivery retries with backoff",
+    slug: "webhook-delivery-retries-with-backoff",
     keywords: [
       "webhook", "hook", "hooks", "delivery", "deliveries", "retry", "retries",
       "retrying", "backoff", "redelivery", "redeliver", "jitter",
     ],
-    nextStep:
-      "<p>redelivery-endpoint slice: POST /admin/webhooks/:id/redeliver. Reset the attempt chain, guard against redelivering an endpoint that is currently disabled.</p>",
   },
   {
     id: "offline",
     title: "Offline sync conflict resolution",
+    slug: "offline-sync-conflict-resolution",
     keywords: [
       "offline", "sync", "conflict", "merge", "clock", "clocks", "vector",
       "crdt", "lww", "banner", "wifi",
     ],
-    nextStep:
-      "<p>Finish clock compaction, then wire real conflict detection into the banner and delete the mock data path.</p>",
   },
   {
     id: "limits",
     title: "Rate limiting middleware",
+    slug: "rate-limiting-middleware",
     keywords: [
       "rate", "limit", "limiter", "limiting", "throttle", "throttling", "429",
       "redis", "middleware", "quota",
     ],
-    nextStep:
-      "<p>Test the fail-open path with a stopped Redis container, then wire the metrics counter for limiter_fail_open_total.</p>",
   },
 ];
 

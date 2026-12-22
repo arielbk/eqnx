@@ -1,8 +1,6 @@
 import type { SessionTool } from "@trace/core/browser";
 import { TOOL_LABELS } from "../../src/components/ToolMark.tsx";
-import type { STEPS } from "./task-store.ts";
-
-type Step = (typeof STEPS)[number];
+import type { Step } from "./task-store.ts";
 
 /** Never the agent that did the last step: any of them can pick the task up. */
 const ROTATION: readonly SessionTool[] = ["claude", "codex", "cursor"];
@@ -18,6 +16,8 @@ export const BEATS = [
   { name: "building", hold: 1600 },
   { name: "built", hold: 900 },
   { name: "updated", hold: 2600 },
+  // It stays here, with what it did still on screen, until the next run.
+  { name: "rest", hold: Infinity },
 ] as const;
 
 export type Beat = (typeof BEATS)[number]["name"];
@@ -25,13 +25,6 @@ export type Beat = (typeof BEATS)[number]["name"];
 export const reached = (beat: Beat, now: Beat) =>
   BEATS.findIndex(({ name }) => name === now) >=
   BEATS.findIndex(({ name }) => name === beat);
-
-/** The doc each slice needs beside the state, and how it ended. */
-const SLICES: Record<string, { doc: string; tests: number }> = {
-  "payment-step": { doc: "handoff-2026-07-03.md", tests: 41 },
-  "confirmation-step": { doc: "checkout-wizard.tasks.md", tests: 47 },
-  "abandonment-telemetry": { doc: "checkout-wizard.prd.md", tests: 52 },
-};
 
 export type Run = {
   step: Step;
@@ -41,23 +34,11 @@ export type Run = {
 };
 
 export function linesFor({ step, previous }: Run) {
-  const { doc, tests } = SLICES[step.slice]!;
-  const state = previous
-    ? `${TOOL_LABELS[previous]}’s state.md`
-    : "state.md";
+  const state = previous ? `${TOOL_LABELS[previous]}’s state.md` : "state.md";
   return {
-    read: `Read ${state} and ${doc}`,
+    read: `Read ${state} and ${step.doc}`,
     building: `Building ${step.slice}`,
-    built: `${step.slice} merged, ${tests} tests pass`,
-    updated: "Updated state.md and the plan",
+    built: `${step.slice} merged, ${step.tests} tests pass`,
+    updated: `Updated ${step.updates}`,
   };
-}
-
-export function captionFor(run: Run, beat: Beat): string {
-  const agent = TOOL_LABELS[run.tool];
-  if (reached("updated", beat))
-    return `The page now says what ${agent} did, and what comes next.`;
-  if (reached("read", beat))
-    return `${agent} reads what EQNX kept, then does the next step.`;
-  return `The prompt goes into any agent. This time it’s ${agent}.`;
 }

@@ -5,7 +5,7 @@ import "../../src/components/panels.css";
 import { usePanel } from "../../src/lib/motion.ts";
 import { useDemoTask } from "../demo/task-store.ts";
 import "./docs-section.css";
-import { BODY, CAPTION, HEADING } from "./type.ts";
+import { BODY, HEADING } from "./type.ts";
 import { useMedia } from "./use-media.ts";
 
 export function DocsSection() {
@@ -71,11 +71,6 @@ export function DocsSection() {
         </div>
       </div>
       <div className="docs-slot">
-        {!open && (
-          <p className={`${CAPTION} docs-hint`}>
-            Pick a doc to open it here.
-          </p>
-        )}
         {pane.mounted && (
           <div
             ref={paneRef}

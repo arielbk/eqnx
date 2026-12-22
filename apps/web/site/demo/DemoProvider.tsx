@@ -7,7 +7,7 @@ import {
   TraceDataSourceProvider,
   type TraceDataSource,
 } from "../../src/lib/trace-data-source.ts";
-import { demoTask } from "./task-store.ts";
+import { demoTask, findDemoTask } from "./task-store.ts";
 
 const HTML = "text/html; charset=utf-8";
 
@@ -30,8 +30,18 @@ const demoSource: TraceDataSource = {
   connect: () => Promise.reject(new Error("The demo has no connection")),
   async request(path, init) {
     const url = new URL(path, "https://demo.invalid");
-    if (url.pathname.endsWith("/timeline"))
-      return Response.json(demoTask.get().timeline);
+    const [, slug, action] =
+      /\/tasks\/([^/]+)\/(timeline|pin|unpin)$/.exec(url.pathname) ?? [];
+    const task = slug && findDemoTask(decodeURIComponent(slug));
+    if (task) {
+      if (action !== "timeline") task.setPinned(action === "pin");
+      const { timeline } = task.get();
+      return Response.json(
+        action === "timeline"
+          ? timeline
+          : { id: timeline.task.id, pinnedAt: timeline.task.pinnedAt },
+      );
+    }
     if (url.pathname.endsWith("/docs/checkbox")) {
       const { path, index, checked } = JSON.parse(String(init?.body)) as {
         path: string;

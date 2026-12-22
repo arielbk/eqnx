@@ -9,7 +9,7 @@ import {
 import { demoTask, useDemoTask } from "../demo/task-store.ts";
 import "./sessions-showcase.css";
 import { StartOver } from "./StartOver.tsx";
-import { BODY, CAPTION, HEADING } from "./type.ts";
+import { BODY, HEADING } from "./type.ts";
 import { useConveyor } from "./use-conveyor.ts";
 
 const AGENTS: readonly { tool: SessionTool; size: number }[] = [
@@ -23,14 +23,15 @@ export function SessionsShowcase() {
   const sessions = buildTimelineTree(timeline.items.slice().reverse()).filter(
     (root): root is SessionRoot => root.kind === "session",
   );
-  const done = !demoTask.nextStep();
+  const step = demoTask.nextStep();
+  const done = !step;
+  const [pointed, setPointed] = useState<SessionTool>();
   const panel = useConveyor(runs.length);
   const firstAgent = useRef<HTMLButtonElement>(null);
   // Only for what was started here; other sections speak for themselves.
   const [said, setSaid] = useState("");
 
   function run(tool: SessionTool) {
-    const step = demoTask.nextStep();
     if (!step) return;
     demoTask.runNext(tool);
     setSaid(`${TOOL_LABELS[tool]} finished “${step.sessionTitle}”.`);
@@ -39,30 +40,51 @@ export function SessionsShowcase() {
   return (
     <section className="sessions-showcase">
       <div className="sessions-copy flex flex-col gap-4">
-        <div className="flex items-center gap-3 pb-4">
-          {AGENTS.map(({ tool, size }, i) => (
-            <button
-              key={tool}
-              ref={i === 0 ? firstAgent : undefined}
-              type="button"
-              data-agent={tool}
-              aria-label={`Let ${TOOL_LABELS[tool]} do the next step`}
-              aria-disabled={done}
-              onClick={() => run(tool)}
-              className="agent t-control flex size-[52px] shrink-0 items-center justify-center rounded-full border border-[#35404b] bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <span className="agent-mark flex" aria-hidden="true">
-                <ToolMark tool={tool} size={size} />
-              </span>
-            </button>
-          ))}
-          <p
-            key={String(done)}
-            className={`${CAPTION} agent-hint pl-1`}
+        <h2 className={HEADING}>Start in one agent, finish in another.</h2>
+        <p className={BODY}>
+          Every session is recorded on the task, so the next one knows what the
+          last one did.
+        </p>
+        <div className="handoff">
+          <div
+            className="agents"
+            role="group"
+            aria-label="Who does the next step"
+            onPointerLeave={() => setPointed(undefined)}
           >
-            {done ? (
-              <>
-                That’s the whole plan.{" "}
+            {AGENTS.map(({ tool, size }, i) => (
+              <button
+                key={tool}
+                ref={i === 0 ? firstAgent : undefined}
+                type="button"
+                data-agent={tool}
+                aria-label={`Let ${TOOL_LABELS[tool]} do the next step`}
+                aria-disabled={done}
+                style={{ "--i": i, zIndex: AGENTS.length - i }}
+                onClick={() => run(tool)}
+                onPointerEnter={() => setPointed(tool)}
+                onFocus={() => setPointed(tool)}
+                onBlur={() => setPointed(undefined)}
+                className="agent t-control"
+              >
+                <span className="agent-mark flex" aria-hidden="true">
+                  <ToolMark tool={tool} size={size} />
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="handoff-label">
+            <p className="m-0 text-[15px] leading-[22px] font-semibold text-heading">
+              {step
+                ? pointed
+                  ? `Hand it to ${TOOL_LABELS[pointed]}`
+                  : "Hand over the next step"
+                : "That’s the whole plan"}
+            </p>
+            <p className="m-0 text-[14px] leading-5 text-secondary">
+              {step ? (
+                step.sessionTitle
+              ) : (
                 <StartOver
                   onClick={() => {
                     demoTask.reset();
@@ -71,20 +93,13 @@ export function SessionsShowcase() {
                     firstAgent.current?.focus({ preventScroll: true });
                   }}
                 />
-              </>
-            ) : (
-              "Pick an agent to do the next step."
-            )}
-          </p>
+              )}
+            </p>
+          </div>
           <span className="sr-only" role="status">
             {said}
           </span>
         </div>
-        <h2 className={HEADING}>Start in one agent, finish in another.</h2>
-        <p className={BODY}>
-          Every session is recorded on the task, so the next one knows what the
-          last one did.
-        </p>
       </div>
       <div
         ref={panel}

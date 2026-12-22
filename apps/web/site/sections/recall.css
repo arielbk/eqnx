@@ -1,17 +1,37 @@
-.recall-ask {
-  --prompt-size: clamp(24px, calc(11.5px + 4.23vw), 48px);
+/* The one black block on the page: this part happens in a terminal. */
+.recall-band {
+  margin-top: 112px;
+  background: #000;
+  @media (width >= 768px) {
+    margin-top: 176px;
+  }
+}
+.recall-inner {
+  --prompt-size: clamp(24px, calc(11.5px + 4.23vw), 60px);
   /* Where the words start, past the ">". */
   --prompt-indent: calc(var(--prompt-size) * 57 / 48);
-  position: relative;
-  @media (width >= 1024px) {
-    --prompt-size: 36px;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 88px var(--site-gutter);
+  @media (width >= 768px) {
+    padding-block: 136px;
   }
-  @media (width >= 1280px) {
-    --prompt-size: 48px;
+}
+.recall-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.recall-copy-text {
+  max-width: 520px;
+  @media (width >= 768px) {
+    margin-left: var(--prompt-indent);
   }
 }
 
 .recall-prompt {
+  /* Breaks the line before "checkout", so no word is left alone. */
+  max-width: 16.5em;
   position: relative;
   /* Two lines, always. A longer phrase grows up into the empty space above, so
      nothing under it moves. */
@@ -88,88 +108,78 @@
   background: var(--color-highlight);
 }
 
-/* The other phrasings wait in the empty space under the copy. Touch has no
-   hover to find them with, so there they simply show. */
-.recall-phrases {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  display: flex;
-  gap: clamp(12px, 5vw, 20px);
-  padding-top: 8px;
+/* What the agent finds: which task, and what it does with it. */
+.recall-next {
+  display: grid;
+  gap: 24px;
+  margin-top: 56px;
+  padding: 28px 24px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-bg);
   @media (width >= 768px) {
-    left: var(--prompt-indent);
+    grid-template-columns: 5fr 7fr;
+    gap: 0;
+    margin-left: var(--prompt-indent);
+    padding: 36px 0;
   }
 }
-@media (hover: hover) {
-  .recall-phrases {
-    transition:
-      opacity var(--dur-hover) ease,
-      visibility 0s;
-  }
-  .recall-ask:not(:hover, :focus-within)
-    .recall-phrases:not([data-engaged]) {
-    visibility: hidden;
-    opacity: 0;
-    transition-delay: 0s, var(--dur-hover);
+.recall-found,
+.recall-step {
+  @media (width >= 768px) {
+    padding-inline: 40px;
   }
 }
-.recall-phrase {
-  position: relative;
-  padding: 12px 0;
-  border: 0;
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 20px;
-  letter-spacing: 0;
-  white-space: nowrap;
+.recall-step {
+  padding-top: 24px;
+  border-top: 1px solid var(--color-line);
+  @media (width >= 768px) {
+    padding-top: 0;
+    border-top: 0;
+    border-left: 1px solid var(--color-line);
+  }
+}
+.recall-label {
+  margin: 0 0 10px;
   color: var(--color-subtle);
-  cursor: pointer;
-  transition: color var(--dur-hover) ease;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
-.recall-phrase.is-current {
+.recall-step .recall-label {
+  color: var(--color-highlight);
+}
+.recall-title {
+  @media (width < 1200px) {
+    min-height: 2lh;
+  }
+  margin: 0;
   color: var(--color-heading);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 27px;
+  text-wrap: balance;
 }
-.recall-phrase:focus-visible {
-  outline: none;
+.recall-project {
+  min-height: 1lh;
+  margin: 10px 0 0;
+  color: var(--color-subtle);
+  font: 13px/18px var(--font-mono);
 }
-/* Around the words rather than the taller tap target. */
-.recall-phrase:focus-visible::before {
-  content: "";
-  position: absolute;
-  inset: 8px -6px;
-  outline: 2px solid var(--color-accent);
-  border-radius: var(--radius-sm);
+.recall-prose {
+  /* Room for the longest answer, so the page below stays put. */
+  min-height: 3lh;
+  color: var(--color-heading);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 29px;
 }
-@media (width < 375px) {
-  .recall-phrase {
-    font-size: 13px;
-  }
+.recall-prose p {
+  margin: 0;
+  text-wrap: pretty;
 }
-@media (hover: hover) {
-  .recall-phrase:hover {
-    color: var(--color-heading);
-  }
-}
-
-.recall-status {
-  transition: opacity var(--text-swap-dur) ease;
-}
-@starting-style {
-  .recall-status {
-    opacity: 0;
-  }
-}
-
 .recall-next .t-text-swap {
   display: block;
-}
-/* A layer of its own would draw the text at rest differently. */
-.recall-next .t-text-swap:not(.is-exit, .is-enter-start) {
-  transform: none;
-  filter: none;
-  will-change: auto;
 }
 /* Held back while the prompt is typed, then it answers. */
 .recall-next[data-waiting] .t-text-swap.t-text-swap.t-text-swap {
@@ -177,9 +187,50 @@
   transform: translateY(var(--text-swap-translate-y));
   transition: none;
 }
-.recall-prose {
+.recall-step {
   transition: opacity var(--text-swap-dur) ease;
 }
-.recall-next[data-unmatched] .recall-prose {
+.recall-next[data-unmatched] .recall-step {
   opacity: 0.35;
+}
+
+.recall-phrases {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+  color: var(--color-subtle);
+  font-size: 14px;
+  line-height: 20px;
+  @media (width >= 768px) {
+    margin-left: var(--prompt-indent);
+  }
+}
+.recall-phrases > span {
+  margin-right: 4px;
+}
+.recall-phrase {
+  padding: 9px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-secondary);
+  font: 13px/20px var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.recall-phrase.is-current {
+  border-color: var(--color-subtle);
+  color: var(--color-heading);
+}
+.recall-phrase:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .recall-phrase:hover {
+    border-color: var(--color-subtle);
+    color: var(--color-heading);
+  }
 }

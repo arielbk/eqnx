@@ -49,3 +49,30 @@
     opacity: 0;
   }
 }
+
+/* As the thing to press: a field with its copy icon always inside. */
+.install[data-boxed] {
+  align-items: center;
+  padding: 16px 52px 16px 20px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: #000;
+  @media (width < 420px) {
+    padding: 14px 40px 14px 14px;
+    font-size: 12px;
+    gap: 8px;
+  }
+}
+.install[data-boxed]::before {
+  inset: 0;
+}
+.install[data-boxed] .install-copy.install-copy[data-state] {
+  right: 18px;
+  left: auto;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .install[data-boxed]:hover {
+    border-color: var(--color-subtle);
+  }
+}

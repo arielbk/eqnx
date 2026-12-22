@@ -20,6 +20,7 @@
 /* The page sits one step darker than the app, so its pieces read as surfaces. */
 :root {
   --site-bg: #0b1015;
+  --site-stage: #1d2730;
   --site-gutter: 20px;
   @media (width >= 768px) {
     --site-gutter: 40px;

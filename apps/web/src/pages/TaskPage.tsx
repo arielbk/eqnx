@@ -31,7 +31,7 @@ import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
 import { DocViewer } from "../components/DocViewer.tsx";
 import { DocList } from "../components/DocList.tsx";
-import { useExit, usePanel, useSlideOnShift } from "../lib/motion.ts";
+import { layoutHeight, useExit, usePanel, useSlideOnShift } from "../lib/motion.ts";
 import {
   useDesktopRail,
   useDocLayout,
@@ -800,7 +800,7 @@ function SessionRow({
                 label="Resume"
                 copyLabel="Copy resume command"
                 value={command}
-                className="h-6 w-16 justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
+                className="h-6 w-[52px] justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
               />
             </span>
           )}
@@ -891,7 +891,7 @@ function sessionHeaderHeight(row: HTMLElement): number {
   const header = row.querySelector<HTMLElement>("[data-session-header]")!;
   const title = row.querySelector<HTMLElement>("[data-session-title]")!;
   title.style.whiteSpace = "nowrap";
-  const { height } = header.getBoundingClientRect();
+  const height = layoutHeight(header);
   title.style.whiteSpace = "";
   return height;
 }

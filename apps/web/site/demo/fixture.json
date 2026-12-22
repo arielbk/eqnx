@@ -61,9 +61,9 @@
         "createdAt": "2026-07-02T09:41:33.564Z",
         "session": {
           "id": "8e616e66-d38f-4b9e-9843-5c8b1ae6d711",
-          "transcriptPath": "claude:8e616e66-d38f-4b9e-9843-5c8b1ae6d711",
-          "tool": "claude",
-          "model": "claude-fable-5",
+          "transcriptPath": "cursor:8e616e66-d38f-4b9e-9843-5c8b1ae6d711",
+          "tool": "cursor",
+          "model": "composer-1",
           "title": "Slice the wizard into a task DAG",
           "taskId": "eebab97e-4693-4a87-8a19-b47ff6c4a345",
           "parentSessionId": null,
@@ -91,9 +91,9 @@
         "createdAt": "2026-07-02T09:41:33.564Z",
         "session": {
           "id": "8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-e41f9c",
-          "transcriptPath": "claude:8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-e41f9c",
-          "tool": "claude",
-          "model": "claude-haiku-4-5-20251001",
+          "transcriptPath": "cursor:8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-e41f9c",
+          "tool": "cursor",
+          "model": "composer-1",
           "title": "Explore checkout call sites",
           "taskId": "eebab97e-4693-4a87-8a19-b47ff6c4a345",
           "parentSessionId": "8e616e66-d38f-4b9e-9843-5c8b1ae6d711",
@@ -134,9 +134,9 @@
         "createdAt": "2026-07-02T10:41:33.564Z",
         "session": {
           "id": "8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-b8a2d0",
-          "transcriptPath": "claude:8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-b8a2d0",
-          "tool": "claude",
-          "model": "claude-sonnet-5",
+          "transcriptPath": "cursor:8e616e66-d38f-4b9e-9843-5c8b1ae6d711:subagent:agent-b8a2d0",
+          "tool": "cursor",
+          "model": "composer-1",
           "title": "Map cart state dependencies",
           "taskId": "eebab97e-4693-4a87-8a19-b47ff6c4a345",
           "parentSessionId": "8e616e66-d38f-4b9e-9843-5c8b1ae6d711",
@@ -286,7 +286,7 @@
         "Should abandonment-telemetry land before the 50% rollout stage?"
       ],
       "summary": "Checkout wizard: state machine landed, payment step next",
-      "nextStep": "<p>Build the payment-step slice: Stripe Elements confirm flow against the existing /api/checkout/payment-intent route, with the no-recreate-on-remount guard from handoff-2026-07-03.md.</p>"
+      "nextStep": "<p>Build the payment step: take the card with Stripe, and never charge twice if the page reloads.</p>"
     },
     "stateUpdatedAt": "2026-07-06T14:41:33.564Z",
     "stateAuthor": {
