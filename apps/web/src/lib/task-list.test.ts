@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { TaskSummary, TokenTotals } from "@trace/core";
 import {
-  buildSubtitle,
   byActivityDesc,
   filterByProjectSlug,
   getProjectCounts,
+  groupByArchivedMonth,
+  groupByProject,
+  groupByRecency,
   partitionPinned,
   visibleTasks,
 } from "./task-list.ts";
@@ -111,9 +113,10 @@ describe("filterByProjectSlug", () => {
       }),
     ];
 
-    expect(
-      filterByProjectSlug(tasks, "alpha").map((task) => task.id),
-    ).toEqual(["main", "worktree"]);
+    expect(filterByProjectSlug(tasks, "alpha").map((task) => task.id)).toEqual([
+      "main",
+      "worktree",
+    ]);
   });
 });
 
@@ -214,22 +217,79 @@ describe("byActivityDesc", () => {
   });
 });
 
-describe("buildSubtitle", () => {
-  test("shows singular 'task' for count 1", () => {
-    expect(buildSubtitle(1, 0)).toContain("1 task");
-    expect(buildSubtitle(1, 0)).not.toContain("1 tasks");
+describe("groupByArchivedMonth", () => {
+  test("groups by archive month, not last activity, latest first", () => {
+    const archived = (id: string, year: number, month: number, day: number) =>
+      summary({ id, archivedAt: new Date(year, month, day, 12).toISOString() });
+    expect(
+      groupByArchivedMonth([
+        archived("june-early", 2026, 5, 2),
+        archived("december", 2026, 11, 1),
+        archived("june-late", 2026, 5, 20),
+        archived("last-june", 2025, 5, 20),
+        summary({ id: "open" }),
+      ]).map((g) => [g.label, g.tasks.map((t) => t.id)]),
+    ).toEqual([
+      ["December 2026", ["december"]],
+      ["June 2026", ["june-late", "june-early"]],
+      ["June 2025", ["last-june"]],
+    ]);
+  });
+});
+
+describe("groupByRecency", () => {
+  test("splits on calendar days and drops empty groups", () => {
+    const now = new Date(2026, 5, 10, 9);
+    const at = (day: number, hour: number) =>
+      new Date(2026, 5, day, hour).toISOString();
+    const groups = groupByRecency(
+      [
+        summary({ id: "today", lastActivityAt: at(10, 0) }),
+        summary({ id: "yesterday", lastActivityAt: at(9, 23) }),
+        summary({ id: "six-days", lastActivityAt: at(4, 0) }),
+        summary({ id: "seven-days", lastActivityAt: at(3, 23) }),
+      ],
+      now,
+    );
+    expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
+      ["today", ["today"]],
+      ["week", ["yesterday", "six-days"]],
+      ["earlier", ["seven-days"]],
+    ]);
+  });
+});
+
+describe("groupByProject", () => {
+  const task = (id: string, project: string, day: number, inputTokens = 0) =>
+    summary({
+      id,
+      projectId: project,
+      projectSlug: project,
+      lastActivityAt: new Date(2026, 0, day).toISOString(),
+      tokenTotals: { ...tokens(0), inputTokens },
+    });
+
+  test("orders by latest activity, sums tokens, and merges single-task projects last", () => {
+    const groups = groupByProject([
+      task("a1", "a", 1, 100),
+      task("b1", "b", 2),
+      task("a2", "a", 3, 50),
+      task("b2", "b", 4),
+      task("c1", "c", 9),
+      task("d1", "d", 5),
+    ]);
+    expect(
+      groups.map((g) => [g.projectSlug, g.tasks.map((t) => t.id)]),
+    ).toEqual([
+      ["b", ["b2", "b1"]],
+      ["a", ["a2", "a1"]],
+      [null, ["c1", "d1"]],
+    ]);
+    expect(groups[1]?.freshTokens).toBe(150);
   });
 
-  test("shows plural 'tasks' for count > 1", () => {
-    expect(buildSubtitle(3, 0)).toContain("3 tasks");
-  });
-
-  test("omits archived-hidden segment when count is zero", () => {
-    expect(buildSubtitle(2, 0)).not.toContain("archived hidden");
-  });
-
-  test("includes archived-hidden segment when count > 0", () => {
-    expect(buildSubtitle(2, 5)).toContain("5 archived hidden");
+  test("a lone single-task project stays an ordinary group", () => {
+    expect(groupByProject([task("a1", "a", 1)])[0]?.projectSlug).toBe("a");
   });
 });
 

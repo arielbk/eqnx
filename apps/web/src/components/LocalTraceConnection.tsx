@@ -1,4 +1,4 @@
-import { Cable, Check, Loader2, TriangleAlert } from "lucide-react";
+import { Cable } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -13,9 +13,20 @@ import {
 } from "@trace/core/browser";
 import { HttpError, useTraceDataSource } from "../lib/trace-data-source.ts";
 import { useConnectionHealth } from "../lib/connection-recovery.ts";
-import { BrowserPairing, SetupInstructions } from "./BrowserPairing.tsx";
-import { AppHeader } from "./AppHeader.tsx";
+import { BrowserPairing } from "./BrowserPairing.tsx";
+import {
+  ActionRow,
+  ConnectIntro,
+  ConnectShell,
+  FirstVisitView,
+  NotRunningView,
+  TerminalBlock,
+  TextAction,
+  UnsupportedBrowserView,
+} from "./ConnectViews.tsx";
+import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import { StepFade } from "./ui/StepFade.tsx";
 
 type ConnectionState =
   | { phase: "idle" }
@@ -25,10 +36,14 @@ type ConnectionState =
 
 export type ConnectionFailure = {
   kind: "unavailable" | "unpaired" | "blocked" | "incompatible";
-  /** The uppercase eyebrow above the headline, in the board's section voice. */
+  /** The short line above the headline. */
   eyebrow: string;
   title: string;
   description: string;
+  /** For an incompatible EQNX: whether updating it on the Mac is the fix. */
+  action?: "update";
+  /** Quiet mono detail beside "Check again", such as the versions involved. */
+  detail?: string;
 };
 
 export function supportsLocalTraceBridge(userAgent: string): boolean {
@@ -48,23 +63,32 @@ export function validateTraceConnection(
   ) {
     return {
       kind: "incompatible",
-      eyebrow: "Incompatible",
-      title: "This EQNX connection isn’t compatible",
-      description:
-        "The service on this device did not return a valid EQNX handshake. Update EQNX, then try again.",
+      eyebrow: "Update needed",
+      title: "Something on this Mac answered, but not as EQNX.",
+      description: "Update EQNX and run setup again, then check again.",
+      action: "update",
     };
   }
 
   if (connection.protocolVersion !== TRACE_PROTOCOL_VERSION) {
-    return {
-      kind: "incompatible",
-      eyebrow: "Incompatible",
-      title: "EQNX needs an update",
-      description:
-        connection.protocolVersion < TRACE_PROTOCOL_VERSION
-          ? "The EQNX version on this device is too old for this site. Update EQNX, restart it, then try again."
-          : "The EQNX version on this device uses a newer connection protocol than this site supports. Reload this site and try again.",
-    };
+    const detail = `this Mac speaks v${connection.protocolVersion} · site needs v${TRACE_PROTOCOL_VERSION}`;
+    return connection.protocolVersion < TRACE_PROTOCOL_VERSION
+      ? {
+          kind: "incompatible",
+          eyebrow: "Update needed",
+          title: "EQNX on this Mac is older than this site.",
+          description: "Update it, then run setup again to restart it.",
+          action: "update",
+          detail,
+        }
+      : {
+          kind: "incompatible",
+          eyebrow: "Reload needed",
+          title: "This site is older than EQNX on this Mac.",
+          description:
+            "Reload this page to pick up the latest site, then check again.",
+          detail,
+        };
   }
 
   return null;
@@ -88,32 +112,20 @@ export function connectionFailure(error: unknown): ConnectionFailure {
     return {
       kind: "blocked",
       eyebrow: "Blocked",
-      title: "EQNX blocked this site",
+      title: "EQNX on this Mac doesn’t let this site in.",
       description:
-        "This hosted address is not allowed to read EQNX on this device. Update or restart EQNX, then try again.",
+        "It only answers the sites it was set up for. Run setup again from this address, then check again.",
     };
   }
 
   return {
     kind: "unavailable",
-    eyebrow: "Not reachable",
-    title: "EQNX isn’t reachable",
+    eyebrow: "EQNX isn’t running on this Mac",
+    title: "Connect this browser to EQNX on your Mac.",
     description:
-      "Make sure EQNX is running on this device. If your browser asks for local-network access, allow it, then try again.",
+      "Make sure EQNX is running on this Mac. If your browser asks for local-network access, allow it, then check again.",
   };
 }
-
-/**
- * The one page-level primary on the hosted board. It wears the same accent-soft
- * weight the account popover's primary uses rather than a filled accent button:
- * a solid accent block appears nowhere else in the board and read as a
- * different product sitting on the same page.
- */
-const PRIMARY_ACTION =
-  "inline-flex min-h-9 items-center justify-center gap-2 rounded-control border border-transparent bg-accent-soft px-4 py-2 text-caption font-semibold text-accent transition-colors cursor-pointer hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60";
-
-/** Section eyebrow, the board's heading for every block above a body. */
-const EYEBROW = "m-0 text-xs font-bold uppercase tracking-widest";
 
 /**
  * The gate in front of the hosted board: it explains the local connection, asks
@@ -142,6 +154,22 @@ export function LocalTraceConnection({
       : `TRACE_WEB_ORIGIN='${window.location.origin.replaceAll("'", "'\\''")}' eqnx setup`;
 
   const attemptedAutomaticConnection = useRef(false);
+  // The first visit waits for "Request access" so the browser's local-network
+  // prompt answers a click, unless that permission is already granted.
+  const [requested, setRequested] = useState(false);
+  useEffect(() => {
+    if (!supported) return;
+    let cancelled = false;
+    navigator.permissions
+      ?.query({ name: "local-network-access" as PermissionName })
+      .then((status) => {
+        if (!cancelled && status.state === "granted") setRequested(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [supported]);
   const handleConnect = useCallback(async () => {
     attemptedAutomaticConnection.current = true;
     setState({ phase: "connecting" });
@@ -194,91 +222,57 @@ export function LocalTraceConnection({
 
   if (state.phase === "connected") return children;
 
-  const failure =
-    !supported && state.phase === "idle"
-      ? {
-          kind: "incompatible" as const,
-          eyebrow: "Unsupported browser",
-          title: "This browser isn’t supported yet",
-          description:
-            "Use a current desktop version of Chrome or Firefox to connect to EQNX on this device.",
-        }
-      : state.phase === "failed" && state.failure.kind !== "unpaired"
-        ? state.failure
-        : null;
+  let view: ReactNode;
+  if (!supported) {
+    view = <UnsupportedBrowserView />;
+  } else if (state.phase === "failed" && state.failure.kind === "unavailable") {
+    view = (
+      <NotRunningView setupCommand={setupCommand} onRetry={handleConnect} />
+    );
+  } else if (state.phase === "failed" && state.failure.kind !== "unpaired") {
+    const { failure } = state;
+    const updating =
+      failure.kind === "incompatible" && failure.action === "update";
+    view = (
+      <StepFade name={failure.title}>
+        <ConnectIntro
+          eyebrow={failure.eyebrow}
+          tone="warn"
+          title={failure.title}
+          description={failure.description}
+        />
+        {failure.kind === "blocked" || updating ? (
+          <TerminalBlock
+            commands={
+              updating
+                ? ["npm install -g @eqnx/cli@latest", "eqnx setup"]
+                : [setupCommand]
+            }
+          />
+        ) : null}
+        <ActionRow detail={failure.detail ?? origin}>
+          <TextAction onClick={() => void handleConnect()}>
+            Check again
+          </TextAction>
+        </ActionRow>
+      </StepFade>
+    );
+  } else if (state.phase === "connecting") {
+    view = <FirstVisitView checking onRequestAccess={() => {}} />;
+  } else if (state.phase === "failed" || requested) {
+    // A rejected credential (401) or a fresh request both go to pairing.
+    view = (
+      <BrowserPairing
+        source={source}
+        onApproved={handleConnect}
+        setupCommand={setupCommand}
+      />
+    );
+  } else {
+    view = <FirstVisitView onRequestAccess={() => setRequested(true)} />;
+  }
 
-  return (
-    <main className="max-w-app mx-auto min-h-screen px-5 pb-16">
-      <AppHeader bordered={false} showAccount={false} />
-      <div className="pt-7 pb-header-y">
-        <h2
-          className={`${EYEBROW} inline-flex items-center gap-1.5 ${
-            failure ? "text-warning" : "text-accent"
-          }`}
-        >
-          {failure ? (
-            <TriangleAlert size={12} aria-hidden="true" />
-          ) : (
-            <Cable size={12} aria-hidden="true" />
-          )}
-          {failure?.eyebrow ?? "Local connection"}
-        </h2>
-        <div aria-live="polite" aria-atomic="true">
-          <h1 className="mt-3 mb-0 max-w-[34ch] text-page-title font-extrabold text-balance">
-            {failure?.title ?? "Connect to EQNX on this device"}
-          </h1>
-          <p className="mt-subtitle-top mb-0 max-w-row-description text-caption leading-relaxed text-text-muted">
-            {failure?.description ??
-              "Connect to the EQNX service on this device, then sign in to recover your synced work."}
-          </p>
-        </div>
-      </div>
-
-      {supported ? (
-        <div className="flex flex-col items-start gap-3">
-          {state.phase === "connecting" ? (
-            <p
-              role="status"
-              className="m-0 inline-flex items-center gap-2 text-caption text-text-muted"
-            >
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-              Connecting to EQNX…
-            </p>
-          ) : failure ? (
-            <>
-              {failure.kind === "unavailable" ? <SetupInstructions command={setupCommand} /> : null}
-              <button
-                type="button"
-                className={PRIMARY_ACTION}
-                onClick={() => void handleConnect()}
-              >
-                <Cable size={14} aria-hidden="true" />
-                Try again
-              </button>
-              {origin ? (
-                <p
-                  data-testid="connection-origin"
-                  className="m-0 font-mono text-crumb text-text-muted"
-                >
-                  {origin}
-                </p>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <BrowserPairing source={source} onApproved={handleConnect} setupCommand={setupCommand} />
-              <p className="m-0 max-w-row-description text-meta leading-relaxed text-text-muted">
-                If your browser asks for local-network access, allow it to
-                continue.
-              </p>
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {!failure ? <ConnectionScope /> : null}
-    </main>
-  );
+  return <ConnectShell>{view}</ConnectShell>;
 }
 
 /** The loopback address a local source is pointed at, for display only. */
@@ -286,85 +280,6 @@ function bridgeOrigin(source: { key: string }): string | undefined {
   return source.key.startsWith("local:")
     ? source.key.slice("local:".length)
     : undefined;
-}
-
-/**
- * What the connection is and is not, in the two-column shape the task page uses
- * for its context and next step. The right column exists because the hosted
- * board's allowlist is genuinely narrower than the local one, and a viewer who
- * learns that here does not go looking for an export button later.
- */
-function ConnectionScope() {
-  const { capabilities } = useTraceDataSource();
-
-  return (
-    <section
-      data-testid="connection-scope"
-      className="content-bleed mt-9 bg-surface py-6"
-    >
-      <div className="grid grid-cols-1 gap-y-7 md:grid-cols-2 md:gap-x-12">
-        <div>
-          <h3 className={`${EYEBROW} mb-3 tracking-wide text-text-muted`}>
-            From this site
-          </h3>
-          <ul className="m-0 flex flex-col gap-2 p-0">
-            <ScopeItem available>
-              Browse tasks, timelines, and documents
-            </ScopeItem>
-            <ScopeItem available={capabilities.taskMutations}>
-              Pin, unpin, archive, and restore tasks
-            </ScopeItem>
-          </ul>
-        </div>
-        <div>
-          <h3 className={`${EYEBROW} mb-3 tracking-wide text-text-muted`}>
-            Stays on this device
-          </h3>
-          <ul className="m-0 flex flex-col gap-2 p-0">
-            <ScopeItem available={capabilities.docEdits}>
-              Editing a document’s checkboxes
-            </ScopeItem>
-            <ScopeItem available={capabilities.taskExports}>
-              Exporting tasks and transcripts
-            </ScopeItem>
-            <ScopeItem available={capabilities.account}>
-              Account and Cloud Sync settings
-            </ScopeItem>
-          </ul>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/**
- * One capability line. An available one is checked in accent; a withheld one
- * keeps the same row but drops to a muted dot, so the two columns read as one
- * list of the same shape rather than a promise beside a warning.
- */
-function ScopeItem({
-  available = false,
-  children,
-}: {
-  available?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <li
-      data-available={available}
-      className="flex items-center gap-2 font-mono text-crumb text-text-muted"
-    >
-      {available ? (
-        <Check size={13} className="shrink-0 text-accent" aria-hidden="true" />
-      ) : (
-        <span
-          className="size-1.5 shrink-0 rounded-full bg-border-strong"
-          aria-hidden="true"
-        />
-      )}
-      <span>{children}</span>
-    </li>
-  );
 }
 
 /**
@@ -391,7 +306,7 @@ export function LocalConnectionBadge() {
   return (
     <Dropdown>
       <DropdownTrigger
-        className="relative inline-flex items-center justify-center size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong transition-colors cursor-pointer"
+        className="t-control relative inline-flex items-center justify-center size-8 rounded-full border border-border bg-surface text-text hover:text-accent hover:border-border-strong cursor-pointer"
         aria-label={`Connection — ${connected ? "connected to EQNX on this device" : statusLabel.toLowerCase()}`}
         data-connection-state={connected ? "connected" : status}
       >
@@ -399,7 +314,6 @@ export function LocalConnectionBadge() {
       </DropdownTrigger>
       <DropdownContent
         aria-label="Connection"
-        origin="top-right"
         align="end"
         sideOffset={8}
         className="w-64 text-caption text-text"
@@ -435,6 +349,10 @@ export function LocalConnectionBadge() {
               loaded information.
             </span>
           ) : null}
+        </div>
+        <div className="flex flex-col gap-1.5 border-t border-border-subtle px-3 py-2.5">
+          <p className="m-0 text-meta text-text-muted">Theme</p>
+          <ThemeSwitch />
         </div>
       </DropdownContent>
     </Dropdown>

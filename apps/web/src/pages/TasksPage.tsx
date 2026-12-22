@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   useArchiveTask,
   useDismissArchiveSuggestion,
@@ -7,7 +7,7 @@ import {
   useUnarchiveTask,
   useUnpinTask,
 } from "../lib/api.ts";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { TaskSummary } from "@trace/core/browser";
 import {
   Command,
@@ -17,6 +17,8 @@ import {
   CommandList,
 } from "cmdk";
 import { AppHeader } from "../components/AppHeader.tsx";
+import { ProjectMenu } from "../components/ProjectMenu.tsx";
+import { FirstTask } from "../components/FirstTask.tsx";
 import { TaskRow } from "../components/TaskRow.tsx";
 import { CheckIcon } from "../components/icons.tsx";
 import { LocalConnectionBadge } from "../components/LocalTraceConnection.tsx";
@@ -29,40 +31,63 @@ import {
   DropdownContent,
   DropdownTrigger,
 } from "../components/ui/Dropdown.tsx";
-import { Switch } from "../components/ui/Switch.tsx";
+import { formatLaneTokens } from "../format.ts";
 import { cn } from "../lib/utils.ts";
+import { useRowShift } from "../lib/use-row-shift.ts";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import {
-  buildSubtitle,
   filterByProjectSlug,
   getProjectCounts,
-  partitionPinned,
+  groupByArchivedMonth,
+  groupByProject,
+  groupByRecency,
+  isWithinWeek,
   type ProjectCount,
+  type TaskView,
   visibleTasks,
 } from "../lib/task-list.ts";
 
-export function TasksPage() {
+export function TasksPage({ archived = false }: { archived?: boolean }) {
+  const tasksQuery = useTasks();
+  return <TasksView archived={archived} tasksQuery={tasksQuery} />;
+}
+
+export function TasksView({
+  archived = false,
+  tasksQuery,
+}: {
+  archived?: boolean;
+  tasksQuery: ReturnType<typeof useTasks>;
+}) {
   const source = useTraceDataSource();
   const readOnly = !source.capabilities.taskMutations;
   const showAccount = source.capabilities.account;
-  const tasksQuery = useTasks();
+  const desktop = useDesktopRail();
   const archiveMutation = useArchiveTask();
   const unarchiveMutation = useUnarchiveTask();
   const pinMutation = usePinTask();
   const unpinMutation = useUnpinTask();
   const dismissSuggestionMutation = useDismissArchiveSuggestion();
-  const [showArchived, setShowArchived] = useState(false);
+  const [query, setQuery] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedProjectSlug = searchParams.get("project");
 
-  function setSelectedProject(projectSlug: string | null) {
+  // Only the full directory has more than one project to group by.
+  const canGroupByProject = !archived && !selectedProjectSlug;
+  const view: TaskView =
+    canGroupByProject && searchParams.get("view") === "projects"
+      ? "projects"
+      : "recent";
+
+  function setParam(name: string, value: string | null) {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (projectSlug) {
-          next.set("project", projectSlug);
+        if (value) {
+          next.set(name, value);
         } else {
-          next.delete("project");
+          next.delete(name);
         }
         return next;
       },
@@ -72,20 +97,33 @@ export function TasksPage() {
 
   const reveal = useSkeletonReveal(!tasksQuery.isPending);
   const tasks = tasksQuery.data ?? [];
-  const projects = getProjectCounts(tasks);
+  const failed = tasksQuery.isError && !tasksQuery.data;
+  const firstRun =
+    reveal.showContent &&
+    tasksQuery.isSuccess &&
+    tasks.length === 0 &&
+    !archived &&
+    !selectedProjectSlug;
+  const [sawFirstRun, setSawFirstRun] = useState(firstRun);
+  if (firstRun && !sawFirstRun) setSawFirstRun(true);
 
-  const visibleByArchive = visibleTasks(tasks, { showArchived });
-  const displayedTasks = filterByProjectSlug(
-    visibleByArchive,
+  const openTasks = visibleTasks(tasks);
+  const archivedTasks = tasks.filter((task) => task.archivedAt !== null);
+  const projects = getProjectCounts(archived ? archivedTasks : openTasks);
+  const openInScope = filterByProjectSlug(openTasks, selectedProjectSlug);
+  const archivedInScope = filterByProjectSlug(
+    archivedTasks,
     selectedProjectSlug,
   );
-  const archivedHidden = showArchived
-    ? 0
-    : filterByProjectSlug(tasks, selectedProjectSlug).filter(
-        (t) => t.archivedAt !== null,
-      ).length;
-  const crumb = selectedProjectSlug ?? "all projects";
-  const subtitle = buildSubtitle(displayedTasks.length, archivedHidden);
+  const needle = archived ? query.trim().toLowerCase() : "";
+  const scoped = archived ? archivedInScope : openInScope;
+  const displayedTasks = needle
+    ? scoped.filter((task) =>
+        [task.title, task.projectSlug, task.description, task.nextStep].some(
+          (field) => field?.toLowerCase().includes(needle),
+        ),
+      )
+    : scoped;
 
   async function handleArchive(task: TaskSummary): Promise<void> {
     await archiveMutation.mutateAsync(task.slug);
@@ -105,89 +143,210 @@ export function TasksPage() {
     await dismissSuggestionMutation.mutateAsync(task.slug);
   }
 
-  return (
-    <main className="max-w-app mx-auto px-5 pb-16">
-      <AppHeader
-        project={crumb}
-        bordered={false}
-        aside={showAccount ? undefined : <LocalConnectionBadge />}
-        showAccount={showAccount}
-      />
-      <div className="pt-7 pb-header-y">
-        <h1 className="m-0 text-page-title font-extrabold">Tasks</h1>
-        {reveal.showContent ? (
-          <p className="mt-subtitle-top mb-0 text-text-muted text-caption">
-            {subtitle}
-          </p>
-        ) : (
-          <span
-            className="t-skel-bar mt-subtitle-top block h-3.5 w-44"
-            aria-hidden="true"
+  const header = (
+    <AppHeader
+      project={archived ? "archived" : undefined}
+      bordered={false}
+      aside={
+        <>
+          {showAccount ? null : <LocalConnectionBadge />}
+          {/* Phones only: desktops get TopBar, and the project menu sits
+              beside the view toggle. */}
+          <ProjectFilter
+            projects={projects}
+            selectedProjectSlug={selectedProjectSlug}
+            onProjectChange={(slug) => setParam("project", slug)}
           />
-        )}
-      </div>
-      {reveal.showContent ? (
-        <FilterBar
-          projects={projects}
-          selectedProjectSlug={selectedProjectSlug}
-          onProjectChange={setSelectedProject}
-          showArchived={showArchived}
-          onShowArchivedChange={setShowArchived}
-          triggerCount={displayedTasks.length}
-        />
-      ) : (
+        </>
+      }
+      showAccount={showAccount}
+    />
+  );
+
+  if (firstRun) {
+    return (
+      <main className="px-5 md:px-14">
+        {header}
+        <FirstTask />
+      </main>
+    );
+  }
+
+  const emptyBoard = tasksQuery.isSuccess && tasks.length === 0;
+
+  return (
+    <main className="mx-auto max-w-[972px] px-5 pb-16 md:px-14">
+      {header}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pt-5 md:pt-12">
         <div
-          className="flex items-center gap-3 flex-wrap pb-3"
-          aria-hidden="true"
+          className={cn(
+            "t-skel flex flex-wrap items-baseline gap-x-3.5",
+            reveal.revealing && "is-revealed",
+          )}
         >
-          <span className="t-skel-bar h-8 w-32 rounded-control" />
-          <span className="t-skel-bar h-5 w-28 rounded-full ml-auto" />
+          <h1 className="m-0 text-list-title leading-[38px] font-bold tracking-[-0.02em] text-heading wrap-anywhere">
+            {selectedProjectSlug ?? (archived ? "Archived" : "Tasks")}
+          </h1>
+          {failed ? null : reveal.showContent ? (
+            <p
+              className="t-skel-content m-0 text-caption text-subtle"
+              aria-live="polite"
+            >
+              <Summary
+                archived={archived}
+                view={view}
+                shown={displayedTasks.length}
+                open={openInScope.length}
+                archivedCount={archivedInScope.length}
+                projectCount={projects.length}
+                search={
+                  selectedProjectSlug
+                    ? `?project=${encodeURIComponent(selectedProjectSlug)}`
+                    : ""
+                }
+              />
+            </p>
+          ) : (
+            <span className="t-skel-bar block h-3.5 w-36" aria-hidden="true" />
+          )}
         </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+          {desktop && !emptyBoard && (
+            <ProjectMenu
+              tasks={openTasks}
+              archivedCount={archivedTasks.length}
+            />
+          )}
+          {archived ? (
+            <input
+              type="search"
+              aria-label="Search archived tasks"
+              placeholder="Search archived…"
+              className="h-8 w-full min-w-0 rounded-md border border-border bg-panel px-3 text-caption placeholder:text-text-muted focus-visible:outline-highlight sm:w-56"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          ) : canGroupByProject ? (
+            <ViewToggle
+              view={view}
+              onViewChange={(next) =>
+                setParam("view", next === "projects" ? next : null)
+              }
+            />
+          ) : null}
+        </div>
+      </div>
+      {failed ? (
+        <p role="alert" className="mt-6 text-text-muted text-caption">
+          Couldn’t load tasks.{" "}
+          <button
+            type="button"
+            className="cursor-pointer text-highlight"
+            onClick={() => void tasksQuery.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
+      {!failed && (
+        <SkeletonReveal state={reveal} skeleton={<TaskListSkeleton />}>
+          <TaskList
+            tasks={displayedTasks}
+            view={archived ? "archived" : view}
+            showProject={!selectedProjectSlug}
+            onArchive={readOnly ? undefined : handleArchive}
+            onUnarchive={readOnly ? undefined : handleUnarchive}
+            onPin={readOnly ? undefined : handlePin}
+            onUnpin={readOnly ? undefined : handleUnpin}
+            onDismissArchiveSuggestion={
+              readOnly ? undefined : handleDismissArchiveSuggestion
+            }
+            readOnly={readOnly}
+            linkToDetail={source.capabilities.taskDetails}
+            className={sawFirstRun ? "first-task-enter" : undefined}
+          />
+        </SkeletonReveal>
       )}
-      <SkeletonReveal state={reveal} skeleton={<TaskListSkeleton />}>
-        <TaskList
-          tasks={displayedTasks}
-          onArchive={readOnly ? undefined : handleArchive}
-          onUnarchive={readOnly ? undefined : handleUnarchive}
-          onPin={readOnly ? undefined : handlePin}
-          onUnpin={readOnly ? undefined : handleUnpin}
-          onDismissArchiveSuggestion={
-            readOnly ? undefined : handleDismissArchiveSuggestion
-          }
-          readOnly={readOnly}
-          linkToDetail={source.capabilities.taskDetails}
-          hiddenArchivedCount={archivedHidden}
-          collapseOnArchive={!showArchived}
-        />
-      </SkeletonReveal>
     </main>
+  );
+}
+
+function Summary({
+  archived,
+  view,
+  shown,
+  open,
+  archivedCount,
+  projectCount,
+  search,
+}: {
+  archived: boolean;
+  view: TaskView;
+  shown: number;
+  open: number;
+  archivedCount: number;
+  projectCount: number;
+  /** Carries the project filter across to the other list. */
+  search: string;
+}) {
+  const link =
+    "text-inherit no-underline hover:text-heading hover:underline underline-offset-2";
+  if (archived) {
+    return (
+      <>
+        {shown} archived ·{" "}
+        <Link className={link} to={`/tasks${search}`}>
+          {open} open
+        </Link>
+      </>
+    );
+  }
+  if (view === "projects") {
+    return `${open} open across ${projectCount} ${projectCount === 1 ? "project" : "projects"}`;
+  }
+  return (
+    <>
+      {open} open
+      {archivedCount > 0 && (
+        <>
+          {" · "}
+          <Link className={link} to={`/archived${search}`}>
+            {archivedCount} archived
+          </Link>
+        </>
+      )}
+    </>
   );
 }
 
 function TaskListSkeleton() {
   return (
-    <ul className="flex flex-col pt-1 m-0 p-0 list-none">
-      {Array.from({ length: 6 }, (_, i) => (
-        <li
-          key={i}
-          className="task-row-skeleton flex items-center gap-row-gap px-3 -mx-3 py-row-y"
-        >
-          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-            <span className="t-skel-bar h-4 w-56 max-w-full" />
-            <span className="t-skel-bar h-3 w-32" />
-          </div>
-          <div className="flex w-row-meta flex-shrink-0 flex-col items-end gap-1.5">
-            <span className="t-skel-bar h-3 w-16" />
-            <span className="t-skel-bar h-3 w-12" />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="pt-9">
+      <span className="t-skel-bar mb-1.5 block h-4 w-14" />
+      <ul className="flex flex-col m-0 p-0 list-none">
+        {Array.from({ length: 6 }, (_, i) => (
+          <li
+            key={i}
+            className="task-row-skeleton flex items-start gap-5 border-t border-row-rule py-[11px]"
+          >
+            <div className="flex-1 min-w-0 flex flex-col gap-[3px]">
+              <span className="t-skel-bar h-5 w-56 max-w-full" />
+              <span className="t-skel-bar h-[18px] w-80 max-w-full" />
+            </div>
+            <span className="t-skel-bar my-1 h-3 w-lane-project flex-shrink-0 max-sm:hidden" />
+            <span className="t-skel-bar my-1 h-3 w-lane-tokens flex-shrink-0" />
+            <span className="t-skel-bar my-1 h-3 w-lane-time flex-shrink-0" />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 export function TaskList({
   tasks,
+  view = "recent",
+  showProject = true,
   onArchive,
   onUnarchive,
   onPin,
@@ -195,10 +354,12 @@ export function TaskList({
   onDismissArchiveSuggestion,
   readOnly = false,
   linkToDetail = true,
-  hiddenArchivedCount = 0,
-  collapseOnArchive = true,
+  className,
 }: {
   tasks: TaskSummary[];
+  view?: TaskView | "archived";
+  /** Off when every task shares one project, so the lane would repeat it. */
+  showProject?: boolean;
   onArchive?: (task: TaskSummary) => void | Promise<void>;
   onUnarchive?: (task: TaskSummary) => void | Promise<void>;
   onPin?: (task: TaskSummary) => void | Promise<void>;
@@ -206,15 +367,11 @@ export function TaskList({
   onDismissArchiveSuggestion?: (task: TaskSummary) => void | Promise<void>;
   readOnly?: boolean;
   linkToDetail?: boolean;
-  hiddenArchivedCount?: number;
-  /** False while archived tasks are shown, so archiving keeps the row. */
-  collapseOnArchive?: boolean;
+  className?: string;
 }) {
-  const { pinned, rest } = partitionPinned(tasks);
-
-  // Subtitle moved to the page title section; retain the prop so callers and
-  // tests that pass hiddenArchivedCount keep working.
-  void hiddenArchivedCount;
+  const now = new Date();
+  const listRef = useRef<HTMLDivElement>(null);
+  const shiftAfter = useRowShift(listRef, tasks);
 
   if (tasks.length === 0) {
     return (
@@ -224,53 +381,162 @@ export function TaskList({
     );
   }
 
-  function renderRows(rows: TaskSummary[]) {
-    return rows.map((task) => (
+  function renderRow(
+    task: TaskSummary,
+    layout: { compact: boolean; showProject: boolean; showPinnedTag?: boolean },
+  ) {
+    return (
       <TaskRow
         key={task.id}
         task={task}
         onArchive={readOnly ? undefined : onArchive}
         onUnarchive={readOnly ? undefined : onUnarchive}
-        onPin={readOnly ? undefined : onPin}
-        onUnpin={readOnly ? undefined : onUnpin}
+        onPin={readOnly ? undefined : shiftAfter(onPin)}
+        onUnpin={readOnly ? undefined : shiftAfter(onUnpin)}
         onDismissArchiveSuggestion={
           readOnly ? undefined : onDismissArchiveSuggestion
         }
         linkToDetail={linkToDetail}
-        collapseOnArchive={collapseOnArchive}
+        {...layout}
       />
-    ));
-  }
-
-  if (pinned.length === 0) {
-    return (
-      <ul className="flex flex-col pt-1 m-0 p-0 list-none">
-        {renderRows(rest)}
-      </ul>
     );
   }
 
-  return (
-    <>
-      <section className="task-list-pinned">
-        <h2 className="task-list-pinned-heading mt-4 mb-0 text-xs font-bold uppercase tracking-widest text-accent">
-          Pinned
-        </h2>
-        <ul className="flex flex-col mt-2 mx-0 mb-0 p-0 list-none">
-          {renderRows(pinned)}
-        </ul>
-      </section>
-      {rest.length > 0 && (
-        <section className="task-list-rest">
-          <h2 className="task-list-rest-heading mt-5 mb-0 text-xs font-bold uppercase tracking-widest text-accent">
-            Recent
-          </h2>
-          <ul className="flex flex-col mt-2 mx-0 mb-0 p-0 list-none">
-            {renderRows(rest)}
+  if (view === "projects") {
+    const groups = groupByProject(tasks).map((group) => {
+      const merged = group.projectSlug === null;
+      const count = group.tasks.length;
+      const noun = merged ? "project" : "task";
+      return (
+        <section key={group.key} className="task-list-project task-group">
+          <GroupHead groupKey={group.key}>
+            <div className="flex items-baseline gap-5 pb-2">
+              <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                <h2
+                  className={cn(
+                    "m-0 truncate text-row-compact font-semibold leading-5 text-heading",
+                    !merged && "font-mono",
+                  )}
+                >
+                  {merged ? "One-task projects" : group.projectSlug}
+                </h2>
+                <span className="flex-shrink-0 text-lane text-subtle">
+                  {count} {count === 1 ? noun : `${noun}s`}
+                </span>
+              </div>
+              <span
+                className="task-list-project-tokens w-lane-tokens flex-shrink-0 text-right font-mono text-meta tabular-nums text-subtle"
+                title="Total tokens (input + output)"
+              >
+                {formatLaneTokens(group.freshTokens)}
+              </span>
+              <span className="w-lane-time flex-shrink-0" aria-hidden="true" />
+            </div>
+          </GroupHead>
+          <ul className="flex flex-col m-0 p-0 list-none">
+            {group.tasks.map((task) =>
+              renderRow(task, {
+                compact: !isWithinWeek(task, now),
+                showProject: merged,
+                showPinnedTag: true,
+              }),
+            )}
           </ul>
         </section>
-      )}
-    </>
+      );
+    });
+    return (
+      <div ref={listRef} className={className}>
+        {groups}
+      </div>
+    );
+  }
+
+  const groups =
+    view === "archived"
+      ? groupByArchivedMonth(tasks)
+      : groupByRecency(tasks, now);
+  return (
+    <div ref={listRef} className={className}>
+      {groups.map((group) => (
+        <section
+          key={group.key}
+          className={`task-list-${group.key} task-group`}
+        >
+          <GroupHead groupKey={group.key}>
+            <h2 className="m-0 pb-1.5 text-lane font-medium leading-4 text-subtle">
+              {group.label}
+            </h2>
+          </GroupHead>
+          <ul className="flex flex-col m-0 p-0 list-none">
+            {group.tasks.map((task) =>
+              renderRow(task, {
+                compact: view === "archived" || group.key === "earlier",
+                showProject,
+              }),
+            )}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Collapses along with the group's last row; see `.task-group` in TaskRow.css. */
+function GroupHead({
+  groupKey,
+  children,
+}: {
+  groupKey: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="task-group-head t-row-collapse"
+      data-shift-key={`group:${groupKey}`}
+    >
+      <div className="t-row-collapse-inner">
+        <div className="pt-9">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+const VIEWS: { value: TaskView; label: string }[] = [
+  { value: "recent", label: "By date" },
+  { value: "projects", label: "By project" },
+];
+
+export function ViewToggle({
+  view,
+  onViewChange,
+}: {
+  view: TaskView;
+  onViewChange: (view: TaskView) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Group tasks by"
+      className="flex gap-0.5 rounded-md bg-segment-track p-[3px]"
+    >
+      {VIEWS.map(({ value, label }) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={view === value}
+          onClick={() => onViewChange(value)}
+          className={cn(
+            "t-control rounded-sm border-0 px-3 py-[5px] text-caption leading-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            view === value
+              ? "bg-segment-active font-medium text-heading"
+              : "bg-transparent text-text-muted hover:text-text",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -292,131 +558,86 @@ function ChevronDownIcon() {
   );
 }
 
-function FolderIcon() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--color-text-muted)"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    </svg>
-  );
-}
-
-export function FilterBar({
+export function ProjectFilter({
   projects,
   selectedProjectSlug,
   onProjectChange,
-  showArchived,
-  onShowArchivedChange,
-  triggerCount,
 }: {
   projects: ProjectCount[];
   selectedProjectSlug: string | null;
   onProjectChange: (projectSlug: string | null) => void;
-  showArchived: boolean;
-  onShowArchivedChange: (show: boolean) => void;
-  triggerCount?: number;
 }) {
   const selectedLabel = selectedProjectSlug ?? "All projects";
 
   return (
-    <div className="flex items-center gap-3 flex-wrap pb-3">
-      <Dropdown>
-        <DropdownTrigger
-          className="filter-bar-project-trigger inline-flex items-center gap-2 pl-3 pr-control-x py-filter-y rounded-control border border-border bg-surface text-text text-caption font-semibold cursor-pointer hover:bg-chip-bg"
-          aria-label={`Project filter: ${selectedLabel}`}
-        >
-          <FolderIcon />
-          <span>{selectedLabel}</span>
-          {typeof triggerCount === "number" && (
-            <span className="font-mono text-meta text-text-muted tabular-nums">
-              {triggerCount}
-            </span>
-          )}
-          <ChevronDownIcon />
-        </DropdownTrigger>
-        <DropdownContent className="filter-bar-project-popover w-56 p-1">
-          {({ close }) => (
-            <Command>
-              <CommandInput
-                className="w-full h-8 px-2 text-sm bg-transparent border-none outline-none placeholder:text-text-muted"
-                placeholder="Search projects..."
-              />
-              <CommandList className="max-h-48 overflow-y-auto">
-                <CommandEmpty className="py-2 text-sm text-center text-text-muted">
-                  No projects found.
-                </CommandEmpty>
+    <Dropdown>
+      <DropdownTrigger
+        className="filter-bar-project-trigger inline-flex min-w-0 items-center gap-1.5 border-0 bg-transparent p-1 text-caption text-text-muted cursor-pointer hover:text-heading"
+        aria-label={`Project filter: ${selectedLabel}`}
+      >
+        <span className="truncate">{selectedLabel}</span>
+        <ChevronDownIcon />
+      </DropdownTrigger>
+      <DropdownContent
+        align="end"
+        className="filter-bar-project-popover w-56 p-1"
+      >
+        {({ close }) => (
+          <Command>
+            <CommandInput
+              className="w-full h-8 px-2 text-sm bg-transparent border-none outline-none placeholder:text-text-muted"
+              placeholder="Search projects..."
+            />
+            <CommandList className="max-h-48 overflow-y-auto">
+              <CommandEmpty className="py-2 text-sm text-center text-text-muted">
+                No projects found.
+              </CommandEmpty>
+              <CommandItem
+                value="__all__"
+                className={cn(
+                  "filter-bar-all-projects flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer aria-selected:bg-chip-bg",
+                  selectedProjectSlug === null && "bg-accent-soft text-accent",
+                )}
+                onSelect={() => {
+                  onProjectChange(null);
+                  close();
+                }}
+              >
+                <span className="flex-1">All projects</span>
+                {selectedProjectSlug === null && <CheckIcon />}
+              </CommandItem>
+              {projects.map((project) => (
                 <CommandItem
-                  value="__all__"
+                  key={project.projectId}
+                  value={project.projectSlug}
                   className={cn(
-                    "filter-bar-all-projects flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer aria-selected:bg-chip-bg",
-                    selectedProjectSlug === null &&
+                    "filter-bar-project-item flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer aria-selected:bg-chip-bg",
+                    selectedProjectSlug === project.projectSlug &&
                       "bg-accent-soft text-accent",
                   )}
                   onSelect={() => {
-                    onProjectChange(null);
+                    onProjectChange(project.projectSlug);
                     close();
                   }}
                 >
-                  <span className="flex-1">All projects</span>
-                  {selectedProjectSlug === null && <CheckIcon />}
-                </CommandItem>
-                {projects.map((project) => (
-                  <CommandItem
-                    key={project.projectId}
-                    value={project.projectSlug}
+                  <span className="flex-1">{project.projectSlug}</span>
+                  <span
                     className={cn(
-                      "filter-bar-project-item flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer aria-selected:bg-chip-bg",
-                      selectedProjectSlug === project.projectSlug &&
-                        "bg-accent-soft text-accent",
+                      "tabular-nums",
+                      selectedProjectSlug === project.projectSlug
+                        ? "text-accent"
+                        : "text-text-muted",
                     )}
-                    onSelect={() => {
-                      onProjectChange(project.projectSlug);
-                      close();
-                    }}
                   >
-                    <span className="flex-1">{project.projectSlug}</span>
-                    <span
-                      className={cn(
-                        "tabular-nums",
-                        selectedProjectSlug === project.projectSlug
-                          ? "text-accent"
-                          : "text-text-muted",
-                      )}
-                    >
-                      {project.count}
-                    </span>
-                    {selectedProjectSlug === project.projectSlug && (
-                      <CheckIcon />
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandList>
-            </Command>
-          )}
-        </DropdownContent>
-      </Dropdown>
-
-      <label
-        htmlFor="show-archived-switch"
-        className="ml-auto inline-flex items-center gap-chip-gap text-text-muted text-crumb font-medium cursor-pointer select-none"
-      >
-        <Switch
-          id="show-archived-switch"
-          checked={showArchived}
-          onCheckedChange={onShowArchivedChange}
-          className="filter-bar-archived-switch"
-        />
-        Show archived
-      </label>
-    </div>
+                    {project.count}
+                  </span>
+                  {selectedProjectSlug === project.projectSlug && <CheckIcon />}
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        )}
+      </DropdownContent>
+    </Dropdown>
   );
 }

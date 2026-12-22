@@ -155,6 +155,58 @@ test("Export with transcripts confirms the sensitive choice before downloading",
   expect(await screen.findByText("Download started")).toBeInTheDocument();
 });
 
+test.each([
+  { option: "Export task", withTranscripts: false },
+  { option: "Export with transcripts", withTranscripts: true },
+])("$option lists missing documents before starting the download", async ({ option, withTranscripts }) => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(new Uint8Array([0x50, 0x4b]), { status: 200 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  stubExportDownload();
+  const createdAt = "2026-10-22T08:00:00.000Z";
+
+  render(
+    <TaskActionsMenu
+      taskRef="checkout"
+      isArchived={false}
+      timeline={{
+        items: [
+          {
+            type: "doc",
+            createdAt,
+            doc: { taskId: "task-1", path: "/docs/gone.md", createdAt },
+            sizeBytes: null,
+          },
+          {
+            type: "doc",
+            createdAt,
+            doc: { taskId: "task-1", path: "/docs/kept.md", createdAt },
+            sizeBytes: 0,
+          },
+        ],
+      }}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  await user.click(await screen.findByRole("button", { name: option }));
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog", { name: "Export 1 of 2 listed docs?" })).toBeVisible();
+  expect(screen.getByText("gone.md")).toBeVisible();
+  expect(screen.queryByText("kept.md")).not.toBeInTheDocument();
+  expect(Boolean(screen.queryByText(/machine identifiers/i))).toBe(withTranscripts);
+
+  await user.click(screen.getByRole("button", { name: "Export anyway" }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/tasks/checkout/export${withTranscripts ? "?transcripts=1" : ""}`,
+    ),
+  );
+});
+
 test("export reports progress while the task bundle is being prepared", async () => {
   const user = userEvent.setup();
   let resolveFetch!: (response: Response) => void;

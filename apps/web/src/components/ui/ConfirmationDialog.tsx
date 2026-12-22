@@ -1,11 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import type { ReactNode, RefObject } from "react";
+import { useExit } from "../../lib/motion.ts";
 import { cn } from "../../lib/utils.ts";
 
 /**
@@ -32,7 +27,7 @@ export function ConfirmationDialog({
   onConfirm: () => void;
   returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
-  const mounted = useModalMounted(open);
+  const { mounted } = useExit(open, "--modal-close-dur");
 
   if (!mounted) return null;
 
@@ -41,7 +36,13 @@ export function ConfirmationDialog({
       <DialogPrimitive.Portal forceMount>
         <DialogPrimitive.Overlay
           forceMount
-          className="fixed inset-0 z-[60] bg-black/50 opacity-0 transition-opacity duration-150 data-[state=open]:opacity-100 motion-reduce:transition-none"
+          className={cn(
+            "t-modal-overlay fixed inset-0 z-[60] bg-black/50",
+            !open && "is-closing",
+          )}
+          // Radix sets this inline, which would keep the page blocked until the
+          // fade is over.
+          style={{ pointerEvents: open ? "auto" : "none" }}
         />
         <DialogPrimitive.Content
           forceMount
@@ -77,14 +78,14 @@ export function ConfirmationDialog({
             <DialogPrimitive.Close asChild>
               <button
                 type="button"
-                className="rounded-control border border-border bg-surface px-3 py-1.5 text-caption font-semibold text-text cursor-pointer hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                className="t-control rounded-control border border-border bg-surface px-3 py-1.5 text-caption font-semibold text-text cursor-pointer hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               >
                 Cancel
               </button>
             </DialogPrimitive.Close>
             <button
               type="button"
-              className="rounded-control border border-transparent bg-accent-soft px-3 py-1.5 text-caption font-semibold text-accent cursor-pointer hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              className="t-control rounded-control border border-transparent bg-accent-soft px-3 py-1.5 text-caption font-semibold text-accent cursor-pointer hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
               onClick={() => {
                 onOpenChange(false);
                 onConfirm();
@@ -97,43 +98,4 @@ export function ConfirmationDialog({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
-}
-
-function useModalMounted(open: boolean): boolean {
-  const [mounted, setMounted] = useState(open);
-  const closeTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      if (closeTimer.current !== null) {
-        window.clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
-      setMounted(true);
-      return;
-    }
-
-    if (!mounted) return;
-
-    const closeMs =
-      parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--modal-close-dur",
-        ),
-      ) || 150;
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null;
-      setMounted(false);
-    }, closeMs);
-  }, [mounted, open]);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current !== null) {
-        window.clearTimeout(closeTimer.current);
-      }
-    };
-  }, []);
-
-  return mounted;
 }

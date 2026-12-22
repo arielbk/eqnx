@@ -1,6 +1,11 @@
-import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { FolderGit2, TriangleAlert } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ParsedStateMd } from "@trace/core";
 import {
@@ -8,38 +13,48 @@ import {
   freshTokenTotal,
   resumeCommand,
   type LastWorkedOn,
-  type SessionTool,
   type StateAuthor,
   type TaskTimeline,
   type TaskTimelineItem,
   type TokenTotals,
 } from "@trace/core/browser";
 import { AppHeader } from "../components/AppHeader.tsx";
-import { CopyChip } from "../components/CopyChip.tsx";
+import {
+  LatestDocs,
+  countNewerDocs,
+  isDocNewer,
+  docDate,
+} from "../components/LatestDocs.tsx";
+import { TaskUsage } from "../components/TaskUsage.tsx";
+import { TaskSection } from "../components/TaskSection.tsx";
+import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
-import { DocViewerSheet } from "../components/DocViewerSheet.tsx";
+import { DocViewer } from "../components/DocViewer.tsx";
+import { DocList } from "../components/DocList.tsx";
+import { useExit, usePanel, useSlideOnShift } from "../lib/motion.ts";
+import {
+  useDesktopRail,
+  useDocLayout,
+  useWideSidebar,
+} from "../lib/use-desktop-rail.ts";
 import { ReEnterButton } from "../components/ReEnterButton.tsx";
 import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { TaskActionsMenu } from "../components/TaskActionsMenu.tsx";
 import { ArchiveSuggestionCallout } from "../components/ArchiveSuggestion.tsx";
 import { LocalConnectionBadge } from "../components/LocalTraceConnection.tsx";
-import cursorIconDarkUrl from "../assets/cursor-icon-dark.png";
-import cursorIconLightUrl from "../assets/cursor-icon-light.png";
 import {
   SkeletonReveal,
   useSkeletonReveal,
 } from "../components/SkeletonReveal.tsx";
+import { Fold } from "../components/ui/Fold.tsx";
 import { cn } from "../lib/utils.ts";
 import {
-  formatBytes,
   formatContextUsage,
   formatModelName,
   formatRelativeTime,
   formatTokenBreakdown,
   formatTokensCompact,
   formatUsd,
-  resolveDocDisplayTitle,
-  truncatePath,
 } from "../format.ts";
 import {
   HttpError,
@@ -50,8 +65,19 @@ import {
 } from "../lib/api.ts";
 import { resolveTaskDocLink } from "../lib/doc-link-resolver.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import {
+  foldedListHeight,
+  unfoldFade,
+  useUnfold,
+} from "../lib/use-unfold.ts";
 
-export function TaskPage() {
+export function TaskPage({
+  docListOpen = true,
+  sidebarPinned = false,
+}: {
+  docListOpen?: boolean;
+  sidebarPinned?: boolean;
+}) {
   const { id = "", "*": routeDocPath } = useParams();
   const navigate = useNavigate();
   const query = useTaskTimeline(id);
@@ -73,8 +99,11 @@ export function TaskPage() {
     <SkeletonReveal state={reveal} skeleton={<TaskDetailSkeleton />}>
       {data ? (
         <TaskTimelineView
+          key={data.task.id}
           timeline={data}
           routedDocPath={routeDocPath ?? null}
+          docListOpen={docListOpen}
+          sidebarPinned={sidebarPinned}
           onOpenDoc={(path) => navigate(docRoute(data.task.slug, path))}
           onNavigateDocRoute={(route) => navigate(route)}
           onCloseDoc={() =>
@@ -91,61 +120,25 @@ export function TaskPage() {
   );
 }
 
-// Self-contained placeholder page (own header/back-link/heading/timeline bars,
-// not the real AppHeader/Link) rendered inside SkeletonReveal's skeleton layer,
-// which detaches to an absolute overlay and fades out on reveal while the real
-// `TaskTimelineView` (mounted alongside once ready) drives the container's
-// height — a task's timeline height varies with item count.
 function TaskDetailSkeleton() {
   return (
-    <main className="task-detail-skeleton max-w-app mx-auto px-5 pb-16">
-      {/* AppHeader crumb row */}
-      <div className="flex items-center justify-between gap-4 py-header-y">
-        <span className="t-skel-bar h-4 w-40" />
-        <span className="t-skel-bar h-4 w-4 rounded-full" />
-      </div>
-      {/* "All tasks" back link */}
-      <span className="t-skel-bar h-4 w-20 mt-3" />
-      {/* Title + "Last active" */}
-      <div className="flex flex-col gap-2 pt-3 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-        <span className="t-skel-bar h-8 w-96 max-w-full" />
-        <span className="t-skel-bar h-4 w-28 shrink-0 sm:mt-1.5" />
-      </div>
-      {/* Description */}
-      <span className="t-skel-bar h-4 w-72 max-w-full mt-3" />
-      {/* Re-enter / more-actions button row */}
-      <div className="flex items-center gap-2 mt-5">
-        <span className="t-skel-bar h-8 w-28 rounded-control" />
-        <span className="t-skel-bar h-8 w-8 rounded-control ml-auto" />
-      </div>
-      {/* "Where you left off" panel */}
-      <div className="mt-8 pt-6 border-t border-border flex flex-col gap-2">
-        <span className="t-skel-bar h-3 w-32" />
-        <span className="t-skel-bar h-4 w-80 max-w-full mt-1" />
-        <span className="t-skel-bar h-4 w-64 max-w-full" />
-      </div>
-      {/* Token summary */}
-      <div className="mt-8 pt-6 flex gap-11">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <span className="t-skel-bar h-3 w-12" />
-            <span className="t-skel-bar h-7 w-16" />
+    <main className="task-detail-skeleton @container mx-auto w-full max-w-[972px]">
+      <div className="flex flex-col gap-10 px-5 pt-12 pb-18 md:px-14">
+        <div className="flex flex-col gap-3">
+          <span className="t-skel-bar h-8 w-96 max-w-full" />
+          <span className="t-skel-bar h-5 max-w-[600px]" />
+          <span className="t-skel-bar h-4 w-32" />
+        </div>
+        <span className="t-skel-bar h-40 max-w-[540px]" />
+        {[5, 4].map((rows) => (
+          <div key={rows} className="flex flex-col gap-4">
+            <span className="t-skel-bar h-3 w-16" />
+            {Array.from({ length: rows }, (_, i) => (
+              <span key={i} className="t-skel-bar h-5" />
+            ))}
           </div>
         ))}
       </div>
-      {/* Activity timeline */}
-      <span className="t-skel-bar h-5 w-24 mt-8" />
-      <ul className="mt-4 m-0 p-0 list-none flex flex-col gap-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <li key={i} className="grid timeline-grid gap-3.5 items-start">
-            <span className="t-skel-bar size-10 rounded-md" />
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className="t-skel-bar h-4 w-64 max-w-full" />
-              <span className="t-skel-bar h-3 w-40" />
-            </div>
-          </li>
-        ))}
-      </ul>
     </main>
   );
 }
@@ -215,24 +208,23 @@ function buildTimelineTree(items: TaskTimelineItem[]): TimelineRoot[] {
   return roots;
 }
 
-// "3 subagents · 412.0K tokens" — the disclosure header summarising a root's
-// fan. The count segment reports subagents only (falling back to the total
-// session count when the fan has none), while the token total sums fresh spend
-// across EVERY child — subagents and spawned alike — so the figure stays correct
-// once spawned attribution lands.
-function fanOutLabel(children: SessionTimelineItem[]): string {
+// "3 subagents used 412K" — summarises a root's fan. The count reports
+// subagents only (falling back to the total session count when the fan has
+// none), while the token total sums fresh spend across EVERY child, subagents
+// and spawned alike.
+function fanOutLabel(children: SessionTimelineItem[]) {
   const subagents = children.filter(
     (c) => c.session.origin === "subagent",
   ).length;
-  const countSegment =
+  const count =
     subagents > 0
       ? `${subagents} subagent${subagents > 1 ? "s" : ""}`
       : `${children.length} session${children.length > 1 ? "s" : ""}`;
-  const tokenTotal = children.reduce(
+  const tokens = children.reduce(
     (sum, c) => sum + freshTokenTotal(c.session.tokenTotals),
     0,
   );
-  return `${countSegment} · ${formatTokensCompact(tokenTotal)} tokens`;
+  return tokens > 0 ? `${count} used ${roundedTokens(tokens)}` : count;
 }
 
 function sessionOriginBadge(
@@ -277,7 +269,12 @@ export function TaskTimelineView({
   onArchive,
   onUnarchive,
   onDismissArchiveSuggestion,
+  docListOpen = true,
+  sidebarPinned = false,
 }: {
+  docListOpen?: boolean;
+  /** Takes room beside the task, so toggling it moves the column. */
+  sidebarPinned?: boolean;
   timeline: TaskTimeline;
   now?: Date;
   archivedAt?: string | null;
@@ -294,22 +291,34 @@ export function TaskTimelineView({
     archivedAtProp !== undefined ? archivedAtProp : timeline.task.archivedAt;
   const isArchived = archivedAt !== null;
 
-  const [timelineFilter, setTimelineFilter] = useState<
-    "all" | "session" | "doc"
-  >("all");
-  // Subagent fans start collapsed and are tracked by their root session id.
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {},
-  );
   const [localSelectedDocPath, setLocalSelectedDocPath] = useState<
     string | null
   >(null);
   const selectedDocPath =
     routedDocPath === undefined ? localSelectedDocPath : routedDocPath;
-  const docTriggerRef = useRef<HTMLElement | null>(null);
+  const layout = useDocLayout();
+  const compact = !useDesktopRail();
+  const closedDocRef = useRef<string | null>(null);
 
-  function openDoc(trigger: HTMLElement, path: string) {
-    docTriggerRef.current = trigger;
+  // A doc that takes the task's place starts at its top. Beside the task it has
+  // its own pane, and the task stays where it was scrolled. Closing a doc
+  // returns focus to the row it came from.
+  useEffect(() => {
+    if (selectedDocPath !== null) {
+      closedDocRef.current = selectedDocPath;
+      if (layout !== "split") document.documentElement.scrollTop = 0;
+      return;
+    }
+    const path = closedDocRef.current;
+    closedDocRef.current = null;
+    if (path === null) return;
+    const rows = document.querySelectorAll<HTMLElement>("[data-doc-path]");
+    Array.from(rows)
+      .find((row) => row.dataset.docPath === path)
+      ?.focus();
+  }, [selectedDocPath, layout]);
+
+  function openDoc(path: string) {
     if (onOpenDoc) {
       onOpenDoc(path);
       return;
@@ -325,10 +334,6 @@ export function TaskTimelineView({
     setLocalSelectedDocPath(null);
   }
 
-  const sessionCount = timeline.items.filter(
-    (item) => item.type === "session",
-  ).length;
-  const docCount = timeline.items.filter((item) => item.type === "doc").length;
   // A promoted doc lists as its repo file, outside the task docs dir. Its
   // pointer (never a markdown link target) goes first so link resolution
   // still anchors relative hrefs on the task docs dir.
@@ -360,852 +365,848 @@ export function TaskTimelineView({
     if (!route) return;
 
     event.preventDefault();
-    const target = event.target;
-    const anchor = target instanceof Element ? target.closest("a[href]") : null;
-    if (anchor instanceof HTMLElement) {
-      docTriggerRef.current = anchor;
-    }
     onNavigateDocRoute(route);
   }
 
-  const visibleItems = (
-    timelineFilter === "all"
-      ? timeline.items
-      : timeline.items.filter((item) => item.type === timelineFilter)
-  )
-    .slice()
-    .reverse();
-  const timelineRoots = buildTimelineTree(visibleItems);
+  const roots = buildTimelineTree(timeline.items.slice().reverse());
+  const sessions = roots.filter((root) => root.kind === "session");
+  // Subagents run inside their parent's turn, so they nest under it and never
+  // count as sessions of their own.
+  const sessionCount = sessions.length;
+  const projectsRoute = isArchived ? "/archived" : "/tasks";
+  const projectHref = `${projectsRoute}?project=${encodeURIComponent(timeline.task.projectSlug)}`;
 
-  function toggleFilter(filter: "session" | "doc") {
-    setTimelineFilter((current) => (current === filter ? "all" : filter));
-  }
+  const docOpen = selectedDocPath !== null;
+  const split = docOpen && layout === "split";
+  const showList = docOpen && layout === "list" && docListOpen;
+  const pane = usePanel(split, layout);
+  const list = usePanel(showList, `${layout},${docOpen}`);
+  // Without a split, the doc and the task take each other's place.
+  const swap = usePanel(docOpen && layout !== "split", layout);
+  const returned = usePanel(!docOpen || layout === "split", layout);
+  // A closing pane still shows the doc it had.
+  const [lastDocPath, setLastDocPath] = useState(selectedDocPath);
+  if (docOpen && lastDocPath !== selectedDocPath)
+    setLastDocPath(selectedDocPath);
+  const shownDocPath =
+    selectedDocPath ?? (pane.closing ? lastDocPath : null);
+  const beside = split || pane.closing;
 
-  function toggleGroup(id: string) {
-    setExpandedGroups((current) => ({ ...current, [id]: !current[id] }));
-  }
+  const taskColumn = useRef<HTMLDivElement>(null);
+  const readingColumn = useRef<HTMLDivElement>(null);
+  const docPane = useRef<HTMLDivElement>(null);
+  const wide = useWideSidebar();
+  useSlideOnShift(
+    taskColumn,
+    `${split},${sidebarPinned}`,
+    `${layout},${wide}`,
+  );
+  useSlideOnShift(readingColumn, `${showList}`, layout);
+  // Each doc starts at the top of the pane.
+  useLayoutEffect(() => {
+    if (docPane.current) docPane.current.scrollTop = 0;
+  }, [shownDocPath]);
+
+  const item = timeline.items.find(
+    (entry) => entry.type === "doc" && entry.doc.path === shownDocPath,
+  );
+  const viewer = shownDocPath !== null && (
+    <DocViewer
+      key={shownDocPath}
+      taskRef={timeline.task.slug}
+      docPath={shownDocPath}
+      knownDocPaths={knownDocPaths}
+      split={beside}
+      compact={compact}
+      showBack={!beside && !showList}
+      closing={pane.closing}
+      meta={
+        item?.type === "doc"
+          ? {
+              updated: docDate(item),
+              sizeBytes: item.sizeBytes,
+              newer: isDocNewer(item, timeline.stateUpdatedAt),
+            }
+          : undefined
+      }
+      promoted={promotedDocs.get(shownDocPath)}
+      canMoveToRepo={
+        Boolean(timeline.task.projectRoot) &&
+        knownDocPaths.includes(shownDocPath)
+      }
+      onMoved={openDoc}
+      onNavigateDocRoute={onNavigateDocRoute}
+      onClose={closeDoc}
+    />
+  );
+
+  // Wide windows keep the whole task and open the doc in a pane beside it.
+  // Narrower ones have room for one of the two, so the doc takes its place.
+  const taskPage = (!docOpen || split) && (
+    <div
+      ref={taskColumn}
+      className="@container mx-auto w-full max-w-[972px] min-w-0 self-start"
+    >
+        <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
+          <div className="md:hidden">
+            <AppHeader
+              project={timeline.task.projectSlug}
+              projectHref={projectHref}
+              context={timeline.task.slug}
+              bordered={false}
+              aside={
+                source.capabilities.account ? undefined : <LocalConnectionBadge />
+              }
+              showAccount={source.capabilities.account}
+            />
+            <Link
+              to={projectsRoute}
+              className="inline-flex items-center gap-1.5 font-mono text-crumb text-text-muted no-underline hover:text-accent"
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              {isArchived ? "Archived" : "All tasks"}
+            </Link>
+          </div>
+          <div>
+            <div className="flex flex-col items-start justify-between gap-5 @min-[580px]:flex-row @min-[580px]:gap-6">
+              <div className="flex min-w-0 flex-col gap-2.5">
+                <h1
+                  title={`Last active ${formatRelativeTime(timeline.lastActivityAt, now)}`}
+                  className="m-0 text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-heading md:text-page-title md:leading-[34px]"
+                >
+                  {timeline.task.title}
+                </h1>
+                {timeline.task.description ? (
+                  <p
+                    data-testid="task-description"
+                    className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted"
+                  >
+                    {timeline.task.description}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
+                  <Link
+                    to={projectHref}
+                    className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
+                  >
+                    {timeline.task.projectSlug}
+                  </Link>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <ReEnterButton
+                  title={timeline.task.title}
+                  slug={timeline.task.slug}
+                  className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
+                />
+                {/* The menu ends in an empty status element; keep it out of the gap. */}
+                {source.capabilities.taskMutations && (
+                  <div className="flex">
+                    <TaskActionsMenu
+                      taskRef={timeline.task.slug}
+                      timeline={timeline}
+                      isArchived={isArchived}
+                      onArchive={onArchive}
+                      onUnarchive={onUnarchive}
+                      className="w-10 rounded-sm bg-transparent"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+            {source.capabilities.taskMutations &&
+            onArchive &&
+            onDismissArchiveSuggestion ? (
+              <Fold
+                open={Boolean(timeline.archiveSuggested) && !isArchived}
+                leaveOnly
+              >
+                <ArchiveSuggestionCallout
+                  onArchive={() =>
+                    void Promise.resolve(onArchive()).catch(() => {})
+                  }
+                  onDismiss={() =>
+                    void Promise.resolve(onDismissArchiveSuggestion()).catch(
+                      () => {},
+                    )
+                  }
+                />
+              </Fold>
+            ) : null}
+          </div>
+          <LeftOffPanel
+            task={timeline.task}
+            sessionCount={sessionCount}
+            state={timeline.state}
+            updatedAt={timeline.stateUpdatedAt}
+            stateAuthor={timeline.stateAuthor}
+            stale={timeline.stateStale}
+            newerCount={countNewerDocs(timeline)}
+            lastWorkedOn={timeline.lastWorkedOn}
+            now={now}
+            onDocLinkClick={navigateStateDocLink}
+          />
+          <LatestDocs
+            timeline={timeline}
+            now={now}
+            selectedPath={selectedDocPath}
+            onOpenDoc={(_, path) => openDoc(path)}
+          />
+          {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
+          <TaskUsage timeline={timeline} />
+        </div>
+    </div>
+  );
 
   return (
-    <main className="max-w-app mx-auto px-5 pb-16">
-      <AppHeader
-        project={timeline.task.projectSlug}
-        projectHref={`/?project=${encodeURIComponent(timeline.task.projectSlug)}`}
-        context={timeline.task.slug}
-        bordered={false}
-        aside={
-          source.capabilities.account ? undefined : <LocalConnectionBadge />
-        }
-        showAccount={source.capabilities.account}
-      />
-      <div className="pt-3">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 font-mono text-crumb text-text-muted no-underline hover:text-accent"
+    <main className="flex w-full wrap-anywhere">
+      {/* One wrapper in every layout, so opening a doc never remounts the task. */}
+      {taskPage && (
+        <div
+          key="task"
+          className={cn(
+            "min-w-0",
+            split ? "w-[47%] shrink-0" : "w-full",
+            returned.entering && "t-panel-return",
+          )}
         >
-          <BackArrowIcon />
-          All tasks
-        </Link>
-      </div>
-      <div className="pt-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-          <h1 className="m-0 min-w-0 text-page-title font-extrabold tracking-tight leading-tight text-balance">
-            {timeline.task.title}
-          </h1>
-          <div className="flex items-center gap-1.5 sm:pt-2 shrink-0 font-mono text-crumb text-text-muted">
-            <ClockIcon />
-            <span className="whitespace-nowrap">
-              Last active{" "}
-              <span className="tabular-nums">
-                {formatRelativeTime(timeline.lastActivityAt, now)}
-              </span>
-            </span>
+          {taskPage}
+        </div>
+      )}
+      {shownDocPath !== null && list.mounted && (
+        <DocList
+          timeline={timeline}
+          selected={shownDocPath}
+          panel={list}
+          onBack={closeDoc}
+          onOpenDoc={openDoc}
+        />
+      )}
+      {shownDocPath !== null && (
+        <div
+          key="doc"
+          ref={docPane}
+          data-side="right"
+          data-entering={pane.entering || swap.entering || undefined}
+          data-closing={pane.closing || undefined}
+          aria-hidden={pane.closing || undefined}
+          inert={pane.closing}
+          className={cn(
+            "t-panel min-w-0 pb-18",
+            beside
+              ? "top-[var(--top-bar-height)] h-[calc(100dvh-var(--top-bar-height))] self-start overflow-y-auto border-l border-line bg-bg px-14 pt-12"
+              : compact
+                ? "px-5 pt-2"
+                : "px-8 pt-12",
+            // Leaving, it keeps its place without taking any, so the task can
+            // already move into it.
+            pane.closing ? "fixed right-0 w-[53%]" : "flex-1",
+            split && "sticky",
+          )}
+        >
+          <div ref={readingColumn} className="mx-auto max-w-[680px]">
+            {viewer}
           </div>
         </div>
-        {timeline.task.description ? (
-          <p
-            data-testid="task-description"
-            className="mt-3 mb-0 text-sm text-text-muted leading-relaxed max-w-row-description text-pretty"
-          >
-            {timeline.task.description}
-          </p>
-        ) : null}
-        <div className="flex items-center gap-2 flex-wrap mt-5">
-          <ReEnterButton
-            title={timeline.task.title}
-            slug={timeline.task.slug}
-          />
-          {source.capabilities.taskMutations ? (
-            <TaskActionsMenu
-              taskRef={timeline.task.slug}
-              isArchived={isArchived}
-              onArchive={onArchive}
-              onUnarchive={onUnarchive}
-              className="ml-auto"
-            />
-          ) : null}
-        </div>
-        {timeline.archiveSuggested &&
-        !isArchived &&
-        source.capabilities.taskMutations &&
-        onArchive &&
-        onDismissArchiveSuggestion ? (
-          <ArchiveSuggestionCallout
-            onArchive={() => void Promise.resolve(onArchive()).catch(() => {})}
-            onDismiss={() =>
-              void Promise.resolve(onDismissArchiveSuggestion()).catch(() => {})
-            }
-          />
-        ) : null}
-      </div>
-      <LeftOffPanel
-        state={timeline.state}
-        updatedAt={timeline.stateUpdatedAt}
-        lastWorkedOn={timeline.lastWorkedOn}
-        stateAuthor={timeline.stateAuthor}
-        stale={timeline.stateStale}
-        now={now}
-        onDocLinkClick={navigateStateDocLink}
-      />
-      <TokenSummary
-        totals={timeline.tokenTotals}
-        sessions={timeline.items.flatMap((item) =>
-          item.type === "session" ? [item.session] : [],
-        )}
-      />
-      <section className="mt-8">
-        <div className="flex items-baseline gap-5 pb-1.5">
-          <h2 className="m-0 text-row-title font-bold tracking-tight">
-            Activity
-          </h2>
-          <span className="font-mono text-crumb whitespace-nowrap">
-            <button
-              type="button"
-              className={cn(
-                "bg-transparent border-0 p-0 font-mono text-crumb cursor-pointer hover:text-text",
-                timelineFilter === "session"
-                  ? "text-text font-semibold"
-                  : "text-text-muted",
-              )}
-              aria-pressed={timelineFilter === "session"}
-              onClick={() => toggleFilter("session")}
-            >
-              {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
-            </button>
-            <span className="text-text-muted"> · </span>
-            <button
-              type="button"
-              className={cn(
-                "bg-transparent border-0 p-0 font-mono text-crumb cursor-pointer hover:text-text",
-                timelineFilter === "doc"
-                  ? "text-text font-semibold"
-                  : "text-text-muted",
-              )}
-              aria-pressed={timelineFilter === "doc"}
-              onClick={() => toggleFilter("doc")}
-            >
-              {docCount} {docCount === 1 ? "doc" : "docs"}
-            </button>
-          </span>
-        </div>
-        {timeline.items.length === 0 ? (
-          <p className="text-text-muted mt-5">No timeline items found.</p>
-        ) : visibleItems.length === 0 ? (
-          <p className="text-text-muted mt-5">
-            No {timelineFilter === "session" ? "sessions" : "docs"} in this
-            timeline.
-          </p>
-        ) : (
-          <ol className="relative mt-2 list-none p-0 m-0">
-            <div
-              className="absolute left-5 top-8 bottom-8 w-0.5 -translate-x-1/2 bg-border-subtle"
-              aria-hidden="true"
-              data-testid="timeline-spine"
-            />
-            {timelineRoots.map((root) => {
-              if (root.kind === "session") {
-                const { item } = root;
-                return (
-                  <SessionRootRow
-                    key={`session:${item.session.id}`}
-                    item={item}
-                    childItems={root.children}
-                    expanded={!!expandedGroups[item.session.id]}
-                    onToggle={() => toggleGroup(item.session.id)}
-                    now={now}
-                  />
-                );
-              }
-
-              const { item } = root;
-              return (
-                <li key={`doc:${item.doc.path}`}>
-                  <div
-                    className="content-bleed relative grid timeline-grid gap-3.5 py-3 hover:bg-surface cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`View ${truncatePath(item.doc.path)}`}
-                    onClick={(e) => openDoc(e.currentTarget, item.doc.path)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        openDoc(e.currentTarget, item.doc.path);
-                      }
-                    }}
-                  >
-                    <div className="relative z-10 flex justify-center">
-                      <TypeIcon type="doc" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span className="min-w-0 text-row-title font-bold tracking-tight truncate">
-                          {resolveDocDisplayTitle(item.doc)}
-                        </span>
-                        <span className="ml-auto font-mono text-crumb text-text-muted whitespace-nowrap">
-                          {formatRelativeTime(item.createdAt, now)}
-                        </span>
-                      </div>
-                      {item.doc.description ? (
-                        <p
-                          data-testid="timeline-doc-description"
-                          title={item.doc.description}
-                          className="mt-1 mb-0 text-sm text-text-muted leading-relaxed max-w-row-description line-clamp-1"
-                        >
-                          {item.doc.description}
-                        </p>
-                      ) : null}
-                      <p className="flex flex-wrap gap-2 items-center mt-1.5 text-text-muted m-0">
-                        <span
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          <CopyChip
-                            value={item.doc.path}
-                            display={truncatePath(item.doc.path)}
-                          />
-                        </span>
-                        {item.sizeBytes !== null ? (
-                          <span className="font-mono tabular-nums">
-                            {formatBytes(item.sizeBytes)}
-                          </span>
-                        ) : null}
-                        {item.doc.promoted ? (
-                          <span
-                            title={`Stored in the project repository at ${item.doc.promoted.repoPath}`}
-                            className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-1.5 py-px text-crumb text-text-muted"
-                          >
-                            <FolderGit2 size={12} aria-hidden="true" />
-                            Repository file
-                          </span>
-                        ) : null}
-                        {item.doc.promoted?.missing ? (
-                          <span className="text-xs">Not on this machine</span>
-                        ) : null}
-                        {item.doc.promoted?.otherCheckout ? (
-                          <span
-                            title={`Read from another checkout at ${item.doc.promoted.otherCheckout}; read-only here`}
-                            className="text-xs"
-                          >
-                            Other checkout
-                          </span>
-                        ) : null}
-                      </p>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
-      <AnimatePresence onExitComplete={() => docTriggerRef.current?.focus()}>
-        {selectedDocPath !== null ? (
-          <DocViewerSheet
-            key={selectedDocPath}
-            taskRef={timeline.task.slug}
-            docPath={selectedDocPath}
-            knownDocPaths={knownDocPaths}
-            promoted={promotedDocs.get(selectedDocPath)}
-            canMoveToRepo={
-              Boolean(timeline.task.projectRoot) &&
-              knownDocPaths.includes(selectedDocPath)
-            }
-            onMoved={(path) => {
-              if (onOpenDoc) onOpenDoc(path);
-              else setLocalSelectedDocPath(path);
-            }}
-            triggerRef={docTriggerRef}
-            onNavigateDocRoute={onNavigateDocRoute}
-            onOpenChange={(open) => {
-              if (!open) closeDoc();
-            }}
-          />
-        ) : null}
-      </AnimatePresence>
+      )}
     </main>
   );
 }
 
-// A root session's timeline row. Hover state lives here (not lifted to the
-// parent list) so each row fades its own time ↔ Resume pair independently,
-// mirroring the task list's per-row meta ↔ actions swap (TaskRow.tsx) with
-// the same `t-text-swap`/`is-exit` transition so the affordance reads as one
-// pattern across the app.
-function SessionRootRow({
-  item,
-  childItems,
-  expanded,
-  onToggle,
+type SessionRoot = Extract<TimelineRoot, { kind: "session" }>;
+
+function groupTokens(root: SessionRoot) {
+  return root.children.reduce(
+    (total, child) => total + freshTokenTotal(child.session.tokenTotals),
+    freshTokenTotal(root.item.session.tokenTotals),
+  );
+}
+
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC",
+  month: "short",
+  day: "numeric",
+});
+
+function formatTaskDate(iso: string) {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? shortDate.format(ms) : "—";
+}
+
+// "192K": whole thousands read faster in a column than one decimal place.
+function roundedTokens(n: number) {
+  return n >= 1000 && n < 1_000_000
+    ? `${Math.round(n / 1000)}K`
+    : formatTokensCompact(n);
+}
+
+const LATEST_SESSION_LIMIT = 4;
+
+function SessionsSection({
+  sessions,
   now,
 }: {
-  item: SessionTimelineItem;
-  childItems: SessionTimelineItem[];
-  expanded: boolean;
-  onToggle: () => void;
+  sessions: SessionRoot[];
   now?: Date;
 }) {
-  const [isHovered, setIsHovered] = useState(false);
-  // When a session has no name of its own, lead the row with its origin/type
-  // and demote the temp transcript path into the meta line, rather than
-  // stacking two pills.
-  const originBadge = sessionOriginBadge(item.session);
-  const childTitle = item.sessionName ? null : sessionChildTitle(item.session);
-  // A session from another machine has no transcript here to resume.
-  const resumeCopyValue =
-    item.session.origin === "root" && !item.fromAnotherMachine
-      ? resumeCommand(item.session)
+  const [showAll, setShowAll] = useState(false);
+  const { ref, shown, closing } = useUnfold<HTMLOListElement>(
+    showAll,
+    foldedListHeight,
+  );
+  return (
+    <TaskSection
+      title="Sessions"
+      action={
+        sessions.length > LATEST_SESSION_LIMIT
+          ? {
+              label: showAll ? "Show fewer" : `All ${sessions.length}`,
+              expanded: showAll,
+              onClick: () => setShowAll(!showAll),
+            }
+          : undefined
+      }
+    >
+      {/* flow-root keeps an open row's margin inside the measured height. */}
+      <ol
+        ref={ref}
+        className="m-0 flow-root list-none divide-y divide-line p-0"
+      >
+        {(shown ? sessions : sessions.slice(0, LATEST_SESSION_LIMIT)).map(
+          (root, i) => {
+            const extra = i >= LATEST_SESSION_LIMIT;
+            return (
+              <SessionRow
+                key={root.item.session.id}
+                root={root}
+                now={now}
+                extra={extra}
+                leaving={extra && closing}
+              />
+            );
+          },
+        )}
+      </ol>
+    </TaskSection>
+  );
+}
+
+function sessionModel(session: SessionTimelineItem["session"]) {
+  return session.model
+    ? formatModelName(session.model)
+    : TOOL_LABELS[session.tool];
+}
+
+// One line per session, in the task list's lanes. The row opens to what only
+// matters once you've picked a session: token split, cache, cost, subagents,
+// resume. Open, header and detail read as one tinted block, and everything
+// that changes on the way (tint, margin, title, detail) runs on one clock.
+function SessionRow({
+  root,
+  now,
+  extra = false,
+  leaving = false,
+}: {
+  root: SessionRoot;
+  now?: Date;
+  /** Listed only while the whole list is shown. */
+  extra?: boolean;
+  leaving?: boolean;
+}) {
+  const { item, children } = root;
+  const { session } = item;
+  const [open, setOpen] = useState(false);
+  const { ref, shown, closing } = useUnfold<HTMLDivElement>(
+    open,
+    sessionHeaderHeight,
+  );
+  const resume = useExit(!open, "--dur-hover");
+  const unfoldTiming = cn(
+    "ease-out",
+    open ? "duration-(--dur-reveal)" : "duration-(--dur-reveal-close)",
+  );
+  const title =
+    item.sessionName ?? sessionChildTitle(session) ?? "Untitled session";
+  const originBadge = item.sessionName && sessionOriginBadge(session);
+  const tokens = groupTokens(root);
+  const command =
+    session.origin === "root" && !item.fromAnotherMachine
+      ? resumeCommand(session)
       : null;
-  const title = item.sessionName ?? childTitle;
+  const costUsd = sessionCostUsd(session);
+  const { cacheReadInputTokens: cacheRead, cacheCreationInputTokens: cacheWritten } =
+    session.tokenTotals;
 
   return (
     <li
-      className="relative"
       data-testid="timeline-session-row"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      data-extra={extra ? "" : undefined}
+      inert={leaving}
+      className={cn(
+        "relative transition-[margin,border-color,opacity] motion-reduce:transition-opacity last:[&>[data-tint]]:bottom-0",
+        unfoldTiming,
+        open && "my-1 border-transparent!",
+        extra && "starting:opacity-0",
+        leaving && "opacity-0",
+      )}
     >
-      <div className="content-bleed relative grid timeline-grid gap-3.5 py-3 hover:bg-surface">
-        <div className="relative z-10 flex justify-center">
-          <TypeIcon type={item.session.tool} />
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            {title ? (
-              <span className="text-base font-semibold">{title}</span>
-            ) : (
-              <span className="text-base font-normal italic text-text-muted">
-                Untitled session
-              </span>
-            )}
+      {/* Reaches past the row's edges and over the rule beneath it. */}
+      <span
+        data-tint
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute -inset-x-3 top-0 -bottom-px rounded-md bg-state transition-opacity",
+          unfoldTiming,
+          !open && "opacity-0",
+        )}
+      />
+      <div ref={ref} className="relative">
+        <div data-session-header className="group relative">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
+          >
+            <span className="flex w-[30px] shrink-0 items-center gap-1.5 self-start pt-[5px]">
+              <ChevronRight
+                size={10}
+                strokeWidth={2.6}
+                aria-hidden="true"
+                className={cn(
+                  "shrink-0 text-subtle transition-transform motion-reduce:transition-none",
+                  unfoldTiming,
+                  open && "rotate-90 text-text-muted",
+                )}
+              />
+              <ToolMark tool={session.tool} size={13} />
+            </span>
             <span
-              data-testid="timeline-row-time"
+              data-session-title
               className={cn(
-                "t-text-swap ml-auto font-mono text-crumb text-text-muted whitespace-nowrap",
-                isHovered && resumeCopyValue && "is-exit",
+                "min-w-0 flex-1 text-[14px] leading-5 text-text",
+                !shown && "truncate",
               )}
             >
-              {formatRelativeTime(item.createdAt, now)}
+              {title}
+              {item.fromAnotherMachine && (
+                <span
+                  className="ml-2.5 text-[12px] text-subtle"
+                  title="The transcript is on another machine"
+                >
+                  Other machine
+                </span>
+              )}
             </span>
-          </div>
-          <p className="flex flex-wrap gap-2 items-center mt-1 text-text-muted wrap-anywhere m-0">
-            {item.session.model ? (
-              <span className="inline-flex items-center w-fit min-h-chip-min px-2 rounded-full text-xs font-bold leading-none text-chip-text bg-chip-bg border border-chip-border">
-                {formatModelName(item.session.model)}
-              </span>
-            ) : null}
-            {originBadge && !childTitle ? (
-              <span className="inline-flex items-center w-fit min-h-chip-min px-2 rounded-full text-xs font-bold leading-none text-chip-text bg-chip-bg border border-chip-border">
-                {originBadge}
-              </span>
-            ) : null}
-            {item.fromAnotherMachine ? (
-              <span
-                className="inline-flex items-center w-fit min-h-chip-min px-2 rounded-full text-xs font-bold leading-none text-chip-text bg-chip-bg border border-chip-border"
-                title="Ran on another machine, so its transcript isn't on this one"
-              >
-                Other machine
-              </span>
-            ) : null}
+            <span className="hidden w-[150px] shrink-0 truncate text-[13px] leading-5 text-subtle @min-[680px]:block">
+              {sessionModel(session)}
+            </span>
             <span
-              className="font-mono"
-              title={formatTokenBreakdown(item.session.tokenTotals)}
+              data-testid="session-tokens"
+              title={`${tokens} tokens`}
+              className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
             >
-              <SessionTokenAndCost session={item.session} />
+              {tokens > 0 ? roundedTokens(tokens) : "—"}
             </span>
-          </p>
+            <time
+              data-testid="timeline-row-time"
+              dateTime={item.createdAt}
+              title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
+              className={cn(
+                "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out",
+                command &&
+                  !open &&
+                  "group-has-focus-visible:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
+              )}
+            >
+              {formatTaskDate(item.createdAt)}
+            </time>
+          </button>
+          {/* Resume takes the date's slot. Touch has no hover: open the row. */}
+          {command && resume.mounted && (
+            <span
+              data-testid="timeline-row-resume"
+              inert={open}
+              className={cn(
+                "pointer-events-none absolute top-[19px] right-0 -translate-y-1/2 opacity-0 transition-opacity duration-(--dur-hover) ease-out starting:opacity-0! [@media(hover:none)]:hidden",
+                !open &&
+                  "group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
+              )}
+            >
+              <CopyPromptButton
+                label="Resume"
+                copyLabel="Copy resume command"
+                value={command}
+                className="h-6 w-16 justify-center rounded-sm px-0! text-[11px] [&_.t-icon-swap]:hidden!"
+              />
+            </span>
+          )}
         </div>
-        {resumeCopyValue ? (
-          <span
-            data-testid="timeline-row-resume"
+        {shown && (
+          <div
+            inert={closing}
             className={cn(
-              "t-text-swap absolute top-1/2 right-3 -translate-y-1/2",
-              isHovered ? "pointer-events-auto" : "is-exit pointer-events-none",
+              "flex flex-col gap-3.5 pb-3.5 pl-[42px] @min-[680px]:pl-[50px]",
+              unfoldFade(closing),
             )}
           >
-            <CopyPromptButton
-              label="Resume"
-              copyLabel="Copy resume command"
-              value={resumeCopyValue}
-            />
-          </span>
-        ) : null}
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+              <dl className="m-0 flex flex-wrap gap-x-9 gap-y-3">
+                {(
+                  [
+                    ...(originBadge ? [["Origin", originBadge] as const] : []),
+                    [
+                      "This session",
+                      <span
+                        key="split"
+                        title={formatTokenBreakdown(session.tokenTotals)}
+                      >
+                        {sessionTokenLine(session)}
+                      </span>,
+                    ],
+                    ...(children.length > 0
+                      ? [["Subagents", fanOutLabel(children)] as const]
+                      : []),
+                    ...(cacheRead > 0
+                      ? [["Cache read", formatTokensCompact(cacheRead)] as const]
+                      : []),
+                    ...(cacheWritten > 0
+                      ? [
+                          [
+                            "Cache written",
+                            formatTokensCompact(cacheWritten),
+                          ] as const,
+                        ]
+                      : []),
+                    ...(costUsd !== null
+                      ? [
+                          [
+                            "Cost",
+                            <span key="cost" data-testid="session-cost">
+                              {formatUsd(costUsd)}
+                            </span>,
+                          ] as const,
+                        ]
+                      : hasCapturedTokens(session.tokenTotals)
+                        ? [["Cost", "No pricing"] as const]
+                        : []),
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="flex flex-col gap-1">
+                    <dt className="text-[12px]/4 text-subtle">{label}</dt>
+                    <dd className="m-0 font-mono text-[13px]/[18px] text-text tabular-nums">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {command && (
+                <CopyPromptButton
+                  label="Copy resume command"
+                  copyLabel="Copy resume command"
+                  value={command}
+                  className="h-7 rounded-sm border-border-strong! bg-transparent px-3 text-[12px] font-medium leading-4 text-highlight [&_.t-icon-swap]:hidden!"
+                />
+              )}
+            </div>
+            {children.length > 0 && (
+              <ul className="m-0 list-none border-l border-border-strong pl-4!">
+                {children.map((child) => (
+                  <ChildSessionRow key={child.session.id} item={child} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
-      {childItems.length > 0 ? (
-        <SubagentGroup
-          childItems={childItems}
-          expanded={expanded}
-          onToggle={onToggle}
-        />
-      ) : null}
     </li>
   );
 }
 
-// Shared "Smooth ease out" curve — the transitions.dev token also used by the
-// doc viewer sheet, so panel-style reveals across the app feel of a piece.
-const subagentLaneEase: [number, number, number, number] = [0.22, 1, 0.36, 1];
-
-// Collapsible disclosure holding a root session's subagent + spawned fan. The
-// header is the toggle; Motion tweens the lane's height/opacity so children
-// slide in rather than snapping. Aligned under the root row's content column.
-function SubagentGroup({
-  childItems,
-  expanded,
-  onToggle,
-}: {
-  childItems: SessionTimelineItem[];
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  const shouldReduceMotion = useReducedMotion();
-  return (
-    <div className="ml-[3.375rem] mt-2 mb-3">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex items-center gap-1.5 bg-transparent border-0 py-1 px-0 cursor-pointer text-text-muted hover:text-text"
-      >
-        <svg
-          width="9"
-          height="9"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none"
-          style={{ transform: `rotate(${expanded ? 90 : 0}deg)` }}
-          aria-hidden="true"
-        >
-          <polyline points="9 6 15 12 9 18" />
-        </svg>
-        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] leading-none whitespace-nowrap">
-          {fanOutLabel(childItems)}
-        </span>
-      </button>
-      <AnimatePresence initial={false}>
-        {expanded ? (
-          <motion.div
-            key="lane"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={
-              shouldReduceMotion
-                ? { duration: 0 }
-                : { duration: 0.24, ease: subagentLaneEase }
-            }
-            // The height tween needs overflow:hidden, but that also clips each
-            // child row's leftward hover bleed (-ml-3). Widen the clip box with
-            // matching horizontal padding + negative margin so the bleed shows.
-            className="px-3 -mx-3"
-            style={{ overflow: "hidden" }}
-          >
-            <ul className="list-none m-0 p-0 mt-2 flex flex-col gap-1">
-              {childItems.map((child) => (
-                <SubagentChildRow
-                  key={`session:${child.session.id}`}
-                  item={child}
-                />
-              ))}
-            </ul>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
+// A closed row is its header with the title back on one line.
+function sessionHeaderHeight(row: HTMLElement): number {
+  const header = row.querySelector<HTMLElement>("[data-session-header]")!;
+  const title = row.querySelector<HTMLElement>("[data-session-title]")!;
+  title.style.whiteSpace = "nowrap";
+  const { height } = header.getBoundingClientRect();
+  title.style.whiteSpace = "";
+  return height;
 }
 
-// One compact child row inside a subagent lane. Leads with the subagent type
-// (or the spawned session's name), tags spawned sessions, and demotes model +
-// token spend to a single muted meta line.
-function SubagentChildRow({ item }: { item: SessionTimelineItem }) {
+// A child sits in the parent's lanes but has no date lane of its own: it ran
+// inside the parent, so the date would only repeat the row above.
+function ChildSessionRow({ item }: { item: SessionTimelineItem }) {
   const { session } = item;
-  const isSpawned = session.origin === "spawned";
-  const title =
-    item.sessionName ??
-    sessionChildTitle(session) ??
-    truncatePath(session.transcriptPath);
-  const tokenLine = sessionTokenLine(session);
-  const metaPrefix = [
-    session.model ? formatModelName(session.model) : null,
-    tokenLine,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  // The kind badge only earns its place when the row leads with the session's
-  // own captured name. For a nameless child the title is already derived from
-  // the origin/type (sessionChildTitle), so the badge would just repeat it.
-  const kindBadge = item.sessionName
-    ? isSpawned
+  const title = item.sessionName ?? sessionChildTitle(session);
+  // A nameless child's title already comes from its type, so it needs no tag.
+  const kind = item.sessionName
+    ? session.origin === "spawned"
       ? "spawned"
-      : (session.subagentType ?? null)
+      : (session.subagentType ?? "subagent")
     : null;
-
+  const tokens = freshTokenTotal(session.tokenTotals);
   return (
-    <li className="content-bleed grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2.5 items-start py-1.5 hover:bg-surface">
-      <div className="flex justify-center pt-px">
-        <TypeIcon type={session.tool} size="sm" />
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[13px] font-semibold text-text">{title}</span>
-          {kindBadge ? (
-            <span className="inline-flex items-center font-mono text-[9px] font-bold uppercase tracking-wider leading-relaxed px-1.5 rounded text-chip-text bg-chip-bg border border-chip-border">
-              {kindBadge}
-            </span>
-          ) : null}
-        </div>
-        <div
-          className="mt-1 font-mono text-[10.5px] text-text-muted tabular-nums wrap-anywhere"
-          title={formatTokenBreakdown(session.tokenTotals)}
-        >
-          {metaPrefix}
-          <SessionCostSuffix session={session} />
-        </div>
-      </div>
+    <li
+      className="flex items-baseline gap-3 py-1.5 text-[13px] leading-5 @min-[680px]:gap-5"
+      title={formatTokenBreakdown(session.tokenTotals)}
+    >
+      {/* A subagent's name is often its whole prompt: one line. */}
+      <span className="flex min-w-0 flex-1 gap-1 text-secondary">
+        <span className="truncate" title={item.sessionName ?? undefined}>
+          {title ?? "Untitled session"}
+        </span>
+        {kind && <span className="shrink-0 text-subtle">· {kind}</span>}
+      </span>
+      <span className="hidden w-[150px] shrink-0 truncate text-subtle @min-[680px]:block">
+        {sessionModel(session)}
+      </span>
+      <span className="w-10 shrink-0 text-right font-mono text-[11px] text-subtle @min-[680px]:w-14">
+        {tokens > 0 ? roundedTokens(tokens) : "—"}
+      </span>
+      <span aria-hidden="true" className="w-[52px] shrink-0" />
     </li>
   );
 }
 
 export function LeftOffPanel({
+  task,
+  sessionCount = 0,
   state,
   updatedAt,
-  lastWorkedOn,
   stateAuthor,
   stale,
+  newerCount = 0,
+  lastWorkedOn,
   now,
   onDocLinkClick,
 }: {
+  task?: TaskTimeline["task"];
+  sessionCount?: number;
   state?: ParsedStateMd;
   updatedAt?: string;
-  lastWorkedOn?: LastWorkedOn;
   stateAuthor?: StateAuthor;
   stale?: boolean;
+  newerCount?: number;
+  lastWorkedOn?: LastWorkedOn;
   now?: Date;
   onDocLinkClick?: (event: MouseEvent<HTMLElement>) => void;
 }) {
-  if (!state) {
+  if (!state)
     return (
-      <section
-        data-testid="state-card"
-        className="content-bleed mt-9 bg-surface py-6"
-      >
-        <h2 className="m-0 text-xs font-bold uppercase tracking-widest text-text-muted">
-          Current state
-        </h2>
-        <p className="m-0 mt-3 text-sm text-text-muted">
-          No state captured yet.
-        </p>
-      </section>
+      <NoStateStrip
+        task={task}
+        sessionCount={sessionCount}
+        lastWorkedOn={lastWorkedOn}
+      />
     );
-  }
-
-  const hasSupportingSections =
-    state.decisions.length > 0 || state.openQuestions.length > 0;
-  const hasContext = Boolean(lastWorkedOn) || Boolean(stateAuthor);
-  const hasLowerSection = hasContext || Boolean(state.nextStep);
-
+  // Newer docs are counted beside the Docs heading; this covers the rest.
+  const changedSince = Boolean(stale) && newerCount === 0;
+  const hasSource = Boolean(
+    updatedAt || stateAuthor || lastWorkedOn || changedSince,
+  );
+  const showNext = Boolean(state.nextStep);
+  const author = stateAuthor && TOOL_LABELS[stateAuthor.tool];
+  const model = stateAuthor?.model && formatModelName(stateAuthor.model);
+  const authorLabel = `Last written by ${author}${model ? ` · ${model}` : ""}`;
   return (
     <section
       data-testid="state-card"
-      className="content-bleed mt-9 bg-surface py-6"
+      aria-label="Current state"
       onClick={onDocLinkClick}
+      className="flex flex-col gap-6 @min-[820px]:flex-row @min-[820px]:gap-10"
     >
-      <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h2 className="m-0 text-xs font-bold uppercase tracking-widest text-text-muted">
-            Current state
-          </h2>
-          {stale ? (
-            <>
-              <span className="h-4 w-px bg-border" aria-hidden="true" />
-              <span
-                data-testid="state-stale-badge"
-                role="status"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted"
-              >
-                <span className="text-warning" aria-hidden="true">
-                  <StateStaleIcon />
-                </span>
-                Docs changed since snapshot
-              </span>
-            </>
-          ) : null}
-        </div>
-        {updatedAt ? (
-          // Labelled, not a bare relative time: this measures when the prose was
-          // written, which is not the same as when anything about the task last
-          // happened. An unlabelled corner timestamp read as the latter.
-          <span className="ml-auto font-mono text-crumb text-text-muted tabular-nums whitespace-nowrap">
-            State written{" "}
-            <time
-              data-testid="state-recency"
-              dateTime={updatedAt}
-              title={`Prose written ${updatedAt}`}
-            >
-              {formatRelativeTime(updatedAt, now)}
-            </time>
-          </span>
-        ) : null}
-      </div>
-      <div>
-        {state.summary ? (
-          <p
-            className="m-0 text-md font-semibold leading-normal text-text text-pretty"
+      <div className="flex min-w-0 flex-col gap-3 text-[13px] leading-[21px] text-secondary @min-[820px]:flex-1 @min-[820px]:max-w-[540px]">
+        {state.summary && (
+          <h2
+            className="state-inline m-0 text-[17px] font-semibold leading-[25px] text-heading"
             dangerouslySetInnerHTML={{ __html: state.summary }}
           />
-        ) : null}
-        {state.currentState.length > 0 ? (
+        )}
+        {state.currentState.length > 0 && (
           <div
-            className="left-off-prose mt-3 text-base text-text-muted leading-relaxed text-pretty"
+            className="left-off-prose"
             dangerouslySetInnerHTML={{
               __html: state.currentState.join("\n"),
             }}
           />
-        ) : null}
-        {hasLowerSection ? (
+        )}
+        {(
+          [
+            ["Decisions made", state.decisions],
+            ["Open questions", state.openQuestions],
+          ] as const
+        ).map(
+          ([label, entries]) =>
+            entries.length > 0 && (
+              <div key={label}>
+                <h3 className="mb-1 font-semibold text-text">{label}</h3>
+                <ul className="list-disc space-y-1 pl-4 marker:text-subtle">
+                  {entries.map((entry, i) => (
+                    <li
+                      key={i}
+                      className="state-inline"
+                      dangerouslySetInnerHTML={{ __html: entry }}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ),
+        )}
+        {hasSource && (
           <div
-            data-testid="state-lower-grid"
-            className={cn(
-              "mt-8 grid grid-cols-1 gap-y-7",
-              hasContext && state.nextStep && "md:grid-cols-2 md:gap-x-12",
-            )}
+            data-testid="state-context"
+            className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5 pt-1 text-[12px] leading-4 text-subtle"
           >
-            {hasContext ? (
-              <div data-testid="state-context" className="order-2 md:order-1">
-                <h3 className="m-0 mb-3 text-xs font-bold uppercase tracking-wide text-text-muted">
-                  Context
-                </h3>
-                <div className="flex flex-col items-start gap-2">
-                  {lastWorkedOn ? (
-                    <LastWorkedOnContext lastWorkedOn={lastWorkedOn} />
-                  ) : null}
-                  {stateAuthor ? (
-                    <StateAuthorContext author={stateAuthor} />
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-            {state.nextStep ? (
-              <div data-testid="state-next-step" className="order-1 md:order-2">
-                <h3 className="m-0 mb-3 text-xs font-bold uppercase tracking-wide text-text-muted">
-                  Next step
-                </h3>
-                <div className="flex gap-2.5">
-                  <NextStepArrow />
-                  <div
-                    className="left-off-prose min-w-0 flex-1 text-sm font-medium leading-normal text-text-muted"
-                    dangerouslySetInnerHTML={{ __html: state.nextStep }}
-                  />
-                </div>
-              </div>
-            ) : null}
+            {(updatedAt || author) && (
+              <span>
+                Written
+                {updatedAt && (
+                  <>
+                    {" "}
+                    <time
+                      dateTime={updatedAt}
+                      data-testid="state-recency"
+                      title={`Prose written ${updatedAt} · ${formatRelativeTime(updatedAt, now)}`}
+                    >
+                      {formatTaskDate(updatedAt)}
+                    </time>
+                  </>
+                )}
+                {author && (
+                  <>
+                    {" by "}
+                    <span
+                      data-testid="state-author"
+                      aria-label={authorLabel}
+                      title={authorLabel}
+                    >
+                      {model || author}
+                    </span>
+                  </>
+                )}
+              </span>
+            )}
+            {lastWorkedOn && (
+              <LastWorkedOnContext lastWorkedOn={lastWorkedOn} />
+            )}
+            {changedSince && (
+              <span
+                data-testid="state-stale-badge"
+                role="status"
+                className="inline-flex items-center gap-1.5 text-amber"
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-amber"
+                  aria-hidden="true"
+                />
+                Docs changed since snapshot
+              </span>
+            )}
           </div>
-        ) : null}
-        {hasSupportingSections ? (
-          <div className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-            {state.decisions.length > 0 ? (
-              <div>
-                <h3 className="m-0 mb-3 text-xs font-bold uppercase tracking-wide text-text-muted">
-                  Decisions made
-                </h3>
-                <ul className="m-0 p-0 flex flex-col gap-2.5">
-                  {state.decisions.map((d, i) => (
-                    <li key={i} className="flex gap-2.5">
-                      <span
-                        className="mt-1.5 size-1 shrink-0 rounded-full bg-border-strong"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="state-inline text-sm leading-normal text-text-muted"
-                        dangerouslySetInnerHTML={{ __html: d }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {state.openQuestions.length > 0 ? (
-              <div>
-                <h3 className="m-0 mb-3 text-xs font-bold uppercase tracking-wide text-text-muted">
-                  Open questions
-                </h3>
-                <ul className="m-0 p-0 flex flex-col gap-2.5">
-                  {state.openQuestions.map((q, i) => (
-                    <li key={i} className="flex gap-2.5">
-                      <span
-                        className="mt-1.5 size-1 shrink-0 rounded-full bg-border-strong"
-                        aria-hidden="true"
-                      />
-                      <span
-                        className="state-inline text-sm leading-normal text-text-muted"
-                        dangerouslySetInnerHTML={{ __html: q }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        )}
       </div>
+      {showNext && (
+        <div className="flex flex-col gap-2.5 border-t border-line pt-4 @min-[820px]:w-[280px] @min-[820px]:shrink-0 @min-[820px]:border-t-0 @min-[820px]:border-l @min-[820px]:pt-0 @min-[820px]:pl-6">
+          <h3 className="m-0 text-[12px] font-medium leading-4 text-highlight">
+            Next
+          </h3>
+          <div
+            data-testid="state-next-step"
+            className="left-off-prose min-w-0 text-[15px] font-medium leading-[22px]"
+            dangerouslySetInnerHTML={{ __html: state.nextStep ?? "" }}
+          />
+        </div>
+      )}
     </section>
   );
 }
 
-function LastWorkedOnContext({ lastWorkedOn }: { lastWorkedOn: LastWorkedOn }) {
-  const { copied, copy } = useClipboardCopy();
-  const context = [lastWorkedOn.branch, lastWorkedOn.worktree]
-    .filter(Boolean)
-    .join(" in ");
+// Without a state there is nothing to summarise, so the card shrinks to one
+// line: why it's empty, and the prompt that fills it.
+function NoStateStrip({
+  task,
+  sessionCount,
+  lastWorkedOn,
+}: {
+  task?: TaskTimeline["task"];
+  sessionCount: number;
+  lastWorkedOn?: LastWorkedOn;
+}) {
+  const reason =
+    sessionCount === 0
+      ? "No session has wrapped up yet"
+      : sessionCount === 1
+        ? "One session ran without wrapping up"
+        : `${sessionCount} sessions ran without wrapping up`;
+  return (
+    <section
+      data-testid="state-card"
+      aria-label="Current state"
+      className="flex flex-col items-start gap-3 rounded-[10px] border border-dashed border-border-strong px-[18px] py-3.5 @min-[580px]:flex-row @min-[580px]:items-center @min-[580px]:gap-3.5"
+    >
+      <span
+        aria-hidden="true"
+        className="hidden size-1.5 shrink-0 rounded-full bg-subtle @min-[580px]:block"
+      />
+      <p className="m-0 min-w-0 flex-1 text-[13px] leading-5 text-secondary">
+        <span className="font-medium text-text">No state yet.</span> {reason},
+        so there’s no summary or Next step to show.
+      </p>
+      {lastWorkedOn && (
+        <span className="text-[12px] leading-4 text-subtle">
+          <LastWorkedOnContext lastWorkedOn={lastWorkedOn} />
+        </span>
+      )}
+      {task && (
+        <CopyPromptButton
+          label="Copy state prompt"
+          copyLabel="Copy state prompt"
+          value={`Write the state for the eqnx task "${task.title}" (${task.slug}) using the task's sessions and docs. Include the current state and next step.`}
+          className="shrink-0 rounded-sm border-border-strong! bg-transparent px-3 py-[7px] text-[12px] font-medium leading-4 text-text hover:text-highlight [&_.t-icon-swap]:hidden"
+        />
+      )}
+    </section>
+  );
+}
 
-  if (!lastWorkedOn.branch) {
+function LastWorkedOnContext({
+  lastWorkedOn: { branch, worktree },
+}: {
+  lastWorkedOn: LastWorkedOn;
+}) {
+  const { copied, copy } = useClipboardCopy();
+  if (!branch)
     return (
       <span
         data-testid="last-work-context"
-        className="inline-flex items-center gap-x-1.5 font-mono text-crumb text-text-muted"
-        aria-label={`Last worked on ${context}`}
-        title={`Last worked on ${context}`}
+        className="font-mono"
+        title={`Last worked on ${worktree}`}
       >
-        <span className="text-accent"><BranchIcon testId="last-work-icon" /></span>
-        <span>Last worked on</span>
-        {lastWorkedOn.worktree ? (
-          <span className="font-semibold text-text">
-            {lastWorkedOn.worktree}
-          </span>
-        ) : null}
+        {worktree}
       </span>
     );
-  }
-
   return (
     <button
       type="button"
       data-testid="last-work-context"
-      className="inline-flex items-center gap-x-1.5 font-mono text-crumb text-text-muted cursor-pointer rounded-sm hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      aria-label={copied ? `Copied branch ${lastWorkedOn.branch}` : `Copy branch ${lastWorkedOn.branch}`}
-      title={`Copy branch ${lastWorkedOn.branch}`}
-      onClick={() => void copy(lastWorkedOn.branch!)}
+      className="relative cursor-pointer text-left font-mono hover:text-highlight"
+      aria-label={copied ? `Copied branch ${branch}` : `Copy branch ${branch}`}
+      title={`Last worked on ${branch} · click to copy`}
+      onClick={() => void copy(branch)}
     >
-      <span className="text-accent"><BranchIcon testId="last-work-icon" /></span>
-      <span>Last worked on</span>
-      <span className="font-bold text-text">{copied ? "Copied" : lastWorkedOn.branch}</span>
-      {lastWorkedOn.worktree ? <span>· {lastWorkedOn.worktree}</span> : null}
-    </button>
-  );
-}
-
-// A bare tool mark, sized to sit inline in a line of text. The boxed TypeIcon
-// tile carries weight the metadata lines do not want — next to the 12px branch
-// icon its border and tinted background read as a badge rather than a bullet.
-function ToolMark({ tool, size = 12 }: { tool: SessionTool; size?: number }) {
-  if (tool === "cursor") {
-    return (
-      <>
-        <img
-          src={cursorIconLightUrl}
-          alt=""
-          width={size}
-          height={size}
-          className="block rounded-[2px] dark:hidden"
-          aria-hidden="true"
-        />
-        <img
-          src={cursorIconDarkUrl}
-          alt=""
-          width={size}
-          height={size}
-          className="hidden rounded-[2px] dark:block"
-          aria-hidden="true"
-        />
-      </>
-    );
-  }
-
-  if (tool === "copilot") {
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        width={size}
-        height={size}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        {COPILOT_GLYPH_PATHS.map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </svg>
-    );
-  }
-
-  // Codex draws with currentColor rather than the tile's gradient: at this size
-  // the ramp is invisible, and a second gradient would duplicate its element id.
-  return (
-    <svg
-      viewBox={tool === "codex" ? "2.75 2.75 18.5 18.5" : "0 0 24 24"}
-      width={size}
-      height={size}
-      aria-hidden="true"
-    >
-      <path
-        d={tool === "codex" ? CODEX_GLYPH_PATH : CLAUDE_GLYPH_PATH}
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-// Who wrote the snapshot above. The branch line says where the work happened;
-// this says whose words you are reading — the thing you most want to know when
-// the state was written by someone (or something) other than you.
-function StateAuthorContext({ author }: { author: StateAuthor }) {
-  const model = author.model ? formatModelName(author.model) : null;
-  const label = `Last written by ${TOOL_LABELS[author.tool]}${model ? ` · ${model}` : ""}`;
-
-  return (
-    <span
-      data-testid="state-author"
-      className="inline-flex items-center gap-x-1.5 font-mono text-crumb text-text-muted"
-      aria-label={label}
-      title={label}
-    >
+      {branch}
+      {worktree && ` · ${worktree}`}
+      {/* In the gap after the name, so nothing beside it moves. */}
       <span
-        className="inline-flex"
-        style={{ color: TYPE_ICON_STYLES[author.tool].color }}
+        className="t-icon-swap absolute! top-1/2 left-full ml-1 -translate-y-1/2"
+        data-state={copied ? "b" : "a"}
         aria-hidden="true"
       >
-        <ToolMark tool={author.tool} />
+        <span className="t-icon inline-flex" data-icon="b">
+          <Check size={12} className="text-highlight" />
+        </span>
       </span>
-      <span>Last written by</span>
-      <span className="font-bold text-text">{TOOL_LABELS[author.tool]}</span>
-      {model ? <span>· {model}</span> : null}
-    </span>
+    </button>
   );
 }
 
@@ -1241,188 +1242,6 @@ function docRouteFromStateClick(
   });
 }
 
-const TOOL_LABELS: Record<SessionTool, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  copilot: "Copilot",
-  cursor: "Cursor",
-};
-
-const TYPE_LABELS: Record<SessionTool | "doc", string> = {
-  claude: "Claude session",
-  codex: "Codex session",
-  copilot: "Copilot session",
-  cursor: "Cursor session",
-  doc: "Document",
-};
-
-// Shared glyph data: the boxed TypeIcon tile and the bare inline ToolMark
-// draw the same marks at different sizes and chrome.
-const CLAUDE_GLYPH_PATH =
-  "M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z";
-
-const CODEX_GLYPH_PATH =
-  "M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z";
-
-const COPILOT_GLYPH_PATHS = ["M6 18 18 6", "m9 6 9 9", "M6 9v9h9"];
-
-const TYPE_ICON_STYLES: Record<SessionTool | "doc", CSSProperties> = {
-  claude: {
-    color: "var(--color-tag-claude)",
-    background:
-      "color-mix(in srgb, var(--color-tag-claude) 10%, var(--color-surface))",
-    borderColor:
-      "color-mix(in srgb, var(--color-tag-claude) 25%, var(--color-border))",
-  },
-  codex: {
-    color: "var(--color-tag-codex)",
-    background: "var(--color-tag-codex-bg)",
-    borderColor:
-      "color-mix(in srgb, var(--color-tag-codex) 25%, var(--color-border))",
-  },
-  copilot: {
-    color: "var(--color-tag-copilot)",
-    background:
-      "color-mix(in srgb, var(--color-tag-copilot) 10%, var(--color-surface))",
-    borderColor:
-      "color-mix(in srgb, var(--color-tag-copilot) 25%, var(--color-border))",
-  },
-  cursor: {
-    color: "var(--color-text)",
-    background: "transparent",
-    borderColor: "var(--color-border)",
-  },
-  doc: {
-    color: "var(--color-tag-doc)",
-    background:
-      "color-mix(in srgb, var(--color-tag-doc) 10%, var(--color-surface))",
-    borderColor:
-      "color-mix(in srgb, var(--color-tag-doc) 25%, var(--color-border))",
-  },
-};
-
-/** Inline SVG glyph for each timeline entry type; colored via the type token. */
-function TypeIcon({
-  type,
-  size = "lg",
-}: {
-  type: SessionTool | "doc";
-  size?: "lg" | "sm";
-}) {
-  const box = size === "sm" ? "w-6 h-6" : "w-10 h-10";
-  const glyph = size === "sm" ? 18 : 30;
-  const docGlyph = size === "sm" ? 13 : 20;
-  return (
-    <span
-      className={`type-icon type-icon-${type} inline-flex items-center justify-center ${box} rounded-md ${type === "cursor" ? "relative overflow-hidden" : "border"}`}
-      style={TYPE_ICON_STYLES[type]}
-      role="img"
-      aria-label={TYPE_LABELS[type]}
-    >
-      {type === "claude" ? (
-        <svg
-          viewBox="0 0 24 24"
-          width={glyph}
-          height={glyph}
-          aria-hidden="true"
-        >
-          <path d={CLAUDE_GLYPH_PATH} fill="currentColor" />
-        </svg>
-      ) : type === "codex" ? (
-        <svg
-          viewBox="2.75 2.75 18.5 18.5"
-          width={glyph}
-          height={glyph}
-          aria-hidden="true"
-        >
-          <path d={CODEX_GLYPH_PATH} fill="url(#codex-icon-gradient)" />
-          <defs>
-            <linearGradient
-              id="codex-icon-gradient"
-              x1="12"
-              x2="12"
-              y1="3"
-              y2="21"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop stopColor="#b1a7ff" />
-              <stop offset=".5" stopColor="#7a9dff" />
-              <stop offset="1" stopColor="#3941ff" />
-            </linearGradient>
-          </defs>
-        </svg>
-      ) : type === "cursor" ? (
-        <>
-          <img
-            src={cursorIconLightUrl}
-            alt=""
-            className="absolute inset-0 block h-full w-full object-cover dark:hidden"
-            aria-hidden="true"
-          />
-          <img
-            src={cursorIconDarkUrl}
-            alt=""
-            className="absolute inset-0 hidden h-full w-full object-cover dark:block"
-            aria-hidden="true"
-          />
-          <span
-            className="pointer-events-none absolute inset-0 rounded-md"
-            style={{ boxShadow: "inset 0 0 0 1px var(--color-border-strong)" }}
-            aria-hidden="true"
-          />
-        </>
-      ) : type === "copilot" ? (
-        <svg
-          viewBox="0 0 24 24"
-          width={glyph}
-          height={glyph}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          {COPILOT_GLYPH_PATHS.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
-      ) : (
-        <svg
-          viewBox="0 0 24 24"
-          width={docGlyph}
-          height={docGlyph}
-          aria-hidden="true"
-        >
-          <path
-            d="M6 3h7l5 5v13H6z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <line
-            x1="9"
-            y1="13"
-            x2="15"
-            y2="13"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-          <line
-            x1="9"
-            y1="17"
-            x2="15"
-            y2="17"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
-        </svg>
-      )}
-    </span>
-  );
-}
-
 function hasCapturedTokens(totals: TokenTotals): boolean {
   return (
     totals.inputTokens > 0 ||
@@ -1449,229 +1268,4 @@ function sessionCostUsd(
   >,
 ): number | null {
   return costFromSessions([session]).totalUsd;
-}
-
-function SessionTokenAndCost({
-  session,
-}: {
-  session: SessionTimelineItem["session"];
-}) {
-  return (
-    <>
-      {sessionTokenLine(session)}
-      <SessionCostSuffix session={session} />
-    </>
-  );
-}
-
-function SessionCostSuffix({
-  session,
-}: {
-  session: Pick<
-    SessionTimelineItem["session"],
-    "tool" | "model" | "tokenTotals"
-  >;
-}) {
-  const totalUsd = sessionCostUsd(session);
-  if (totalUsd === null) return null;
-  return (
-    <>
-      {" · "}
-      <span data-testid="session-cost">{formatUsd(totalUsd)}</span>
-    </>
-  );
-}
-
-function TokenSummary({
-  totals,
-  sessions,
-}: {
-  totals: TokenTotals;
-  sessions: ReadonlyArray<
-    Pick<SessionTimelineItem["session"], "tool" | "model" | "tokenTotals">
-  >;
-}) {
-  // "Total" is fresh spend — input + output — matching the figure on the main
-  // task list so the number is consistent across both views. Cache reads are
-  // cheap context replay, so they ride below as a separate, labeled stat.
-  const cards: { label: string; value: number }[] = [
-    { label: "Total", value: freshTokenTotal(totals) },
-    { label: "Input", value: totals.inputTokens },
-    { label: "Output", value: totals.outputTokens },
-  ];
-  const rollup = costFromSessions(sessions);
-  const sessionCount = rollup.pricedSessions + rollup.unpricedSessions;
-  const costDisplay =
-    rollup.totalUsd === null ? "—" : formatUsd(rollup.totalUsd);
-  const partialLabel =
-    rollup.unpricedSessions > 0
-      ? `${rollup.pricedSessions} of ${sessionCount} sessions priced`
-      : null;
-  return (
-    <div className="mt-8 pt-6 flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-      <dl
-        className="m-0 flex flex-wrap gap-x-11 gap-y-3"
-        aria-label="Token totals"
-      >
-        {cards.map((card) => (
-          <div key={card.label} className="min-w-16">
-            <dt className="text-xs font-bold uppercase tracking-wide text-text-muted">
-              {card.label}
-            </dt>
-            <dd
-              className="m-0 mt-1.5 font-mono text-2xl font-bold tabular-nums"
-              title={String(card.value)}
-            >
-              {formatTokensCompact(card.value)}
-            </dd>
-          </div>
-        ))}
-        <div className="min-w-16">
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-text-muted">
-            Cost
-            {partialLabel ? (
-              <span
-                data-testid="task-cost-partial"
-                className="inline-flex cursor-help text-text-muted"
-                title={partialLabel}
-                aria-label={partialLabel}
-              >
-                <TriangleAlert size={11} strokeWidth={2.4} aria-hidden="true" />
-              </span>
-            ) : null}
-          </dt>
-          <dd
-            data-testid="task-cost"
-            className="m-0 mt-1.5 font-mono text-2xl font-bold tabular-nums"
-            title={
-              rollup.totalUsd === null ? undefined : String(rollup.totalUsd)
-            }
-          >
-            {costDisplay}
-          </dd>
-        </div>
-      </dl>
-      <p
-        data-testid="token-summary-cache"
-        className="m-0 flex flex-wrap items-baseline gap-2 text-text-muted text-sm font-mono tabular-nums"
-      >
-        <span className="text-xs font-bold uppercase tracking-wide">Cache</span>
-        <span
-          className="whitespace-nowrap"
-          title={String(totals.cacheReadInputTokens)}
-        >
-          {formatTokensCompact(totals.cacheReadInputTokens)} read
-        </span>
-        <span className="opacity-50" aria-hidden="true">
-          ·
-        </span>
-        <span
-          className="whitespace-nowrap"
-          title={String(totals.cacheCreationInputTokens)}
-        >
-          {formatTokensCompact(totals.cacheCreationInputTokens)} written
-        </span>
-      </p>
-    </div>
-  );
-}
-
-function BackArrowIcon() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <polyline points="12 7 12 12 15.5 14" />
-    </svg>
-  );
-}
-
-function BranchIcon({ testId }: { testId?: string }) {
-  return (
-    <svg
-      {...(testId ? { "data-testid": testId } : {})}
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="6" cy="6" r="2" />
-      <circle cx="18" cy="18" r="2" />
-      <path d="M6 8v2a4 4 0 0 0 4 4h8" />
-      <path d="M18 8v8" />
-    </svg>
-  );
-}
-
-function StateStaleIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-      <path d="M14 3v6h6" />
-      <path d="M8 15h8" />
-    </svg>
-  );
-}
-
-function NextStepArrow() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.3"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0 mt-0.5 text-accent"
-      aria-hidden="true"
-    >
-      <path d="M5 12h13" />
-      <path d="m12 5 7 7-7 7" />
-    </svg>
-  );
 }

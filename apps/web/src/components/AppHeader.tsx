@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { Link } from "react-router";
 import { AccountMenu } from "./AccountMenu.tsx";
-import { ThemeToggle } from "./ThemeToggle.tsx";
 
 export function AppHeader({
   project,
@@ -10,16 +10,21 @@ export function AppHeader({
   bordered = true,
   aside,
   showAccount = true,
+  standalone = false,
 }: {
   project?: string;
   projectHref?: string;
   context?: string;
   bordered?: boolean;
-  /** Optional content pinned to the right of the header, before the theme toggle. */
+  /** Optional content pinned to the right of the header. */
   aside?: ReactNode;
   /** Hosted read-only views have no machine-account actions. */
   showAccount?: boolean;
+  /** Connection setup is displayed before the board and its rail mount. */
+  standalone?: boolean;
 }) {
+  // The desktop rail owns navigation and account controls at wider sizes.
+  if (useDesktopRail() && !standalone) return null;
   return (
     <header
       className={`flex items-center justify-between gap-4 py-header-y ${
@@ -31,25 +36,25 @@ export function AppHeader({
         aria-label="Primary"
       >
         <Link
-          to="/"
-          className="font-mono font-extrabold text-base no-underline text-text hover:text-accent"
+          to="/tasks"
+          className="shrink-0 font-mono font-extrabold text-base no-underline text-text hover:text-accent"
         >
           EQNX
         </Link>
         {project ? (
           <>
-            <span className="text-text-muted" aria-hidden="true">
+            <span className="shrink-0 text-text-muted" aria-hidden="true">
               /
             </span>
             {projectHref ? (
               <Link
                 to={projectHref}
-                className="font-mono text-crumb text-text-muted no-underline hover:text-accent"
+                className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted no-underline hover:text-accent"
               >
                 {project}
               </Link>
             ) : (
-              <span className="font-mono text-crumb text-text-muted">
+              <span className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted">
                 {project}
               </span>
             )}
@@ -57,10 +62,10 @@ export function AppHeader({
         ) : null}
         {context ? (
           <>
-            <span className="text-text-muted" aria-hidden="true">
+            <span className="shrink-0 text-text-muted" aria-hidden="true">
               /
             </span>
-            <span className="min-w-0 overflow-hidden font-mono text-crumb text-text-muted whitespace-nowrap text-ellipsis">
+            <span className="min-w-0 truncate font-mono text-crumb text-text-muted">
               {context}
             </span>
           </>
@@ -71,7 +76,6 @@ export function AppHeader({
         {/* Account and sync state are machine-global, so they live in the
             shared header rather than being passed in per page. */}
         {showAccount ? <AccountMenu /> : null}
-        <ThemeToggle />
       </div>
     </header>
   );

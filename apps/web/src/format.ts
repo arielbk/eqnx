@@ -72,6 +72,70 @@ export function formatRelativeTime(
   return formatAbsoluteDate(then);
 }
 
+const DAY_MS = 86_400_000;
+
+function startOfLocalDay(date: Date): number {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+}
+
+/**
+ * Whole calendar days (viewer's timezone) between an ISO timestamp and `now`:
+ * 0 for any time today, 1 for yesterday. Rounded so a DST day still counts as
+ * one, and floored at 0 so a skewed clock never yields a future day.
+ */
+export function calendarDaysAgo(iso: string, now: Date = new Date()): number {
+  const diff = startOfLocalDay(now) - startOfLocalDay(new Date(iso));
+  return Math.max(0, Math.round(diff / DAY_MS));
+}
+
+/**
+ * Relative time narrow enough for the task list's fixed time lane: `"now"`,
+ * `"5m"`, `"3h"`, then the weekday within the past week (`"Sat"`), the date
+ * within this year (`"Nov 8"`), and month + year before that (`"Nov '25"`).
+ */
+export function formatLaneTime(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  if (calendarDaysAgo(iso, now) < 7) return WEEKDAYS[then.getDay()] ?? "";
+  const month = MONTHS[then.getMonth()];
+  if (then.getFullYear() === now.getFullYear()) {
+    return `${month} ${then.getDate()}`;
+  }
+  return `${month} '${String(then.getFullYear() % 100).padStart(2, "0")}`;
+}
+
+/** Full local date and time, for the tooltip behind a compact lane time. */
+export function formatExactTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+/**
+ * Token count for the task list's fixed token lane: whole thousands
+ * (`"792K"`), one decimal from a million (`"1.9M"`), `"—"` for none recorded.
+ */
+export function formatLaneTokens(n: number): string {
+  if (n <= 0) return "—";
+  if (isMillionTokens(n)) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
+
+/** Whether a count displays in millions (999,500 already rounds to `"1.0M"`). */
+export function isMillionTokens(n: number): boolean {
+  return n >= 999_500;
+}
+
 type TokenTotalsLike = {
   inputTokens: number;
   outputTokens: number;
@@ -133,6 +197,8 @@ export function resolveDocDisplayTitle(doc: {
   const trimmed = doc.title?.trim();
   return trimmed ? trimmed : truncatePath(doc.path);
 }
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const MONTHS = [
   "Jan",

@@ -28,15 +28,6 @@ import { useDropdownTransition } from "./useDropdownTransition.ts";
  * the closing delay for the animation to survive.
  */
 
-/** Corner the dropdown scales out of; should match where the trigger sits. */
-type DropdownOrigin =
-  | "top-left"
-  | "top-center"
-  | "top-right"
-  | "bottom-left"
-  | "bottom-center"
-  | "bottom-right";
-
 interface DropdownState {
   isClosing: boolean;
   mounted: boolean;
@@ -79,14 +70,12 @@ export const DropdownTrigger = forwardRef<
 });
 
 export function DropdownContent({
-  origin = "top-left",
   align = "start",
   sideOffset = 4,
   className,
   children,
   ...props
 }: {
-  origin?: DropdownOrigin;
   children: ReactNode | ((state: { close: () => void }) => ReactNode);
 } & Omit<
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>,
@@ -99,7 +88,6 @@ export function DropdownContent({
     <PopoverPrimitive.Portal forceMount>
       <PopoverPrimitive.Content
         forceMount
-        data-origin={origin}
         align={align}
         sideOffset={sideOffset}
         className={cn(

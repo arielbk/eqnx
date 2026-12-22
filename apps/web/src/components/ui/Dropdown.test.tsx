@@ -11,6 +11,8 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./Dropdown.tsx";
 
 beforeAll(() => {
+  // No stylesheet here, and without a duration the exit is skipped.
+  document.documentElement.style.setProperty("--dropdown-close-dur", "150ms");
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
@@ -42,7 +44,7 @@ test("the content mounts only once opened, wearing the shared dropdown styling",
   render(
     <Dropdown>
       <DropdownTrigger>Open</DropdownTrigger>
-      <DropdownContent aria-label="Menu" origin="top-right" className="w-64">
+      <DropdownContent aria-label="Menu" className="w-64">
         <p>Body</p>
       </DropdownContent>
     </Dropdown>,
@@ -58,7 +60,6 @@ test("the content mounts only once opened, wearing the shared dropdown styling",
   // The animation contract every board dropdown inherits: the transition class,
   // the corner it scales from, and the caller's own styling on top.
   expect(content).toHaveClass("t-dropdown");
-  expect(content).toHaveAttribute("data-origin", "top-right");
   expect(content).toHaveClass("w-64");
   expect(content).not.toHaveClass("is-closing");
 });

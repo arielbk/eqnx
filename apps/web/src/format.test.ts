@@ -4,6 +4,8 @@ import {
   collapseHomePath,
   formatContextUsage,
   formatModelName,
+  formatLaneTime,
+  formatLaneTokens,
   formatRelativeTime,
   formatTokenBreakdown,
   formatTokensCompact,
@@ -71,6 +73,33 @@ describe("formatTokensCompact", () => {
   test("rounds at the one-decimal boundary", () => {
     expect(formatTokensCompact(1549)).toBe("1.5K");
     expect(formatTokensCompact(1551)).toBe("1.6K");
+  });
+});
+
+describe("formatLaneTokens", () => {
+  test("rounds thousands, keeps a decimal for millions, dashes none", () => {
+    expect(formatLaneTokens(0)).toBe("—");
+    expect(formatLaneTokens(812)).toBe("812");
+    expect(formatLaneTokens(791_600)).toBe("792K");
+    expect(formatLaneTokens(999_499)).toBe("999K");
+    expect(formatLaneTokens(999_500)).toBe("1.0M");
+    expect(formatLaneTokens(1_900_000)).toBe("1.9M");
+  });
+});
+
+describe("formatLaneTime", () => {
+  // Wednesday, local time — the lane follows the viewer's calendar.
+  const now = new Date(2026, 5, 10, 12);
+  const lane = (...args: [number, number, number, number, number?]) =>
+    formatLaneTime(new Date(...args).toISOString(), now);
+
+  test("steps from now to minutes, hours, weekday, date, then month and year", () => {
+    expect(formatLaneTime(now.toISOString(), now)).toBe("now");
+    expect(lane(2026, 5, 10, 11, 55)).toBe("5m");
+    expect(lane(2026, 5, 10, 9)).toBe("3h");
+    expect(lane(2026, 5, 6, 9)).toBe("Sat");
+    expect(lane(2026, 5, 3, 13)).toBe("Jun 3");
+    expect(lane(2025, 10, 8, 9)).toBe("Nov '25");
   });
 });
 
@@ -152,7 +181,12 @@ describe("truncatePath", () => {
 
 describe("buildReEnterPrompt", () => {
   test("produces the canonical re-enter prompt string", () => {
-    expect(buildReEnterPrompt("Break stop and stale expiry", "break-stop-and-stale-expiry")).toBe(
+    expect(
+      buildReEnterPrompt(
+        "Break stop and stale expiry",
+        "break-stop-and-stale-expiry",
+      ),
+    ).toBe(
       'Re-enter the eqnx task "Break stop and stale expiry" (break-stop-and-stale-expiry)',
     );
   });
@@ -166,9 +200,9 @@ describe("buildReEnterPrompt", () => {
 
 describe("collapseHomePath", () => {
   test("replaces a home-directory prefix with ~", () => {
-    expect(collapseHomePath("/Users/alice/Projects/trace-v2", "/Users/alice")).toBe(
-      "~/Projects/trace-v2",
-    );
+    expect(
+      collapseHomePath("/Users/alice/Projects/trace-v2", "/Users/alice"),
+    ).toBe("~/Projects/trace-v2");
   });
 
   test("leaves paths outside home unchanged", () => {
@@ -185,18 +219,26 @@ describe("collapseHomePath", () => {
 describe("resolveDocDisplayTitle", () => {
   test("prefers an explicit title over the filename", () => {
     expect(
-      resolveDocDisplayTitle({ path: "/work/docs/plan.md", title: "Launch plan" }),
+      resolveDocDisplayTitle({
+        path: "/work/docs/plan.md",
+        title: "Launch plan",
+      }),
     ).toBe("Launch plan");
   });
 
   test("trims a padded explicit title", () => {
     expect(
-      resolveDocDisplayTitle({ path: "/work/docs/plan.md", title: "  Launch plan  " }),
+      resolveDocDisplayTitle({
+        path: "/work/docs/plan.md",
+        title: "  Launch plan  ",
+      }),
     ).toBe("Launch plan");
   });
 
   test("falls back to the filename when there is no title", () => {
-    expect(resolveDocDisplayTitle({ path: "/work/docs/plan.md" })).toBe("plan.md");
+    expect(resolveDocDisplayTitle({ path: "/work/docs/plan.md" })).toBe(
+      "plan.md",
+    );
   });
 
   test("falls back to the filename when the title is blank/whitespace", () => {
@@ -240,7 +282,9 @@ describe("formatModelName", () => {
   });
 
   test("falls back to the raw string for an unrecognised id", () => {
-    expect(formatModelName("some-unknown-model-id")).toBe("some-unknown-model-id");
+    expect(formatModelName("some-unknown-model-id")).toBe(
+      "some-unknown-model-id",
+    );
   });
 });
 

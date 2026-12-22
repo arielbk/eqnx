@@ -11,6 +11,25 @@
  */
 @theme inline {
   /* Colors */
+  --color-danger-indicator: var(--color-danger-indicator);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-danger: var(--color-danger);
+  --color-rail: var(--color-rail);
+  --color-rail-border: var(--color-rail-border);
+  --color-rail-active: var(--color-rail-active);
+  --color-rail-hover: var(--color-rail-hover);
+  --color-heading: var(--color-heading);
+  --color-subtle: var(--color-subtle);
+  --color-secondary: var(--color-secondary);
+  --color-highlight: var(--color-highlight);
+  --color-panel: var(--color-panel);
+  --color-state: var(--color-state);
+  --color-amber: var(--color-amber);
+  --color-line: var(--color-line);
+  --color-row-rule: var(--color-row-rule);
+  --color-row-rule-quiet: var(--color-row-rule-quiet);
+  --color-chart-claude: var(--color-chart-claude);
+  --color-chart-codex: var(--color-chart-codex);
   --color-bg: var(--color-bg);
   --color-surface: var(--color-surface);
   --color-text: var(--color-text);
@@ -33,6 +52,9 @@
   --color-tag-text: var(--color-tag-text);
   --color-selection-bg: var(--color-selection-bg);
   --color-selection-text: var(--color-selection-text);
+  --color-segment-track: var(--color-segment-track);
+  --color-segment-active: var(--color-segment-active);
+  --color-segment-highlight: var(--color-segment-highlight);
 
   /* Font families */
   --font-sans: var(--font-sans);
@@ -50,9 +72,11 @@
   --text-crumb: var(--text-crumb);
   --text-meta: var(--text-meta);
   --text-caption: var(--text-caption);
-  --text-row-time: var(--text-row-time);
+  --text-lane: var(--text-lane);
+  --text-row-compact: var(--text-row-compact);
   --text-row-title: var(--text-row-title);
   --text-page-title: var(--text-page-title);
+  --text-list-title: var(--text-list-title);
 
   /* Spacing and sizing */
   --spacing-header-y: var(--space-header-y);
@@ -60,7 +84,9 @@
   --spacing-row-gap: var(--space-row-gap);
   --spacing-row-y: var(--space-row-y);
   --spacing-chip-gap: var(--space-chip-gap);
-  --spacing-row-meta: var(--size-row-meta);
+  --spacing-lane-project: var(--size-lane-project);
+  --spacing-lane-tokens: var(--size-lane-tokens);
+  --spacing-lane-time: var(--size-lane-time);
   --spacing-row-action: var(--size-row-action);
   --spacing-action-gap: var(--space-action-gap);
   --spacing-control-x: var(--space-control-x);
@@ -135,29 +161,65 @@
   --text-crumb: 12.5px;
   --text-meta: 11px;
   --text-caption: 13px;
-  --text-row-time: 13.5px;
+  --text-lane: 12px;
+  --text-row-compact: 14px;
   --text-row-title: 15px;
   --text-page-title: 28px;
+  --text-list-title: 32px;
 
   /* Radii */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-pill: 999px;
+  --top-bar-height: 56px;
   --radius-control: 9px;
 
   /* Layout */
   --max-width: 960px;
   --max-width-row-description: 60ch;
-  --size-row-meta: 128px;
+  --size-lane-project: 150px;
+  --size-lane-tokens: 56px;
+  --size-lane-time: 52px;
   --size-row-action: 31px;
   --size-icon-inline: 13px;
   --size-switch: 34px;
   --size-chip-min: 1.6rem;
-  --font-sans: system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Light palette */
+  --color-danger-indicator: #c73c2a;
+  --color-danger-soft: #ffedeb;
+  --color-danger: #a42e26;
   --color-bg: #f7f8fa;
+  --color-rail: #eff2f5;
+  --color-rail-border: #dce2e9;
+  --color-rail-active: #dce4ec;
+  --color-rail-hover: #e6ebf0;
+  /* Task sidebar, its overlay surface, and menus */
+  --color-sidebar-glass: rgb(247 248 250 / 0.8);
+  --color-sidebar-row-selected: rgb(17 24 32 / 0.07);
+  --color-sidebar-row-hover: rgb(17 24 32 / 0.04);
+  --color-sidebar-dim: #8a95a2;
+  --color-glass-border: rgb(17 24 32 / 0.09);
+  --color-menu-glass: rgb(255 255 255 / 0.86);
+  --color-menu-checked: rgb(17 24 32 / 0.06);
+  --shadow-sidebar-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.6), 0 16px 48px rgb(17 24 32 / 0.14);
+  --shadow-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 36px rgb(17 24 32 / 0.16);
+  --color-heading: #111820;
+  --color-subtle: #606c7a;
+  --color-secondary: #485666;
+  --color-highlight: #116c55;
+  --color-panel: #ffffff;
+  --color-state: #eaf1f7;
+  --color-amber: #925e0a;
+  --color-line: #e1e6eb;
+  --color-row-rule: #e4e8ec;
+  --color-row-rule-quiet: #ebeef1;
+  --color-chart-claude: #c7552d;
+  --color-chart-codex: #687583;
   --color-surface: #ffffff;
   --color-text: #171717;
   --color-text-muted: #667085;
@@ -179,6 +241,31 @@
   --color-tag-text: #ffffff;
   --color-selection-bg: #bfe3d7;
   --color-selection-text: #0c2b22;
+  --color-segment-track: #e9edf1;
+  --color-segment-active: #ffffff;
+  --color-segment-highlight: #ffffff;
+
+  /*
+   * Motion. One vocabulary for the whole board; every transition reads from it.
+   *
+   * - Things that enter or leave use --ease-out, and leave faster than they came.
+   * - Color changes use plain `ease`. Row and menu highlights are instant: the
+   *   pointer crosses dozens of them.
+   * - Panels commit their layout at once and only transform and opacity move
+   *   (`useSlideOnShift`), so text never reflows mid-animation.
+   * - Reduced motion drops movement, scale and blur but keeps short fades.
+   */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-hover: 120ms;
+  --dur-press: 160ms;
+  --press-scale: 0.97;
+  /* Detail that opens in place, under the control that owns it. */
+  --dur-reveal: 220ms;
+  --dur-reveal-close: 180ms;
+  /* The sidebar and the doc pane. */
+  --dur-panel: 260ms;
+  --dur-panel-close: 180ms;
+  --panel-travel: 24px;
 
   /* transitions-dev: text states swap */
   --text-swap-dur: 150ms;
@@ -187,56 +274,75 @@
   --text-swap-ease: ease-in-out;
 
   /* transitions-dev: menu dropdown */
-  --dropdown-open-dur: 250ms;
-  --dropdown-close-dur: 150ms;
+  --dropdown-open-dur: 180ms;
+  --dropdown-close-dur: 120ms;
   --dropdown-pre-scale: 0.97;
   --dropdown-closing-scale: 0.99;
-  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dropdown-ease: var(--ease-out);
 
   /* transitions-dev: modal open / close */
-  --modal-open-dur: 250ms;
+  --modal-open-dur: 220ms;
   --modal-close-dur: 150ms;
   --modal-scale: 0.96;
   --modal-scale-close: 0.96;
-  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --modal-ease: var(--ease-out);
 
   /* transitions-dev: icon swap */
-  --icon-swap-dur: 250ms;
+  --icon-swap-dur: 180ms;
   --icon-swap-blur: 2px;
-  --icon-swap-start-scale: 0.25;
+  --icon-swap-start-scale: 0.8;
   --icon-swap-ease: ease-in-out;
 
-  /* transitions-dev: success check */
-  --check-opacity-dur: 500ms;
-  --check-rotate-dur: 500ms;
-  --check-rotate-from: 80deg;
-  --check-bob-dur: 500ms;
-  --check-y-amount: 40px;
-  --check-blur-dur: 500ms;
-  --check-blur-from: 10px;
-  --check-path-dur: 500ms;
-  --check-path-delay: 80ms;
-  --check-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --check-ease-opacity: cubic-bezier(0.22, 1, 0.36, 1);
-  --check-ease-rotate: cubic-bezier(0.22, 1, 0.36, 1);
-  --check-ease-bob: cubic-bezier(0.34, 1.35, 0.64, 1);
-  --check-ease-path: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Success check: it rises a little and draws itself */
+  --check-dur: 250ms;
+  --check-draw-delay: 40ms;
+  --check-travel: 3px;
 
   /* Task row archive exit: fade, then collapse to zero height */
   --row-collapse-dur: 350ms;
   --row-collapse-fade-dur: 200ms;
-  --row-collapse-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --row-collapse-ease: var(--ease-out);
 
   /* transitions-dev: skeleton reveal */
   --skel-pulse-dur: 1000ms;
   --skel-pulse-count: 1;
   --skel-pulse-min: 0.5;
   --skel-reveal-dur: 250ms;
-  --skel-reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --skel-reveal-ease: var(--ease-out);
 }
 
 [data-theme="dark"] {
-  --color-bg: #0f1419;
+  --color-bg: #10151a;
+  --color-danger-indicator: #e0705e;
+  --color-danger-soft: #2a1d1d;
+  --color-danger: #e08f80;
+  --color-rail: #0b0f13;
+  --color-rail-border: #1c232b;
+  --color-rail-active: #1b232c;
+  --color-rail-hover: #0e1318;
+  --color-sidebar-glass: #121920a6;
+  --color-sidebar-row-selected: #ffffff12;
+  --color-sidebar-row-hover: #ffffff09;
+  --color-sidebar-dim: #5a6572;
+  --color-glass-border: #ffffff14;
+  --color-menu-glass: #161d25d9;
+  --color-menu-checked: #ffffff0d;
+  --shadow-sidebar-float:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 48px rgb(0 0 0 / 0.4);
+  --shadow-menu:
+    inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 36px rgb(0 0 0 / 0.5);
+  --color-heading: #f1f3f5;
+  --color-subtle: #7d8794;
+  --color-secondary: #aeb7c2;
+  --color-highlight: #5fd3ae;
+  --color-panel: #141a20;
+  --color-state: #18212a;
+  --color-amber: #e5b75b;
+  --color-line: #232a32;
+  --color-row-rule: #1a2027;
+  --color-row-rule-quiet: #161c22;
+  --color-chart-claude: #e8825a;
+  --color-chart-codex: #c9cfd6;
   --color-surface: #1a2027;
   --color-text: #e6e8eb;
   --color-text-muted: #9aa4b2;
@@ -254,10 +360,13 @@
   --color-tag-codex-bg: #ffffff;
   --color-tag-cursor: #a78bfa;
   --color-tag-copilot: #58a6ff;
-  --color-tag-doc: #6a9fd8;
+  --color-tag-doc: #7fa6d6;
   --color-tag-text: #0f1419;
   --color-selection-bg: #2f6f5d;
   --color-selection-text: #f2f5f4;
+  --color-segment-track: #0a0e12;
+  --color-segment-active: #ffffff14;
+  --color-segment-highlight: #ffffff0f;
 }
 
 .t-text-swap {
@@ -282,8 +391,22 @@
   opacity: 0;
   transition: none;
 }
-.task-row-meta.t-text-swap { display: flex; }
-.task-row-actions.t-text-swap { display: inline-flex; }
+
+/*
+ * The feel of a control: anything that looks like a button, icon buttons
+ * included. Colors ease, and a press gives slightly. Unlayered, so it wins over
+ * Tailwind's `transition-*` utilities. Text links and rows do not use it.
+ */
+.t-control {
+  transition:
+    color            var(--dur-hover) ease,
+    background-color var(--dur-hover) ease,
+    border-color     var(--dur-hover) ease,
+    scale            var(--dur-press) var(--ease-out);
+}
+.t-control:active:not(:disabled, [aria-disabled="true"]) {
+  scale: var(--press-scale);
+}
 
 /*
  * Task row archive exit. The row is a one-track grid whose track animates
@@ -313,6 +436,14 @@
   pointer-events: none;
 }
 
+/* Set for one style pass while the theme changes; see applyTheme(). Movement
+   already under way carries on; only the colors stop easing. */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition-property: opacity, transform, translate, scale, filter, grid-template-rows !important;
+}
+
 /*
  * transitions-dev: menu dropdown (05-menu-dropdown), entry via @starting-style.
  * The content mounts directly in its open state and transitions from the
@@ -321,7 +452,9 @@
  * --dropdown-close-dur so the unmount stays in sync with the transition.
  */
 .t-dropdown {
-  transform-origin: top left;
+  /* Radix works this out from where the popover landed, so one that flips above
+     its trigger still grows out of it. */
+  transform-origin: var(--radix-popover-content-transform-origin, top left);
   transform: scale(1);
   opacity: 1;
   transition:
@@ -335,11 +468,6 @@
     opacity: 0;
   }
 }
-.t-dropdown[data-origin="top-right"]     { transform-origin: top right; }
-.t-dropdown[data-origin="top-center"]    { transform-origin: top center; }
-.t-dropdown[data-origin="bottom-left"]   { transform-origin: bottom left; }
-.t-dropdown[data-origin="bottom-center"] { transform-origin: bottom center; }
-.t-dropdown[data-origin="bottom-right"]  { transform-origin: bottom right; }
 
 .t-dropdown.is-closing {
   transform: scale(var(--dropdown-closing-scale));
@@ -348,6 +476,10 @@
   transition:
     transform var(--dropdown-close-dur) var(--dropdown-ease),
     opacity   var(--dropdown-close-dur) var(--dropdown-ease);
+}
+/* Radix's positioning wrapper is the same size and would still catch clicks. */
+[data-radix-popper-content-wrapper]:has(> .t-dropdown.is-closing) {
+  pointer-events: none;
 }
 
 .t-icon-swap {
@@ -406,6 +538,19 @@
   }
 }
 
+/* The dimmed page behind a dialog, on the dialog's own clock. */
+.t-modal-overlay {
+  opacity: 1;
+  transition: opacity var(--modal-open-dur) var(--modal-ease);
+}
+.t-modal-overlay.is-closing {
+  opacity: 0;
+  transition-duration: var(--modal-close-dur);
+}
+@starting-style {
+  .t-modal-overlay { opacity: 0; }
+}
+
 /* The sync spinner, on the account badge and in its popover. An inline SVG sits
    on the text baseline, so at 10px its box lands on a fractional pixel and the
    rotation reads as a wobble; blocking it out and pinning the origin keeps the
@@ -417,9 +562,7 @@
 
 .t-success-check {
   display: inline-block;
-  transform-origin: center;
   opacity: 0;
-  will-change: transform, opacity, filter;
 }
 .t-success-check svg { display: block; overflow: visible; }
 .t-success-check svg path {
@@ -428,28 +571,15 @@
 }
 
 .t-success-check[data-state="in"] {
-  animation:
-    t-check-fade   var(--check-opacity-dur) var(--check-ease-opacity) forwards,
-    t-check-rotate var(--check-rotate-dur)  var(--check-ease-rotate)  forwards,
-    t-check-blur   var(--check-blur-dur)    var(--check-ease-out)     forwards,
-    t-check-bob    var(--check-bob-dur)     var(--check-ease-bob)     forwards;
+  animation: t-check-rise var(--check-dur) var(--ease-out) forwards;
 }
 .t-success-check[data-state="in"] svg path {
-  animation: t-check-draw var(--check-path-dur) var(--check-ease-path) var(--check-path-delay, 0ms) forwards;
+  animation: t-check-draw var(--check-dur) var(--ease-out) var(--check-draw-delay) forwards;
 }
 
-@keyframes t-check-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes t-check-rotate {
-  from { transform: rotate(var(--check-rotate-from)); }
-  to   { transform: rotate(0deg); }
-}
-@keyframes t-check-blur {
-  from { filter: blur(var(--check-blur-from)); }
-  to   { filter: blur(0); }
-}
-@keyframes t-check-bob {
-  from { translate: 0 var(--check-y-amount); }
-  to   { translate: 0 0; }
+@keyframes t-check-rise {
+  from { opacity: 0; translate: 0 var(--check-travel); }
+  to   { opacity: 1; translate: 0 0; }
 }
 @keyframes t-check-draw { to { stroke-dashoffset: 0; } }
 
@@ -498,14 +628,21 @@
   50%      { opacity: var(--skel-pulse-min); }
 }
 
+/* With these at rest only the fades are left: nothing moves, scales or blurs. */
 @media (prefers-reduced-motion: reduce) {
-  .t-text-swap { transition: none !important; }
-  .t-dropdown { transition: none !important; }
-  .t-modal { transition: none !important; }
-  .t-icon-swap .t-icon { transition: none !important; }
+  :root {
+    --press-scale: 1;
+    --text-swap-translate-y: 0px;
+    --text-swap-blur: 0px;
+    --dropdown-pre-scale: 1;
+    --dropdown-closing-scale: 1;
+    --modal-scale: 1;
+    --modal-scale-close: 1;
+    --icon-swap-blur: 0px;
+    --icon-swap-start-scale: 1;
+  }
   .t-success-check { animation: none !important; opacity: 1; }
   .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
-  .t-skel-skeleton, .t-skel-content { transition: none !important; }
   .t-skel-skeleton.is-pulsing > * { animation: none !important; }
   .t-sync-spinner { animation: none !important; }
   .t-row-collapse { transition: none !important; }
@@ -539,117 +676,134 @@
 .state-inline a { color: var(--color-accent); text-decoration: underline; }
 .state-inline code { font-family: var(--font-mono); font-size: 0.85em; }
 
-/* Block-level markdown rendered for the read-only doc viewer Sheet. */
+/* Block-level markdown rendered by the doc viewer. */
 .doc-viewer-prose > :first-child { margin-top: 0; }
 .doc-viewer-prose > :last-child { margin-bottom: 0; }
-.doc-viewer-prose p { margin: 0 0 0.8em; }
+.doc-viewer-prose p { margin: 0 0 16px; }
 .doc-viewer-prose h1,
 .doc-viewer-prose h2,
 .doc-viewer-prose h3,
 .doc-viewer-prose h4,
 .doc-viewer-prose h5,
 .doc-viewer-prose h6 {
-  margin: 1.4em 0 0.5em;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  color: var(--color-text);
+  margin: 28px 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-heading);
 }
-.doc-viewer-prose h1 { font-size: 1.6em; }
-.doc-viewer-prose h2 { font-size: 1.35em; }
-.doc-viewer-prose h3 { font-size: 1.15em; }
+.doc-viewer-prose h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 30px;
+}
+.doc-viewer-prose h2 { font-size: 18px; line-height: 26px; }
 .doc-viewer-prose ul,
-.doc-viewer-prose ol { margin: 0.5em 0; padding-left: 1.4em; list-style: disc; }
+.doc-viewer-prose ol { margin: 0 0 16px; padding-left: 1.4em; list-style: disc; }
 .doc-viewer-prose ol { list-style: decimal; }
-.doc-viewer-prose li { margin: 0.3em 0; }
+.doc-viewer-prose li { margin: 6px 0; }
+.doc-viewer-prose li > ul,
+.doc-viewer-prose li > ol { margin: 6px 0 0; }
 .doc-viewer-prose li::marker { color: var(--color-border-strong); }
-.doc-viewer-prose a { color: var(--color-accent); text-decoration: underline; }
-.doc-viewer-prose strong { color: var(--color-text); font-weight: 650; }
+.doc-viewer-prose a {
+  color: var(--color-highlight);
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+.doc-viewer-prose strong { color: var(--color-heading); font-weight: 600; }
 .doc-viewer-prose code {
   font-family: var(--font-mono);
-  font-size: 0.85em;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.25em;
-  padding: 0.1em 0.35em;
+  font-size: 13px;
+  color: var(--color-heading);
 }
 .doc-viewer-prose pre {
-  margin: 0.8em 0;
-  padding: 0.8em 1em;
+  position: relative;
+  margin: 0 0 16px;
+  padding: 12px 56px 12px 16px;
   overflow-x: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.375em;
+  border-left: 2px solid var(--color-border);
+  line-height: 21px;
 }
-.doc-viewer-prose pre code {
-  background: none;
-  border: none;
-  padding: 0;
-}
-.doc-viewer-prose pre { position: relative; }
+.doc-viewer-prose pre code { color: var(--color-text); }
 .doc-code-copy {
   position: absolute;
-  top: 0.4em;
-  right: 0.4em;
-  padding: 0.15em 0.5em;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.25em;
+  top: 12px;
+  right: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 21px;
+  color: var(--color-subtle);
+  background: var(--color-bg);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease;
 }
-.doc-code-copy:hover { color: var(--color-text); border-color: var(--color-border-strong); }
-.doc-viewer-prose pre:hover .doc-code-copy,
-.doc-code-copy:focus-visible { opacity: 1; }
-@media (hover: none) {
-  .doc-code-copy { opacity: 1; }
+.doc-code-copy:hover,
+.doc-code-copy:focus-visible { color: var(--color-heading); }
+/* Phones give the button its own line so the code keeps the width. */
+@media (max-width: 767px) {
+  .doc-viewer-prose pre { padding: 33px 0 6px 16px; }
+  .doc-code-copy { top: 6px; }
 }
 .doc-viewer-prose blockquote {
-  margin: 0.8em 0;
-  padding-left: 1em;
-  border-left: 3px solid var(--color-border-strong);
+  margin: 0 0 16px;
+  padding-left: 16px;
+  border-left: 2px solid var(--color-border);
   color: var(--color-text-muted);
 }
 .doc-viewer-prose hr {
-  margin: 1.5em 0;
+  margin: 28px 0;
   border: none;
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-line);
 }
-.doc-viewer-prose img { max-width: 100%; border-radius: 0.375em; }
+.doc-viewer-prose img { max-width: 100%; border-radius: 6px; }
 .doc-viewer-prose table {
   width: 100%;
-  margin: 0.8em 0;
+  margin: 0 0 16px;
   border-collapse: collapse;
-  font-size: 0.9em;
+  font-size: 13px;
+  line-height: 20px;
 }
 .doc-viewer-prose th,
 .doc-viewer-prose td {
-  border: 1px solid var(--color-border-subtle);
-  padding: 0.4em 0.6em;
+  padding: 8px 16px 8px 0;
+  border-bottom: 1px solid var(--color-row-rule);
   text-align: left;
+  vertical-align: top;
 }
-.doc-viewer-prose th { background: var(--color-surface); font-weight: 650; }
+.doc-viewer-prose th {
+  border-bottom-color: var(--color-border);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-subtle);
+}
 
-/* Interactive task-list checkboxes — the one editable element in the doc viewer.
-   Drop the list bullet for task items so the box sits in the gutter; keep the box
-   accent-filled and pointer-cursored, with default (no custom) transitions. */
+/* Task-list checkboxes, the one editable element in a doc. Task items drop the
+   bullet so the box sits where the text starts. */
+.doc-viewer-prose ul:has(> li > input[type="checkbox"]) { padding-left: 0; }
 .doc-viewer-prose li:has(> input[type="checkbox"]) {
   list-style: none;
+  padding-left: 26px;
+}
+.doc-viewer-prose li:has(> input[type="checkbox"]:checked) strong { color: inherit; }
+.doc-viewer-prose li:has(> input[type="checkbox"]:checked) {
+  color: var(--color-subtle);
+  text-decoration: line-through;
 }
 .doc-viewer-prose input[type="checkbox"] {
-  width: 1.05em;
-  height: 1.05em;
-  margin: 0 0.5em 0 -1.55em;
-  vertical-align: -0.16em;
-  accent-color: var(--color-accent);
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 -26px;
+  vertical-align: -2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px;
   cursor: pointer;
-  border-radius: 0.25em;
+}
+.doc-viewer-prose input[type="checkbox"]:checked {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
 }
 .doc-viewer-prose input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -664,10 +818,12 @@
   position: relative;
   overflow: hidden;
   interpolate-size: allow-keywords;
-  transition: max-height 300ms var(--dropdown-ease);
+  transition: max-height var(--dur-reveal) var(--ease-out);
 }
-.left-off-clamp-fade::after {
+.left-off-clamp::after {
   content: "";
+  opacity: 0;
+  transition: opacity var(--dur-reveal) var(--ease-out);
   position: absolute;
   left: 0;
   right: 0;
@@ -676,6 +832,7 @@
   background: linear-gradient(to bottom, transparent, var(--color-bg));
   pointer-events: none;
 }
+.left-off-clamp-fade::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .left-off-clamp { transition: none; }
 }
@@ -694,6 +851,9 @@ body {
 
 #root {
   min-height: 100vh;
+  /* A panel sliding in from the edge must not add a scrollbar. `clip`, unlike
+     `hidden`, leaves the sticky bars alone. */
+  overflow-x: clip;
 }
 
 a {

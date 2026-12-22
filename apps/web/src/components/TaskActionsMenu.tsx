@@ -1,8 +1,12 @@
 import { FileWarning, Loader2, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { TaskTimeline } from "@trace/core/browser";
+import { truncatePath } from "../format.ts";
 import { downloadTaskExport } from "../lib/api.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import { useExit } from "../lib/motion.ts";
 import { cn } from "../lib/utils.ts";
+import { isDocUnavailable } from "./LatestDocs.tsx";
 import {
   ArchiveIcon,
   DownloadIcon,
@@ -13,6 +17,7 @@ import {
 } from "./icons.tsx";
 import { ConfirmationDialog } from "./ui/ConfirmationDialog.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import "./ui/bridge.css";
 
 export const TRANSCRIPT_EXPORT_WARNING =
   "Session transcripts can contain secrets, local file paths, and machine identifiers.";
@@ -40,12 +45,14 @@ type ExportStatus =
  */
 export function TaskActionsMenu({
   taskRef,
+  timeline,
   isArchived,
   onArchive,
   onUnarchive,
   className,
 }: {
   taskRef: string;
+  timeline?: Pick<TaskTimeline, "items">;
   isArchived: boolean;
   onArchive?: () => void | Promise<void>;
   onUnarchive?: () => void | Promise<void>;
@@ -58,13 +65,20 @@ export function TaskActionsMenu({
   const transcriptDescriptionId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const successTimer = useRef<number | null>(null);
-  const [transcriptDialogOpen, setTranscriptDialogOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    kind: ExportKind;
+    open: boolean;
+  }>({ kind: "transcripts", open: false });
   const [exportStatus, setExportStatus] = useState<ExportStatus>({
     phase: "idle",
   });
   const archiveAction = isArchived ? onUnarchive : onArchive;
   const canExport = source.capabilities.taskExports;
   const exportPending = exportStatus.phase === "preparing";
+  const docs = timeline?.items.filter((item) => item.type === "doc") ?? [];
+  const missingDocs = docs.filter(isDocUnavailable);
+  const hasMissingDocs = missingDocs.length > 0;
+  const confirmingTranscripts = confirmation.kind === "transcripts";
 
   useEffect(() => {
     return () => {
@@ -73,6 +87,14 @@ export function TaskActionsMenu({
       }
     };
   }, []);
+
+  function requestExport(kind: ExportKind) {
+    if (kind === "transcripts" || hasMissingDocs) {
+      setConfirmation({ kind, open: true });
+    } else {
+      void runExport(kind);
+    }
+  }
 
   async function runExport(kind: ExportKind) {
     if (exportPending) return;
@@ -105,7 +127,7 @@ export function TaskActionsMenu({
         <DropdownTrigger
           ref={triggerRef}
           className={cn(
-            "inline-flex items-center justify-center size-8 rounded-lg border border-border bg-surface text-text-muted cursor-pointer transition-colors hover:text-accent hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+            "inline-flex items-center justify-center size-8 rounded-lg border border-border bg-surface text-text-muted cursor-pointer t-control hover:text-accent hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
             className,
           )}
           aria-label="More actions"
@@ -114,7 +136,6 @@ export function TaskActionsMenu({
         </DropdownTrigger>
         <DropdownContent
           aria-label="Task actions"
-          origin="top-right"
           align="end"
           sideOffset={8}
           className="w-72 p-1.5"
@@ -131,7 +152,7 @@ export function TaskActionsMenu({
                     disabled={exportPending}
                     onClick={() => {
                       close();
-                      void runExport("task");
+                      requestExport("task");
                     }}
                   >
                     <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-text-muted">
@@ -160,7 +181,7 @@ export function TaskActionsMenu({
                     disabled={exportPending}
                     onClick={() => {
                       close();
-                      setTranscriptDialogOpen(true);
+                      requestExport("transcripts");
                     }}
                   >
                     <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-warning">
@@ -219,13 +240,54 @@ export function TaskActionsMenu({
       </Dropdown>
 
       <ConfirmationDialog
-        open={transcriptDialogOpen}
-        onOpenChange={setTranscriptDialogOpen}
-        title="Include unredacted transcripts?"
-        description={TRANSCRIPT_EXPORT_WARNING}
+        open={confirmation.open}
+        onOpenChange={(open) => setConfirmation((value) => ({ ...value, open }))}
+        title={
+          hasMissingDocs
+            ? `Export ${docs.length - missingDocs.length} of ${docs.length} listed docs?`
+            : confirmingTranscripts
+              ? "Include unredacted transcripts?"
+              : "Export task?"
+        }
+        description={
+          <>
+            {hasMissingDocs ? (
+              <>
+                <span className="block">
+                  {missingDocs.length === 1
+                    ? "This document is unavailable and will be left out."
+                    : "These documents are unavailable and will be left out."}
+                </span>
+                <span className="my-2 block max-h-36 overflow-y-auto">
+                  {missingDocs.map(({ doc }) => (
+                    <span
+                      key={doc.path}
+                      title={doc.path}
+                      className="block wrap-anywhere font-mono text-crumb text-text"
+                    >
+                      {doc.promoted?.repoPath ?? truncatePath(doc.path)}
+                    </span>
+                  ))}
+                </span>
+              </>
+            ) : null}
+            {confirmingTranscripts ? (
+              <span>
+                {hasMissingDocs ? "This export includes unredacted transcripts. " : ""}
+                {TRANSCRIPT_EXPORT_WARNING}
+              </span>
+            ) : null}
+          </>
+        }
         icon={<FileWarning size={16} aria-hidden="true" />}
-        confirmLabel="Export transcripts"
-        onConfirm={() => void runExport("transcripts")}
+        confirmLabel={
+          hasMissingDocs
+            ? "Export anyway"
+            : confirmingTranscripts
+              ? "Export transcripts"
+              : "Export task"
+        }
+        onConfirm={() => void runExport(confirmation.kind)}
         returnFocusTo={triggerRef}
       />
 
@@ -239,7 +301,7 @@ export function TaskActionsMenu({
 }
 
 function ExportStatusToast({
-  status,
+  status: current,
   onRetry,
   onDismiss,
 }: {
@@ -247,11 +309,21 @@ function ExportStatusToast({
   onRetry: (kind: ExportKind) => void;
   onDismiss: () => void;
 }) {
+  const open = current.phase !== "idle";
+  const { mounted, closing } = useExit(open, "--dur-reveal-close");
+  // Going idle clears the status, so the toast leaves showing its last one.
+  const [last, setLast] = useState(current);
+  if (open && last !== current) setLast(current);
+  const status = open ? current : last;
+
   return (
     <div aria-live="polite" aria-atomic="true">
-      {status.phase === "idle" ? null : (
+      {!mounted || status.phase === "idle" ? null : (
         <div
-          className="fixed bottom-5 right-5 z-[70] flex min-h-11 max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-caption text-text shadow-lg"
+          className={cn(
+            "t-toast fixed bottom-5 right-5 z-[70] flex min-h-11 max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-caption text-text shadow-lg",
+            closing && "is-closing",
+          )}
           data-export-status={status.phase}
         >
           <span className="inline-flex size-5 shrink-0 items-center justify-center text-accent">
@@ -283,7 +355,7 @@ function ExportStatusToast({
           {status.phase === "error" ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1 rounded-control border border-border bg-transparent px-2 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong"
+              className="t-control inline-flex items-center gap-1 rounded-control border border-border bg-transparent px-2 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong"
               onClick={() => onRetry(status.kind)}
             >
               <RotateCcw size={12} aria-hidden="true" />
@@ -293,7 +365,7 @@ function ExportStatusToast({
           {status.phase === "error" ? (
             <button
               type="button"
-              className="inline-flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-text-muted cursor-pointer hover:bg-chip-bg hover:text-text"
+              className="t-control inline-flex size-6 items-center justify-center rounded-md border-0 bg-transparent text-text-muted cursor-pointer hover:bg-chip-bg hover:text-text"
               aria-label="Dismiss export status"
               onClick={onDismiss}
             >

@@ -1,0 +1,63 @@
+/* The sidebar, the doc list and the doc pane share one motion: a short slide
+   from their own edge with a fade. `--panel-dur` is set by the gesture, so
+   whatever moves together keeps the same time (see usePanelPace). */
+.t-panel {
+  --panel-from: calc(-1 * var(--panel-travel));
+  transition:
+    opacity var(--panel-dur, var(--dur-panel)) var(--ease-out),
+    transform var(--panel-dur, var(--dur-panel)) var(--ease-out);
+}
+
+.t-panel[data-side="right"] {
+  --panel-from: var(--panel-travel);
+}
+
+.t-panel[data-closing] {
+  opacity: 0;
+  transform: translateX(var(--panel-from));
+  pointer-events: none;
+}
+
+@starting-style {
+  .t-panel[data-entering] {
+    opacity: 0;
+    transform: translateX(var(--panel-from));
+  }
+}
+
+/* The task, back in the place a doc had taken. */
+.t-panel-return {
+  transition: opacity var(--dur-panel-close) var(--ease-out);
+}
+
+@starting-style {
+  .t-panel-return {
+    opacity: 0;
+  }
+}
+
+/* A doc's text once it has loaded. Moving through the list is frequent, so it
+   only softens the swap. */
+.doc-body,
+.doc-loading {
+  transition: opacity var(--dur-hover) ease;
+}
+
+/* Most docs load before this shows, instead of flashing it. */
+.doc-loading {
+  transition-delay: 150ms;
+}
+
+@starting-style {
+  .doc-body,
+  .doc-loading {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-panel,
+  .t-panel[data-side="right"] {
+    --panel-from: 0px;
+  }
+}

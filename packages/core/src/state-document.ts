@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import {
   readProseStamp,
@@ -72,9 +78,14 @@ export type StateDocument = {
 export function readStateDocument(
   docsDir: string,
   titleFallback: string,
+  options?: { nativeOnly?: boolean },
 ): StateDocument {
   const path = stateDocumentPath(docsDir);
-  const exists = existsSync(path);
+  // Match the native doc scan when previewing state across tasks. Check for
+  // a regular file in place of the usual existence check to skip symlinks.
+  const exists = options?.nativeOnly
+    ? lstatSync(path, { throwIfNoEntry: false })?.isFile() === true
+    : existsSync(path);
   const raw = exists ? readFileSync(path, "utf8") : `# ${titleFallback}\n`;
   return {
     path,

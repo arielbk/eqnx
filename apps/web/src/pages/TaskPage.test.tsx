@@ -92,7 +92,13 @@ afterEach(() => {
   cleanup();
 });
 
-test("TaskTimelineView renders per-type SVG icons and model chips", () => {
+/** The button that opens a session row; its rows are newest first. */
+function sessionToggle(index = 0) {
+  const row = screen.getAllByTestId("timeline-session-row")[index]!;
+  return row.querySelector<HTMLElement>("button[aria-expanded]")!;
+}
+
+test("TaskTimelineView renders tool marks and readable model names", () => {
   const timeline: TaskTimeline = {
     task: {
       id: "task-1",
@@ -179,24 +185,25 @@ test("TaskTimelineView renders per-type SVG icons and model chips", () => {
     },
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(sessionToggle(0));
+  fireEvent.click(sessionToggle(1));
+  const html = container.innerHTML;
 
   // Each entry type carries an inline SVG icon, not a text tag.
   expect(html).toContain("<svg");
   expect(html).toContain("type-icon type-icon-claude");
   expect(html).toContain("type-icon type-icon-codex");
-  expect(html).toContain("type-icon type-icon-doc");
   expect(html).not.toContain("tool-tag");
   // Claude uses its product color mark, not the old hand-drawn spoke glyph.
   expect(html).toContain("M4.709 15.955");
   expect(html).not.toContain('x2="21"');
   // Codex uses the product color mark, not the old angle-bracket code glyph.
-  expect(html).toContain("codex-icon-gradient");
-  expect(html).toContain("#3941ff");
+  expect(html).toContain("M9.064 3.344");
   expect(html).not.toContain("M19.503 0H4.496");
   expect(html).not.toContain("points=&quot;9 8 5 12 9 16&quot;");
   // Model chip renders only when a model is known — no em dash fallback pill.
@@ -327,17 +334,18 @@ test("TaskTimelineView labels uncaptured session token totals as unavailable", (
     },
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(sessionToggle());
+  const html = container.innerHTML;
 
   expect(html).toContain("tokens unavailable");
   expect(html).not.toContain("0 in");
   expect(html).not.toContain("0 out");
   expect(html).not.toContain('data-testid="session-cost"');
-  expect(html).not.toContain("tokens unavailable ·");
 });
 
 test("TaskTimelineView renders relative timestamps, never raw ISO strings", () => {
@@ -523,10 +531,9 @@ test("TaskTimelineView doc row leads with resolved title + description, path dem
   expect(html).toContain("Phased rollout of the new board layout");
   // The description is capped to a single line, with the full text on hover so
   // a clamped one is still readable.
-  expect(html).toContain("line-clamp-1");
+  expect(html).toContain("truncate");
   expect(html).toContain('title="Phased rollout of the new board layout"');
-  // The path is still copyable (demoted to the chip), tail-only as body text.
-  expect(html).toContain(">plan.md<");
+  expect(html).toContain(`aria-label="Copy ${docPath}"`);
   expect(html).toContain(`title="${docPath}"`);
   expect(html).not.toContain(`>${docPath}<`);
 });
@@ -603,20 +610,22 @@ test("TaskTimelineView stat cards show the cache split, compact with exact on ho
     },
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const html = container.innerHTML;
 
-  // Total/Input/Output cards plus a cache split on a secondary line below,
-  // labeled and without the old "+" subtext styling.
+  // The total stays on the usage line; Details opens the split.
   expect(html).toContain("Total");
-  expect(html).toContain("Input");
-  expect(html).toContain("Output");
-  expect(html).toContain("Cache");
-  expect(html).toContain("1.0M read");
-  expect(html).toContain("999 written");
+  expect(html).toContain(">In<");
+  expect(html).toContain(">Out<");
+  expect(html).toContain(">Cache read<");
+  expect(html).toContain(">Cache written<");
+  expect(html).toContain('title="1000000">1.0M<');
+  expect(html).toContain('title="999">999<');
   expect(html).not.toContain("+999");
 
   // "Total" is fresh spend (input + output), matching the main task list — the
@@ -630,39 +639,6 @@ test("TaskTimelineView stat cards show the cache split, compact with exact on ho
   expect(html).toContain('title="1000000"');
   // No raw multi-thousand integer is rendered as bare card text.
   expect(html).not.toContain(">16317514<");
-});
-
-test("TaskTimelineView header includes the theme toggle", () => {
-  const timeline: TaskTimeline = {
-    task: {
-      id: "task-1",
-      slug: "usable-v1",
-      title: "usable v1",
-      projectRoot: "/work/trace-v2",
-      projectId: "project-trace-v2",
-      projectSlug: "trace-v2",
-      createdAt: "2026-05-29T00:00:00.000Z",
-      archivedAt: null,
-      pinnedAt: null,
-    },
-    items: [],
-    lastActivityAt: "2026-05-29T00:00:00.000Z",
-    tokenTotals: {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationInputTokens: 0,
-      cacheReadInputTokens: 0,
-      totalTokens: 0,
-    },
-  };
-
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-
-  expect(html).toContain('aria-label="Toggle color theme"');
 });
 
 test("TaskTimelineView header has a copy re-enter prompt button, no slug text, no UUID chip", () => {
@@ -794,13 +770,15 @@ test("TaskTimelineView omits cost on an unpriced session, never $0.00", () => {
     ],
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(sessionToggle());
+  const html = container.innerHTML;
 
-  expect(html).toContain("1.0M in · 0 out");
+  expect(html).toContain("0 out");
   expect(html).not.toContain('data-testid="session-cost"');
   expect(html).not.toContain("$0.00");
 });
@@ -822,13 +800,16 @@ test("TaskTimelineView shows a dollar figure beside a priced session's tokens", 
     ],
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(sessionToggle());
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const html = container.innerHTML;
 
-  expect(html).toContain("1.0M in");
+  expect(html).toContain("0 out");
   expect(html).toMatch(/data-testid="session-cost"[^>]*>\$1\.00</);
   expect(html).toMatch(/data-testid="task-cost"[^>]*>\$1\.00</);
   expect(html).not.toContain('data-testid="task-cost-partial"');
@@ -861,11 +842,13 @@ test("TokenSummary warns on the Cost label when some sessions are unpriced", () 
     ],
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const html = container.innerHTML;
 
   expect(html).toMatch(/data-testid="task-cost"[^>]*>\$1\.00</);
   expect(html).toContain('data-testid="task-cost-partial"');
@@ -874,7 +857,7 @@ test("TokenSummary warns on the Cost label when some sessions are unpriced", () 
   expect(html).not.toContain("$0.00");
 });
 
-test("TokenSummary renders an em dash for an all-unpriced task total, never $0.00", () => {
+test("TokenSummary renders n/a for an all-unpriced task total, never $0.00", () => {
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
@@ -901,54 +884,18 @@ test("TokenSummary renders an em dash for an all-unpriced task total, never $0.0
     ],
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const html = container.innerHTML;
 
-  expect(html).toMatch(/data-testid="task-cost"[^>]*>—</);
-  expect(html).toContain("0 of 2 sessions priced");
+  expect(html).toMatch(/data-testid="task-cost"[^>]*>n\/a</);
+  expect(html).not.toContain('data-testid="task-cost-partial"');
   expect(html).not.toContain("$0.00");
   expect(html).not.toContain("list-price equivalent");
-});
-
-test("TokenSummary renders cache reads/writes as a secondary line below the cards", () => {
-  const timeline: TaskTimeline = {
-    task: {
-      id: "task-1",
-      slug: "cache-heavy",
-      title: "cache heavy",
-      projectRoot: "/work/trace-v2",
-      projectId: "project-trace-v2",
-      projectSlug: "trace-v2",
-      createdAt: "2026-05-29T00:00:00.000Z",
-      archivedAt: null,
-      pinnedAt: null,
-    },
-    items: [],
-    lastActivityAt: "2026-05-29T00:00:00.000Z",
-    tokenTotals: {
-      inputTokens: 81123,
-      outputTokens: 5,
-      cacheCreationInputTokens: 999,
-      cacheReadInputTokens: 1_000_000,
-      totalTokens: 16_317_514,
-    },
-  };
-
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-
-  // Cache reads/writes render on the dedicated secondary line, not as a card.
-  expect(html).toContain('data-testid="token-summary-cache"');
-  // Cache data is still visible (not hidden), labeled, without the old "+".
-  expect(html).toContain("1.0M read");
-  expect(html).toContain("999 written");
-  expect(html).not.toContain("+999");
 });
 
 test("TaskTimelineView shows the project slug in the header breadcrumb", () => {
@@ -1016,8 +963,8 @@ test("TaskTimelineView keeps path-only projects in the breadcrumb by slug", () =
   );
 
   expect(html).toContain("pathless-project");
-  expect(html).toContain('href="/?project=pathless-project"');
-  expect(html).not.toContain('href="/?project=project-pathless"');
+  expect(html).toContain('href="/tasks?project=pathless-project"');
+  expect(html).not.toContain('href="/tasks?project=project-pathless"');
 });
 
 test("TaskTimelineView renders a sessionless doc-only task with zero token totals", () => {
@@ -1055,13 +1002,14 @@ test("TaskTimelineView renders a sessionless doc-only task with zero token total
     },
   };
 
-  const html = renderToStaticMarkup(
+  const { container } = render(
     <MemoryRouter>
       <TaskTimelineView timeline={timeline} />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const html = container.innerHTML;
 
-  expect(html).toContain("type-icon type-icon-doc");
   expect(html).toContain("findings.md");
   // The doc's on-disk size renders as a compact, human-readable detail.
   expect(html).toContain("12.3 KB");
@@ -1097,6 +1045,19 @@ function baseTimeline(
     },
   };
 }
+
+// A doc keeps a small task in the bento, where a session's subagents sit
+// behind a disclosure. Without one, a thin task lists them openly.
+const planDoc: TaskTimeline["items"][number] = {
+  type: "doc",
+  createdAt: "2026-05-29T00:00:30.000Z",
+  doc: {
+    taskId: "task-1",
+    path: "/work/docs/plan.md",
+    createdAt: "2026-05-29T00:00:30.000Z",
+  },
+  sizeBytes: 120,
+};
 
 function sessionTimelineItem({
   id,
@@ -1258,7 +1219,7 @@ test("TaskTimelineView copies Claude and Codex resume commands from root rows", 
   ).not.toBeInTheDocument();
 });
 
-test("TaskTimelineView fades the timestamp and reveals Resume on hover, mirroring the task list row pattern", () => {
+test("TaskTimelineView swaps a session's date for Resume on hover", () => {
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
@@ -1277,28 +1238,25 @@ test("TaskTimelineView fades the timestamp and reveals Resume on hover, mirrorin
     </MemoryRouter>,
   );
 
-  const row = screen.getByTestId("timeline-session-row");
   const time = screen.getByTestId("timeline-row-time");
   const resume = screen.getByTestId("timeline-row-resume");
+  expect(time).toHaveClass("group-hover:opacity-0");
+  expect(resume).toHaveClass("opacity-0", "group-hover:opacity-100");
 
-  expect(time).not.toHaveClass("is-exit");
-  expect(resume).toHaveClass("is-exit");
-
-  fireEvent.mouseEnter(row);
-
-  expect(time).toHaveClass("is-exit");
-  expect(resume).not.toHaveClass("is-exit");
-
-  fireEvent.mouseLeave(row);
-
-  expect(time).not.toHaveClass("is-exit");
-  expect(resume).toHaveClass("is-exit");
+  // An open row has its own copy action, so the date stays.
+  fireEvent.click(sessionToggle());
+  expect(screen.queryByTestId("timeline-row-resume")).toBeNull();
+  expect(time).not.toHaveClass("group-hover:opacity-0");
+  expect(
+    screen.getByRole("button", { name: "Copy resume command" }),
+  ).toBeInTheDocument();
 });
 
 test("TaskTimelineView omits resume and transcript copy controls from child rows", () => {
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1326,7 +1284,7 @@ test("TaskTimelineView omits resume and transcript copy controls from child rows
     </MemoryRouter>,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: /1 subagent/i }));
+  fireEvent.click(sessionToggle());
 
   expect(
     screen.queryByRole("button", {
@@ -1348,6 +1306,7 @@ test("TaskTimelineView collapses a root's subagent fan behind a disclosure that 
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1374,24 +1333,24 @@ test("TaskTimelineView collapses a root's subagent fan behind a disclosure that 
     </MemoryRouter>,
   );
 
-  // Collapsed by default: the parent shows, the fan is summarised, and the
-  // children are not yet rendered. The header counts subagents only and sums
-  // tokens across every child in the fan.
-  const toggle = screen.getByRole("button", {
-    name: /1 subagent · 4 tokens/i,
-  });
+  // Collapsed by default: only the parent shows. Its token lane covers the
+  // whole fan.
+  const toggle = sessionToggle();
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByText("parent-session")).toBeInTheDocument();
   expect(screen.queryByText("subagent-session")).not.toBeInTheDocument();
   expect(screen.queryByText("spawned-session")).not.toBeInTheDocument();
 
-  // Opening the disclosure reveals both children, leading each with its name.
+  expect(screen.getByTestId("session-tokens")).toHaveTextContent("6");
+
+  // Opening the row reveals both children, leading each with its name.
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(/1 subagent used 4/)).toBeInTheDocument();
   expect(screen.getByText("subagent-session")).toBeInTheDocument();
   expect(screen.getByText("spawned-session")).toBeInTheDocument();
   // The spawned child is tagged; subagent children lead with their type alone.
-  expect(screen.getByText("spawned")).toBeInTheDocument();
+  expect(screen.getByText("· spawned")).toBeInTheDocument();
 });
 
 test("TaskTimelineView leads nameless child rows with their origin instead of a stacked path chip", () => {
@@ -1430,6 +1389,7 @@ test("TaskTimelineView leads nameless child rows with their origin instead of a 
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1452,7 +1412,7 @@ test("TaskTimelineView leads nameless child rows with their origin instead of a 
   );
 
   fireEvent.click(
-    screen.getByRole("button", { name: /1 subagent · 0 tokens/i }),
+    sessionToggle(),
   );
 
   // The origin/type leads the row as its title…
@@ -1467,6 +1427,7 @@ test("fan-out header sums tokens across ALL children, including spawned ones", (
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1498,15 +1459,15 @@ test("fan-out header sums tokens across ALL children, including spawned ones", (
   // Count reflects subagents only (1, not 2) while the token total folds in the
   // spawned child's 312K — so the header stays right once spawned attribution
   // lands. 100K + 312K = 412.0K.
-  expect(
-    screen.getByRole("button", { name: /1 subagent · 412\.0K tokens/i }),
-  ).toBeInTheDocument();
+  fireEvent.click(sessionToggle());
+  expect(screen.getByText(/1 subagent used 412K/)).toBeInTheDocument();
 });
 
 test("fan-out header pluralises the subagent count", () => {
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1536,15 +1497,15 @@ test("fan-out header pluralises the subagent count", () => {
     </MemoryRouter>,
   );
 
-  expect(
-    screen.getByRole("button", { name: /2 subagents · 2\.0K tokens/i }),
-  ).toBeInTheDocument();
+  fireEvent.click(sessionToggle());
+  expect(screen.getByText(/2 subagents used 2K/)).toBeInTheDocument();
 });
 
 test("fan-out header falls back to session count when there are no subagents", () => {
   const timeline: TaskTimeline = {
     ...baseTimeline(),
     items: [
+      planDoc,
       sessionTimelineItem({
         id: "parent-session",
         createdAt: "2026-05-29T00:01:00.000Z",
@@ -1574,9 +1535,8 @@ test("fan-out header falls back to session count when there are no subagents", (
 
   // No subagents → the count segment falls back to the total session count, and
   // the token total still sums every child (5K + 5K = 10.0K).
-  expect(
-    screen.getByRole("button", { name: /2 sessions · 10\.0K tokens/i }),
-  ).toBeInTheDocument();
+  fireEvent.click(sessionToggle());
+  expect(screen.getByText(/2 sessions used 10K/)).toBeInTheDocument();
 });
 
 test("TaskTimelineView header shows breadcrumb with task slug, not raw title", () => {
@@ -1613,28 +1573,16 @@ test("TaskTimelineView header shows Last active timestamp", () => {
   expect(html).toContain("10m ago");
 });
 
-test("TaskTimelineView keeps Last active pinned to the heading row for a long title", () => {
-  const timeline: TaskTimeline = {
-    ...baseTimeline({
-      title:
-        "An extremely long task title that should wrap across multiple lines instead of forcing the Last active block onto its own row",
-    }),
-  };
-
+test("TaskTimelineView puts the last activity time on the title and keeps the branch with the state, not the project", () => {
   render(
     <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
+      <TaskTimelineView timeline={{...baseTimeline(),lastWorkedOn:{branch:"feature-checkout"}}} />
     </MemoryRouter>,
   );
-
-  const heading = screen.getByRole("heading", { level: 1 });
-  const headerRow = heading.parentElement;
-  // The heading row must not wrap flex items onto separate lines: the long
-  // title should shrink/wrap its own text instead, keeping "Last active" on
-  // the same row.
-  expect(headerRow).not.toHaveClass("flex-wrap");
-  const lastActiveNode = screen.getAllByText(/Last active/)[0];
-  expect(headerRow?.contains(lastActiveNode ?? null)).toBe(true);
+  expect(screen.getByRole("heading",{level:1})).toHaveAttribute("title",expect.stringContaining("Last active"));
+  const branch = screen.getByRole("button",{name:"Copy branch feature-checkout"});
+  expect(screen.getAllByRole("link",{name:"trace-v2"}).at(-1)).toHaveAttribute("href","/tasks?project=trace-v2");
+  expect(screen.getByTestId("state-card")).toContainElement(branch);
 });
 
 test("TaskTimelineView header shows Re-enter button with prompt as title", () => {
@@ -1847,7 +1795,7 @@ test("LeftOffPanel renders all sections when full state is present", () => {
   // currentState renders as a muted paragraph (no header), so its content is
   // asserted above; the remaining sections still carry headers.
   expect(html).toContain("Decisions made");
-  expect(html).toContain("Next step");
+  expect(html).toContain(">Next<");
   expect(html).toContain("Open questions");
 });
 
@@ -1867,14 +1815,14 @@ test("LeftOffPanel omits headers for missing sections (partial state)", () => {
   expect(html).toContain("JWT tokens implemented");
   // Sections with no content should not render their headers
   expect(html).not.toContain("Decisions");
-  expect(html).not.toContain("Next step");
+  expect(html).not.toContain(">Next<");
   expect(html).not.toContain("Open questions");
 });
 
 test("LeftOffPanel renders save-state prompt when state is absent", () => {
   const html = renderToStaticMarkup(<LeftOffPanel state={undefined} />);
 
-  expect(html).toContain("No state captured yet");
+  expect(html).toContain("No state yet");
   // No section headers when there's no state
   expect(html).toContain("Current state");
   expect(html).not.toContain("Decisions");
@@ -1957,7 +1905,7 @@ test("TaskTimelineView renders save-state prompt when timeline has no state", ()
     </MemoryRouter>,
   );
 
-  expect(html).toContain("No state captured yet");
+  expect(html).toContain("No state yet");
 });
 
 test("TaskTimelineView surfaces stateStale as the panel's stale badge", () => {
@@ -2007,89 +1955,46 @@ test("TaskTimelineView renders state recency, exact timestamp, and historical Gi
 
   expect(html).toContain("3m ago");
   expect(html).toContain('data-testid="state-card"');
-  expect(html).toContain('data-testid="state-lower-grid"');
   expect(html).toContain('data-testid="state-context"');
   expect(html).toContain('data-testid="state-next-step"');
   expect(html).toContain('dateTime="2026-06-03T11:57:00.000Z"');
-  expect(html).toContain('title="Prose written 2026-06-03T11:57:00.000Z"');
+  expect(html).toContain('title="Prose written 2026-06-03T11:57:00.000Z · 3m ago"');
   // Labelled, so the corner timestamp cannot be read as general task activity.
-  expect(html).toContain("State written");
-  expect(html).toContain("Last worked on");
+  expect(html).toContain("Written");
+  expect(html).toContain("Copy branch feature-checkout");
   expect(html).toContain("feature-checkout");
   expect(html).toContain("checkout-ui");
   expect(html).toContain('data-testid="last-work-context"');
-  expect((html.match(/data-testid="last-work-icon"/g) ?? []).length).toBe(1);
 });
 
-test("LeftOffPanel uses the neutral no-state placeholder", () => {
-  const html = renderToStaticMarkup(<LeftOffPanel state={undefined} />);
-
-  expect(html).toContain("No state captured yet");
-  expect(html).not.toContain("save state");
+test("TaskTimelineView offers a task-specific state prompt for a new task", async () => {
+  render(<MemoryRouter><TaskTimelineView timeline={baseTimeline()} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", {name: "Copy state prompt"}));
+  await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+    expect.stringContaining('eqnx task "usable v1" (usable-v1)'),
+  ));
 });
 
-test("LeftOffPanel places task metadata in the lower context area", () => {
-  const { getByTestId } = render(
-    <LeftOffPanel
-      state={{
-        summary: "Ready for release",
-        decisions: [],
-        currentState: [],
-        openQuestions: [],
-      }}
-      lastWorkedOn={{ branch: "feature-checkout" }}
-    />,
-  );
-
-  expect(getByTestId("state-context")).not.toHaveClass("border-t");
-  expect(getByTestId("state-context")).toHaveTextContent("Context");
-  expect(getByTestId("state-card")).toHaveClass("content-bleed");
-  expect(getByTestId("state-card")).not.toHaveClass("rounded-xl");
+test("LeftOffPanel keeps a stale notice when the fingerprint changed without a newer doc", () => {
+  render(<LeftOffPanel state={{summary:"Ready", decisions:[], currentState:[], openQuestions:[]}}
+    stale updatedAt="2026-06-03T11:57:00.000Z"/>);
+  expect(within(screen.getByTestId("state-context")).getByRole("status")).toHaveTextContent("Docs changed since snapshot");
 });
 
-test("LeftOffPanel separates a muted freshness notice in the heading", () => {
-  const { getByTestId } = render(
-    <LeftOffPanel
-      state={{
-        summary: "Ready for release",
-        decisions: [],
-        currentState: [],
-        openQuestions: [],
-      }}
-      stale
-      lastWorkedOn={{ branch: "feature-checkout" }}
-      updatedAt="2026-06-03T11:57:00.000Z"
-    />,
-  );
-
-  expect(getByTestId("state-stale-badge")).toHaveAttribute("role", "status");
-  expect(getByTestId("state-stale-badge")).toHaveTextContent(
-    "Docs changed since snapshot",
-  );
-  expect(getByTestId("state-stale-badge").previousElementSibling).toHaveClass("w-px");
-  expect(getByTestId("state-recency")).not.toContainHTML("svg");
-  expect(getByTestId("state-context")).toContainElement(
-    getByTestId("last-work-context"),
-  );
-});
-
-test("LeftOffPanel splits context and next step into desktop columns", () => {
-  const { getByTestId } = render(
-    <LeftOffPanel
-      state={{
-        summary: "Ready for release",
-        decisions: [],
-        currentState: [],
-        nextStep: "Ship the release notes.",
-        openQuestions: [],
-      }}
-      lastWorkedOn={{ branch: "feature-checkout" }}
-    />,
-  );
-
-  expect(getByTestId("state-lower-grid")).toHaveClass("md:grid-cols-2");
-  expect(getByTestId("state-context")).toHaveClass("order-2", "md:order-1");
-  expect(getByTestId("state-next-step")).toHaveClass("order-1", "md:order-2");
+test("TaskTimelineView counts only newer documents beside Docs and puts authorship under the state", () => {
+  const timeline = timelineWithDoc("/work/docs/plan.md");
+  const item = timeline.items[0]!;
+  if (item.type !== "doc") throw new Error("Expected document");
+  item.modifiedAt = "2026-06-04T11:57:00.000Z";
+  timeline.stateUpdatedAt = "2026-06-03T11:57:00.000Z";
+  timeline.state = {summary:"Ready", decisions:[], currentState:[], openQuestions:[], nextStep:"Ship it."};
+  timeline.stateAuthor = {tool:"claude",model:"claude-opus-4-7"};
+  render(<MemoryRouter><TaskTimelineView timeline={timeline}/></MemoryRouter>);
+  const footer = screen.getByTestId("state-context");
+  expect(screen.getByTestId("docs-newer-note")).toHaveTextContent("1 newer than the state");
+  expect(screen.getByTitle("Newer than state")).toBeInTheDocument();
+  expect(footer).toHaveTextContent("Written Jun 3 by Opus 4.7");
+  expect(screen.getByTestId("state-next-step").parentElement).not.toContainElement(footer);
 });
 
 test("LeftOffPanel names the tool and model that last wrote the state prose", () => {
@@ -2101,20 +2006,15 @@ test("LeftOffPanel names the tool and model that last wrote the state prose", ()
         currentState: [],
         openQuestions: [],
       }}
-      lastWorkedOn={{ branch: "feature-checkout" }}
       stateAuthor={{ tool: "codex", model: "gpt-5.6-terra" }}
     />,
   );
 
   const author = getByTestId("state-author");
   expect(author).toHaveAttribute("aria-label", "Last written by Codex · GPT-5.6 Terra");
-  expect(author.textContent).toContain("Codex");
+  expect(author).toHaveAttribute("title", "Last written by Codex · GPT-5.6 Terra");
   expect(author.textContent).toContain("GPT-5.6 Terra");
   expect(getByTestId("state-context")).toContainElement(author);
-  // A bare mark, not the boxed TypeIcon tile — it has to sit at the same
-  // weight as the branch icon on the line above it.
-  expect(author.querySelector(".type-icon")).toBeNull();
-  expect(author.querySelector("svg")).toHaveAttribute("width", "12");
 });
 
 test("LeftOffPanel omits the model when the author session recorded none", () => {
@@ -2151,204 +2051,57 @@ test("LeftOffPanel shows the context column for authorship alone", () => {
     />,
   );
 
-  expect(getByTestId("state-context")).toHaveTextContent("Context");
+  expect(getByTestId("state-context")).toContainElement(getByTestId("state-author"));
   expect(queryByTestId("last-work-context")).toBeNull();
-  expect(getByTestId("state-lower-grid")).toHaveClass("md:grid-cols-2");
 });
 
-test("LeftOffPanel copies the last-worked branch", async () => {
-  render(
-    <LeftOffPanel
-      state={{
-        summary: "Ready for release",
-        decisions: [],
-        currentState: [],
-        openQuestions: [],
-      }}
-      lastWorkedOn={{ branch: "feature-checkout" }}
-    />,
-  );
+test("TaskTimelineView copies the last-worked branch", async () => {
+  render(<MemoryRouter><TaskTimelineView timeline={{...baseTimeline(),lastWorkedOn:{branch:"feature-checkout"}}}/></MemoryRouter>);
 
   fireEvent.click(screen.getByRole("button", { name: "Copy branch feature-checkout" }));
 
   await waitFor(() => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("feature-checkout");
   });
-  expect(screen.getByRole("button", { name: "Copied branch feature-checkout" })).toHaveTextContent("Copied");
+  expect(screen.getByRole("button", { name: "Copied branch feature-checkout" })).toHaveTextContent("feature-checkout");
 });
 
-// activity-timeline-restyle: continuous spine tests
-
-test("TaskTimelineView renders a single continuous timeline spine across items", () => {
-  const timeline: TaskTimeline = {
-    ...baseTimeline(),
-    items: [
-      {
-        type: "session",
-        createdAt: "2026-05-29T00:01:00.000Z",
-        session: {
-          id: "s1",
-          transcriptPath: "/tmp/s1.jsonl",
-          tool: "claude",
-          model: null,
-          title: null,
-          taskId: "task-1",
-          parentSessionId: null,
-          origin: "root",
-          subagentType: null,
-          agentId: null,
-          tokenTotals: {
-            inputTokens: 1,
-            outputTokens: 1,
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            totalTokens: 2,
-          },
-          createdAt: "2026-05-29T00:01:00.000Z",
-        },
-        sessionName: null,
-        fromAnotherMachine: false,
-      },
-      {
-        type: "doc",
-        createdAt: "2026-05-29T00:02:00.000Z",
-        doc: {
-          taskId: "task-1",
-          path: "/work/docs/a.md",
-          createdAt: "2026-05-29T00:02:00.000Z",
-        },
-        sizeBytes: null,
-      },
-      {
-        type: "session",
-        createdAt: "2026-05-29T00:03:00.000Z",
-        session: {
-          id: "s2",
-          transcriptPath: "/tmp/s2.jsonl",
-          tool: "codex",
-          model: null,
-          title: null,
-          taskId: "task-1",
-          parentSessionId: null,
-          origin: "root",
-          subagentType: null,
-          agentId: null,
-          tokenTotals: {
-            inputTokens: 0,
-            outputTokens: 0,
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            totalTokens: 0,
-          },
-          createdAt: "2026-05-29T00:03:00.000Z",
-        },
-        sessionName: null,
-        fromAnotherMachine: false,
-      },
-    ],
-  };
-
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-
-  // The timeline is drawn as one continuous spine behind the icons, not as
-  // per-row connectors — so exactly one spine element regardless of item count,
-  // and no horizontal dividers between rows.
-  const spineCount = (html.match(/data-testid="timeline-spine"/g) ?? []).length;
-  expect(spineCount).toBe(1);
-  expect(html).not.toContain("border-b border-border");
-});
-
-test("TaskTimelineView still renders the spine with only one timeline item", () => {
-  const timeline: TaskTimeline = {
-    ...baseTimeline(),
-    items: [
-      {
-        type: "doc",
-        createdAt: "2026-05-29T00:01:00.000Z",
-        doc: {
-          taskId: "task-1",
-          path: "/work/docs/b.md",
-          createdAt: "2026-05-29T00:01:00.000Z",
-        },
-        sizeBytes: null,
-      },
-    ],
-  };
-
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-
-  expect(html).toContain('data-testid="timeline-spine"');
-});
-
-// timeline filtering by session / doc counts
-
-function filterableTimeline(): TaskTimeline {
-  return {
-    ...baseTimeline(),
-    items: [
-      {
-        type: "session",
-        createdAt: "2026-05-29T00:01:00.000Z",
-        session: {
-          id: "s1",
-          transcriptPath: "/tmp/s1.jsonl",
-          tool: "claude",
-          model: null,
-          title: null,
-          taskId: "task-1",
-          parentSessionId: null,
-          origin: "root",
-          subagentType: null,
-          agentId: null,
-          tokenTotals: {
-            inputTokens: 1,
-            outputTokens: 1,
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            totalTokens: 2,
-          },
-          createdAt: "2026-05-29T00:01:00.000Z",
-        },
-        sessionName: null,
-        fromAnotherMachine: false,
-      },
-      {
-        type: "doc",
-        createdAt: "2026-05-29T00:02:00.000Z",
-        doc: {
-          taskId: "task-1",
-          path: "/work/docs/a.md",
-          createdAt: "2026-05-29T00:02:00.000Z",
-        },
-        sizeBytes: null,
-      },
-    ],
-  };
+function taskWithSessions(count: number) {
+  const timeline = timelineWithDoc("/work/docs/plan.md");
+  for (let i=1;i<=count;i++) timeline.items.push(sessionTimelineItem({id:`session-${i}`,createdAt:`2026-05-29T0${i}:00:00.000Z`}));
+  return timeline;
 }
 
-test("TaskTimelineView filters the timeline when a count is clicked, and toggles back", () => {
-  render(
-    <MemoryRouter>
-      <TaskTimelineView timeline={filterableTimeline()} />
-    </MemoryRouter>,
-  );
+test("Sessions show the latest four and expand in place", () => {
+  render(<MemoryRouter><TaskTimelineView timeline={taskWithSessions(6)}/></MemoryRouter>);
+  const rows = () => screen.getAllByTestId("timeline-session-row");
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0]).toHaveTextContent("session-6");
+  const all = screen.getByRole("button",{name:"All 6"});
+  expect(all).toHaveAttribute("aria-expanded","false");
+  fireEvent.click(all);
+  expect(rows()).toHaveLength(6);
+  fireEvent.click(screen.getByRole("button",{name:"Show fewer"}));
+  expect(rows()).toHaveLength(4);
+});
 
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+test("Short tasks list everything without an All button", () => {
+  render(<MemoryRouter><TaskTimelineView timeline={taskWithSessions(4)}/></MemoryRouter>);
+  expect(screen.getAllByTestId("timeline-session-row")).toHaveLength(4);
+  expect(screen.getByRole("button",{name:"View plan.md"})).toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:/^All/})).toBeNull();
+});
 
-  fireEvent.click(screen.getByRole("button", { name: "1 doc" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
-
-  // clicking the active filter again clears it
-  fireEvent.click(screen.getByRole("button", { name: "1 doc" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+test("Session tokens include child spend while the opened split covers only the parent", () => {
+  const timeline = taskWithSessions(4);
+  timeline.items.push(sessionTimelineItem({id:"agent",origin:"subagent",parentSessionId:"session-4",createdAt:"2026-05-29T04:30:00.000Z",tokenTotals:{inputTokens:7,outputTokens:1}}));
+  render(<MemoryRouter><TaskTimelineView timeline={timeline}/></MemoryRouter>);
+  const rows = screen.getAllByTestId("timeline-session-row");
+  expect(rows).toHaveLength(4);
+  expect(within(rows[0]!).getByTestId("session-tokens")).toHaveTextContent("10");
+  fireEvent.click(sessionToggle());
+  expect(rows[0]).toHaveTextContent("1 in · 1 out");
+  expect(rows[0]).toHaveTextContent("1 subagent used 8");
 });
 
 test("TaskTimelineView breadcrumb links the project name to the filtered home view", () => {
@@ -2358,7 +2111,7 @@ test("TaskTimelineView breadcrumb links the project name to the filtered home vi
     </MemoryRouter>,
   );
   expect(html).toContain(
-    `href="/?project=${encodeURIComponent("trace-v2")}"`,
+    `href="/tasks?project=${encodeURIComponent("trace-v2")}"`,
   );
   expect(html).not.toContain("project-trace-v2");
 });
@@ -2377,7 +2130,7 @@ function timelineWithDoc(docPath: string): TaskTimeline {
           path: docPath,
           createdAt: "2026-05-29T00:01:00.000Z",
         },
-        sizeBytes: null,
+        sizeBytes: 120,
       },
     ],
   };
@@ -2396,7 +2149,7 @@ function renderTimelineWithProvider(timeline: TaskTimeline) {
   );
 }
 
-test("clicking a doc opens the Sheet and rendered content appears", async () => {
+test("clicking a doc opens the viewer and rendered content appears", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2419,7 +2172,7 @@ test("clicking a doc opens the Sheet and rendered content appears", async () => 
   );
 });
 
-test("clicking a non-markdown doc shows a contained raw-text fallback in the Sheet", async () => {
+test("clicking a non-markdown doc shows a contained raw-text fallback in the viewer", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2434,11 +2187,11 @@ test("clicking a non-markdown doc shows a contained raw-text fallback in the She
 
   fireEvent.click(screen.getByRole("button", { name: "View data.json" }));
 
-  expect(await screen.findByText("Showing raw contents")).toBeInTheDocument();
+  expect(await screen.findByText("Raw contents")).toBeInTheDocument();
   expect(screen.getByText('{"a":1}')).toBeInTheDocument();
 });
 
-test("copying a doc's path does not open the Sheet", async () => {
+test("copying a doc's path does not open the viewer", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2463,7 +2216,7 @@ test("copying a doc's path does not open the Sheet", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("closing the doc Sheet returns focus to the timeline row", async () => {
+test("closing the doc returns focus to the timeline row", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2476,13 +2229,14 @@ test("closing the doc Sheet returns focus to the timeline row", async () => {
 
   renderTimelineWithProvider(timelineWithDoc("/work/docs/plan.md"));
 
-  const row = screen.getByRole("button", { name: "View plan.md" });
-  fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "View plan.md" }));
   await screen.findByRole("heading", { name: "Plan" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
-  await waitFor(() => expect(row).toHaveFocus());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "View plan.md" })).toHaveFocus(),
+  );
 });
 
 // TaskPage hook-level integration tests
@@ -2704,7 +2458,7 @@ describe("TaskPage", () => {
     expect(await screen.findByText("My task")).toBeInTheDocument();
   });
 
-  test("direct-loading a doc route opens the Sheet on that doc", async () => {
+  test("direct-loading a doc route opens the viewer on that doc", async () => {
     const timeline = {
       ...makeTimeline("my-task"),
       items: [
@@ -2716,7 +2470,7 @@ describe("TaskPage", () => {
             path: "/work/docs/plan.md",
             createdAt: "2026-06-01T00:01:00.000Z",
           },
-          sizeBytes: null,
+          sizeBytes: 120,
         },
       ],
     };
@@ -2740,7 +2494,9 @@ describe("TaskPage", () => {
       `/task/my-task/docs/${encodeURIComponent("/work/docs/plan.md")}`,
     );
 
-    expect(await screen.findByText("My task")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Back to task" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: "Plan" }),
     ).toBeInTheDocument();
@@ -2763,7 +2519,7 @@ describe("TaskPage", () => {
             path: "/work/docs/plan.md",
             createdAt: "2026-06-01T00:01:00.000Z",
           },
-          sizeBytes: null,
+          sizeBytes: 120,
         },
       ],
     };
@@ -2797,7 +2553,7 @@ describe("TaskPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Task not found.")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
     await waitFor(() => {
       expect(
@@ -2811,7 +2567,7 @@ describe("TaskPage", () => {
     expect(screen.queryByText("Task not found.")).not.toBeInTheDocument();
   });
 
-  test("clicking a same-task markdown link inside the Sheet navigates to that doc route", async () => {
+  test("clicking a same-task markdown link inside the viewer navigates to that doc route", async () => {
     const planPath = "/work/docs/plan.md";
     const nextPath = "/work/docs/notes/next.md";
     const timeline = {
@@ -3138,5 +2894,5 @@ test("TaskTimelineView marks a promoted doc as living in the repo", () => {
   expect(html).toContain(
     'title="Read from another checkout at /work/trace-v2/.worktrees/other; read-only here"',
   );
-  expect(html).toContain(">Other checkout<");
+  expect(html).toContain(">Other checkout · read-only here<");
 });

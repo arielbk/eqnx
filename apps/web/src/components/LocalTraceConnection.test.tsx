@@ -19,19 +19,10 @@ import {
 } from "./LocalTraceConnection.tsx";
 
 vi.mock("./BrowserPairing.tsx", async (importOriginal) => {
-  const { CopyPromptButton } = await import("./CopyPromptButton.tsx");
+  const { TerminalBlock } = await import("./ConnectViews.tsx");
   return {
     ...await importOriginal<typeof import("./BrowserPairing.tsx")>(),
-    BrowserPairing: () => (
-      <>
-        <code>eqnx pair ABCD-1234</code>
-        <CopyPromptButton
-          label="Copy command"
-          copyLabel="Copy command"
-          value="eqnx pair ABCD-1234"
-        />
-      </>
-    ),
+    BrowserPairing: () => <TerminalBlock commands={["eqnx pair ABCD-1234"]} />,
   };
 });
 
@@ -74,22 +65,38 @@ function renderConnection(
 }
 
 describe("LocalTraceConnection", () => {
-  test("starts with a copyable command, without an unsuccessful connect step", async () => {
+  test("waits for Request access, then shows a copyable command without an unsuccessful connect step", async () => {
     const user = userEvent.setup();
     const connect = vi.fn();
     renderConnection(connect);
+    expect(
+      screen.getByText("Connect this browser to EQNX on your Mac."),
+    ).toBeVisible();
+    expect(screen.queryByText("eqnx pair ABCD-1234")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Check again" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Request access" }));
+
     expect(screen.getByText("eqnx pair ABCD-1234")).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Connect to EQNX" }),
+      screen.queryByRole("button", { name: "Request access" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Try again" }),
-    ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Copy command" }));
+    await user.click(
+      screen.getByRole("button", { name: "Copy eqnx pair ABCD-1234" }),
+    );
     expect(await navigator.clipboard.readText()).toBe(
       "eqnx pair ABCD-1234",
     );
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  test("wears the top bar: the wordmark, no sidebar", () => {
+    renderConnection(vi.fn());
+    const bar = screen.getByTestId("top-bar");
+    expect(bar).toHaveTextContent("EQNX");
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
   test("reports a real connection failure and offers retry", async () => {
@@ -108,8 +115,13 @@ describe("LocalTraceConnection", () => {
         </TraceDataSourceProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByText("EQNX isn’t reachable")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(
+      await screen.findByText("EQNX isn’t running on this Mac"),
+    ).toBeVisible();
+    expect(screen.getByText("npm install -g @eqnx/cli")).toBeVisible();
+    expect(screen.getByText(/eqnx setup$/)).toBeVisible();
+    expect(screen.getByTestId("connection-scope")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
   });
 
   test("reconnects automatically when the browser already has a pairing credential", async () => {
@@ -156,7 +168,7 @@ describe("LocalTraceConnection", () => {
     await screen.findByText("eqnx pair ABCD-1234");
     expect(screen.queryByText("Not paired")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Try again" }),
+      screen.queryByRole("button", { name: "Check again" }),
     ).not.toBeInTheDocument();
   });
 
@@ -215,7 +227,7 @@ describe("LocalTraceConnection", () => {
         </TraceDataSourceProvider>
       </MemoryRouter>,
     );
-    expect(screen.getByText("eqnx pair ABCD-1234")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Request access" })).toBeVisible();
     try {
       await act(async () => {
         window.history.replaceState(null, "", `/#trace-pair=${"s".repeat(43)}`);
@@ -247,7 +259,47 @@ describe("LocalTraceConnection", () => {
         service: "trace",
         protocolVersion: 0 as typeof TRACE_PROTOCOL_VERSION,
       }),
-    ).toMatchObject({ kind: "incompatible", title: "EQNX needs an update" });
+    ).toMatchObject({
+      kind: "incompatible",
+      eyebrow: "Update needed",
+      title: "EQNX on this Mac is older than this site.",
+      action: "update",
+      detail: `this Mac speaks v0 · site needs v${TRACE_PROTOCOL_VERSION}`,
+    });
+  });
+
+  test("an older EQNX on this Mac shows the update commands and both versions", async () => {
+    localStorage.setItem(
+      "trace.bridgeCredential:http://127.0.0.1:4317",
+      "c".repeat(43),
+    );
+    const source = new LocalTraceSource("http://127.0.0.1:4317");
+    render(
+      <MemoryRouter>
+        <TraceDataSourceProvider source={source}>
+          <LocalTraceConnection
+            connect={vi.fn().mockResolvedValue({
+              service: "trace",
+              protocolVersion: 0,
+            })}
+            userAgent="Mozilla/5.0 Chrome/140.0 Safari/537.36"
+          >
+            <p>Local tasks</p>
+          </LocalTraceConnection>
+        </TraceDataSourceProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Update needed")).toBeVisible();
+    expect(
+      screen.getByText("EQNX on this Mac is older than this site."),
+    ).toBeVisible();
+    expect(screen.getByText("npm install -g @eqnx/cli@latest")).toBeVisible();
+    expect(screen.getByTestId("connection-detail")).toHaveTextContent(
+      `this Mac speaks v0 · site needs v${TRACE_PROTOCOL_VERSION}`,
+    );
+    expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
+    expect(screen.queryByTestId("connection-scope")).not.toBeInTheDocument();
   });
 
   test("states what the site may and may not do before it is connected", () => {
@@ -267,16 +319,22 @@ describe("LocalTraceConnection", () => {
     );
 
     const scope = screen.getByTestId("connection-scope");
-    const available = (label: RegExp) =>
+    const column = (item: string) =>
       within(scope)
-        .getByText(label)
-        .closest("li")
-        ?.getAttribute("data-available");
+        .getByText(item)
+        .closest("ul")
+        ?.parentElement?.querySelector("h3")?.textContent;
 
-    expect(available(/Browse tasks/)).toBe("true");
-    expect(available(/Pin, unpin, archive/)).toBe("true");
-    expect(available(/Exporting tasks/)).toBe("false");
-    expect(available(/Account and Cloud Sync/)).toBe("false");
+    expect(column("Browse tasks, timelines and documents")).toBe(
+      "On this site",
+    );
+    expect(column("Pin, archive and restore tasks")).toBe("On this site");
+    expect(column("Ticking checkboxes in documents")).toBe(
+      "Only in EQNX on your Mac",
+    );
+    expect(column("Exports, account and Cloud Sync")).toBe(
+      "Only in EQNX on your Mac",
+    );
   });
 
   test("names the address a failed connection tried to reach", async () => {
@@ -298,9 +356,13 @@ describe("LocalTraceConnection", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByTestId("connection-origin")).toHaveTextContent(
+    expect(
+      await screen.findByText("EQNX on this Mac doesn’t let this site in."),
+    ).toBeVisible();
+    expect(screen.getByTestId("connection-detail")).toHaveTextContent(
       "http://127.0.0.1:4317",
     );
+    expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
     expect(screen.queryByTestId("connection-scope")).not.toBeInTheDocument();
   });
 
@@ -310,9 +372,12 @@ describe("LocalTraceConnection", () => {
     expect(supportsLocalTraceBridge(safari)).toBe(false);
 
     renderConnection(vi.fn(), safari);
-    expect(screen.getByText("This browser isn’t supported yet")).toBeVisible();
+    expect(screen.getByText("Open this page in Chrome or Firefox.")).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Connect to EQNX" }),
+      screen.getByRole("button", { name: "Copy link to this page" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Request access" }),
     ).not.toBeInTheDocument();
   });
 });
@@ -354,8 +419,9 @@ test.each([
       <p>Local tasks</p>
     </LocalTraceConnection>
   </TraceDataSourceProvider></MemoryRouter>);
-  const instructions = await screen.findByText((_, element) =>
-    element?.tagName === "CODE" && element.textContent === `npm install -g @eqnx/cli\n${command}`,
+  await screen.findByText("EQNX isn’t running on this Mac");
+  const commands = Array.from(document.querySelectorAll("pre code"), (code) =>
+    code.textContent,
   );
-  expect(instructions).toBeInTheDocument();
+  expect(commands).toEqual(["$ npm install -g @eqnx/cli", `$ ${command}`]);
 });

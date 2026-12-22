@@ -14,19 +14,24 @@ export function ArchiveSuggestionChip({
   taskLabel,
   onArchive,
   onDismiss,
+  leaving = false,
   className,
 }: {
   taskLabel: string;
   onArchive: () => void;
   onDismiss: () => void;
+  /** Fading out, but still holding its place in the row. */
+  leaving?: boolean;
   className?: string;
 }) {
   return (
     <span
       className={cn(
         "archive-suggestion inline-flex flex-shrink-0 items-stretch rounded border border-border bg-accent-soft text-accent font-mono text-chip whitespace-nowrap",
+        leaving && "is-leaving",
         className,
       )}
+      inert={leaving}
     >
       <button
         type="button"
@@ -80,7 +85,7 @@ export function ArchiveSuggestionCallout({
       <span className="inline-flex items-center gap-2">
         <button
           type="button"
-          className="inline-flex items-center rounded-control border border-border bg-surface px-2.5 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="t-control inline-flex items-center rounded-control border border-border bg-surface px-2.5 py-1 text-crumb font-semibold text-text cursor-pointer hover:border-border-strong hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           aria-label="Archive task (looks done)"
           onClick={onArchive}
         >
@@ -88,7 +93,7 @@ export function ArchiveSuggestionCallout({
         </button>
         <button
           type="button"
-          className="inline-flex items-center rounded-control border-0 bg-transparent px-2 py-1 text-crumb font-semibold text-text-muted cursor-pointer hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="t-control inline-flex items-center rounded-control border-0 bg-transparent px-2 py-1 text-crumb font-semibold text-text-muted cursor-pointer hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           aria-label="Dismiss archive suggestion"
           onClick={onDismiss}
         >

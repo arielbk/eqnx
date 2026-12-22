@@ -1,0 +1,56 @@
+/* A block swapped for another: the new one fades in where the old one stood. */
+.t-step-fade {
+  transition: opacity var(--dur-reveal) var(--ease-out);
+}
+
+/* A block that joins or leaves the page and pushes what is below it. */
+.t-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-reveal) var(--ease-out),
+    opacity            var(--dur-reveal) var(--ease-out);
+}
+.t-fold > .t-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.t-fold.is-closing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--dur-reveal-close);
+}
+
+/* A notice in the corner, over the page. */
+.t-toast {
+  --toast-travel: 8px;
+  transition:
+    opacity   var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+}
+.t-toast.is-closing {
+  opacity: 0;
+  transform: translateY(var(--toast-travel));
+  pointer-events: none;
+  transition-duration: var(--dur-reveal-close);
+}
+
+@starting-style {
+  .t-step-fade { opacity: 0; }
+  .t-fold:not([data-leave-only]) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .t-toast {
+    opacity: 0;
+    transform: translateY(var(--toast-travel));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-toast { --toast-travel: 0px; }
+  /* It keeps its height while it fades, then goes. */
+  .t-fold { transition-property: opacity; }
+  .t-fold.is-closing { grid-template-rows: 1fr; }
+}

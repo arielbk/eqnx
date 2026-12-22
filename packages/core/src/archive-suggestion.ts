@@ -62,7 +62,10 @@ const HEDGE =
  * vetoes it.
  */
 export function declaresDone(stateText: string): boolean {
-  const nextStep = readNextStepText(stateText);
+  return nextStepDeclaresDone(readNextStepText(stateText));
+}
+
+export function nextStepDeclaresDone(nextStep: string | undefined): boolean {
   if (!nextStep) return false;
   const sentence = firstSentence(plainText(nextStep));
   if (!sentence || HEDGE.test(sentence)) return false;

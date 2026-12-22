@@ -127,7 +127,12 @@ export function handleTraceApiRequest(
       if (method !== "GET") return methodNotAllowed();
       const store = openTraceStore(databasePath);
       try {
-        return json(store.listTaskSummaries());
+        // Keep the bulk preview of state prose on the local board.
+        return json(
+          store.listTaskSummaries({
+            includeNextStep: options?.clientScope !== "hosted",
+          }),
+        );
       } finally {
         store.close();
       }

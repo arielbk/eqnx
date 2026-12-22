@@ -81,7 +81,10 @@ function ChevronIcon({ up }: { up: boolean }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={up ? { transform: "rotate(180deg)" } : undefined}
+      className={cn(
+        "transition-transform duration-(--dur-reveal) ease-out motion-reduce:transition-none",
+        up && "rotate-180",
+      )}
     >
       <polyline points="6 9 12 15 18 9" />
     </svg>

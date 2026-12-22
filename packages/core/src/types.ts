@@ -204,6 +204,8 @@ export type TaskTimelineItem =
       doc: TaskDoc;
       /** File size on disk in bytes, or null when the file can't be stat'd. */
       sizeBytes: number | null;
+      /** Local file mtime in ISO format. Omitted when the file isn't available. */
+      modifiedAt?: string;
     };
 
 export type TaskTimeline = {
@@ -242,6 +244,8 @@ export type TaskSummary = Task & {
   tokenTotals: TokenTotals;
   agentTools: SessionTool[];
   hasDocs: boolean;
+  /** Plain text from the State Document, read locally and never stored on a task. */
+  nextStep?: string;
   /** Present only when EQNX suggests archiving; see `suggestsArchive`. */
   archiveSuggested?: true;
 };
@@ -338,7 +342,7 @@ export type TaskStore = {
   ): ProjectMergeResult;
   getSession(id: string): Session | null;
   listTasks(): Task[];
-  listTaskSummaries(): TaskSummary[];
+  listTaskSummaries(options?: { includeNextStep?: boolean }): TaskSummary[];
   recallCandidates(projectRoot: string): RecallCandidate[];
   resolveActiveTask(sessionId: string, projectRoot: string): ActiveTask;
   updateTaskTitle(ref: string, title: string): Task;

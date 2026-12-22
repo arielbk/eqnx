@@ -1,10 +1,20 @@
 import { useEffect, useState } from "react";
 import { HttpError, type TraceDataSource } from "../lib/trace-data-source.ts";
-import { CopyPromptButton } from "./CopyPromptButton.tsx";
+import {
+  ActionRow,
+  ConnectIntro,
+  FirstVisitView,
+  NotRunningView,
+  Step,
+  Steps,
+  TerminalBlock,
+  TextAction,
+} from "./ConnectViews.tsx";
+import { StepFade } from "./ui/StepFade.tsx";
 
 type State =
   | { phase: "preparing" }
-  | { phase: "waiting"; code: string }
+  | { phase: "waiting"; code: string; expiresAt: number }
   | { phase: "stopped"; message: string; unavailable: boolean };
 
 /** The command contains only a request identifier. The claim secret stays in this tab. */
@@ -31,7 +41,11 @@ export function BrowserPairing({
           throw new Error("Pairing unavailable");
         const request = await source.beginPairing(requestSignal());
         if (controller.signal.aborted) return;
-        setState({ phase: "waiting", code: request.code });
+        setState({
+          phase: "waiting",
+          code: request.code,
+          expiresAt: request.expiresAt,
+        });
         async function poll() {
           try {
             if (Date.now() >= request.expiresAt)
@@ -65,7 +79,7 @@ export function BrowserPairing({
             ? "This command has expired. Get a new command to continue."
             : error instanceof HttpError && error.status === 429
               ? "There are several pairing requests waiting. Wait a few minutes, then get a new command."
-              : "EQNX isn’t reachable on this device. Install it if needed, then run setup.",
+              : "EQNX isn’t running on this Mac.",
       });
     }
     void start();
@@ -76,58 +90,55 @@ export function BrowserPairing({
   }, [source, onApproved, attempt]);
 
   if (state.phase === "preparing")
-    return (
-      <p role="status" className="m-0 text-caption text-text-muted">
-        Checking EQNX on this device…
-      </p>
-    );
-  if (state.phase === "stopped")
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p role="status" className="m-0 text-caption text-text-muted">
-          {state.message}
-        </p>
-        {state.unavailable ? <SetupInstructions command={setupCommand} /> : null}
-        <button
-          type="button"
-          className="rounded-control bg-accent-soft px-4 py-2 text-caption font-semibold text-accent cursor-pointer"
-          onClick={() => setAttempt((value) => value + 1)}
-        >
-          {state.unavailable ? "Check connection" : "Get pairing command"}
-        </button>
-      </div>
-    );
-  const command = `eqnx pair ${state.code}`;
-  return (
-    <>
-      <div className="flex max-w-full flex-wrap items-center gap-4 rounded-control border border-border bg-surface px-4 py-3">
-        <code className="min-w-0 break-all font-mono text-caption text-text">
-          {command}
-        </code>
-        <CopyPromptButton
-          label="Copy command"
-          copyLabel="Copy command"
-          value={command}
+    return <FirstVisitView checking onRequestAccess={() => {}} />;
+  if (state.phase === "stopped") {
+    if (state.unavailable)
+      return (
+        <NotRunningView
+          setupCommand={setupCommand}
+          onRetry={() => setAttempt((value) => value + 1)}
         />
-      </div>
-      <p role="status" className="m-0 text-meta text-text-muted">
-        Waiting for approval in Terminal…
-      </p>
-    </>
+      );
+    return (
+      <StepFade name="pairing-stopped">
+        <ConnectIntro
+          eyebrow="EQNX is running"
+          title="Get a new command to let this browser in."
+          description={<span role="status">{state.message}</span>}
+        />
+        <ActionRow>
+          <TextAction onClick={() => setAttempt((value) => value + 1)}>
+            Get pairing command
+          </TextAction>
+        </ActionRow>
+      </StepFade>
+    );
+  }
+  const minutes = Math.max(
+    1,
+    Math.round((state.expiresAt - Date.now()) / 60_000),
   );
-}
-
-
-export function SetupInstructions({ command }: { command: string }) {
-  const install = `npm install -g @eqnx/cli\n${command}`;
   return (
-    <div className="flex max-w-full flex-col gap-3 text-meta text-text-muted">
-      <p className="m-0">First time on this Mac? Install EQNX and run setup in Terminal:</p>
-      <div className="flex max-w-full flex-wrap items-center gap-4 rounded-control border border-border bg-surface px-4 py-3">
-        <pre className="m-0 overflow-x-auto text-crumb"><code>{install}</code></pre>
-        <CopyPromptButton label="Copy setup commands" copyLabel="Copy setup commands" value={install} />
-      </div>
-      <p className="m-0">Already installed? Run <code>{command}</code> to start the local connection, then check again.</p>
-    </div>
+    <StepFade name="pairing">
+      <ConnectIntro
+        eyebrow="EQNX is running"
+        title="Let this browser in from Terminal."
+        description="Run this on this Mac. The page opens your tasks as soon as you approve."
+      />
+      <TerminalBlock commands={[`eqnx pair ${state.code}`]} />
+      <Steps>
+        <Step status="done">EQNX installed and running</Step>
+        <Step
+          status="waiting"
+          trailing={
+            <span className="text-[13px]/4 text-subtle">
+              Code lasts {minutes} min
+            </span>
+          }
+        >
+          <span role="status">Waiting for you to approve it…</span>
+        </Step>
+      </Steps>
+    </StepFade>
   );
 }
