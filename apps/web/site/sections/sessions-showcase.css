@@ -1,0 +1,129 @@
+/* Stacked: the copy, then the panel off the left edge. Side by side from 1025px,
+   in the board's proportions. */
+.sessions-showcase {
+  /* How far the viewport reaches past the 1440px page on each side. */
+  --bleed: max(0px, (100vw - 1440px) / 2);
+  padding-top: 112px;
+}
+
+.sessions-copy {
+  max-width: 440px;
+  margin-inline: var(--site-gutter);
+}
+
+.sessions-panel {
+  /* The rows' highlight reaches past their text by this much. */
+  --side: 20px;
+  --app-zoom: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: 40px var(--site-gutter) 0 calc(-1 * var(--bleed));
+  padding: 24px 0 24px calc(var(--site-gutter) + 1px - var(--side) * var(--app-zoom));
+}
+.sessions-panel > .app-piece {
+  position: relative;
+  padding-inline: var(--side);
+}
+
+@media (width >= 768px) {
+  .sessions-panel {
+    --app-zoom: 1.1;
+    --side: 28px;
+  }
+}
+
+@media (width >= 1025px) {
+  .sessions-showcase {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding-top: 176px;
+  }
+  .sessions-copy {
+    width: min(440px, 43.05% - var(--site-gutter) - 48px);
+    margin: 51px var(--site-gutter) 0 0;
+  }
+  .sessions-panel {
+    flex-shrink: 0;
+    width: calc(56.9444% + var(--bleed));
+    min-height: 348px;
+    margin-top: 0;
+    margin-right: 0;
+    padding-block: 44px 36px;
+    padding-right: 16px;
+  }
+}
+@media (width >= 1200px) {
+  .sessions-panel {
+    --app-zoom: 1.217;
+  }
+  .sessions-panel > .app-piece {
+    max-width: 621px;
+  }
+}
+
+/* The app adds "All 5" once a session no longer fits. */
+.sessions-panel header button {
+  transition: opacity var(--dur-reveal) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.sessions-panel [data-leaving] {
+  position: absolute;
+  inset-inline: var(--side);
+}
+/* The rule that was between it and the row above. */
+.sessions-panel [data-leaving] > li {
+  border-top: 1px solid var(--color-line);
+  border-bottom: 0;
+}
+
+.agent {
+  cursor: pointer;
+}
+.agent[aria-disabled="true"] {
+  cursor: default;
+}
+.agent-mark {
+  transition: opacity var(--dur-reveal) ease;
+}
+.agent[aria-disabled="true"] .agent-mark {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  .agent:hover:not([aria-disabled="true"]) {
+    border-color: var(--color-subtle);
+  }
+}
+
+.agent-hint {
+  text-wrap: balance;
+  transition: opacity var(--dur-reveal) ease;
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* An agent under the pointer keeps its sessions; the others step back. One with
+   no sessions yet leaves the list alone. The rows already fade on a clock. */
+.sessions-showcase:has([data-agent="claude"]:focus-visible):has(li .type-icon-claude)
+  .sessions-panel li:not(:has(.type-icon-claude)),
+.sessions-showcase:has([data-agent="codex"]:focus-visible):has(li .type-icon-codex)
+  .sessions-panel li:not(:has(.type-icon-codex)),
+.sessions-showcase:has([data-agent="cursor"]:focus-visible):has(li .type-icon-cursor)
+  .sessions-panel li:not(:has(.type-icon-cursor)) {
+  opacity: 0.45;
+}
+@media (hover: hover) {
+  .sessions-showcase:has([data-agent="claude"]:hover):has(li .type-icon-claude)
+    .sessions-panel li:not(:has(.type-icon-claude)),
+  .sessions-showcase:has([data-agent="codex"]:hover):has(li .type-icon-codex)
+    .sessions-panel li:not(:has(.type-icon-codex)),
+  .sessions-showcase:has([data-agent="cursor"]:hover):has(li .type-icon-cursor)
+    .sessions-panel li:not(:has(.type-icon-cursor)) {
+    opacity: 0.45;
+  }
+}

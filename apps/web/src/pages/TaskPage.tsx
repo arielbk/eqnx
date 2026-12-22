@@ -161,7 +161,7 @@ type TimelineRoot =
 // under the root session that launched them, so a root's whole fan collapses
 // behind one disclosure. Docs and orphaned children (parent not in view) stay
 // at the top level.
-function buildTimelineTree(items: TaskTimelineItem[]): TimelineRoot[] {
+export function buildTimelineTree(items: TaskTimelineItem[]): TimelineRoot[] {
   const visibleSessionIds = new Set(
     items
       .filter((item) => item.type === "session")
@@ -468,52 +468,13 @@ export function TaskTimelineView({
             </Link>
           </div>
           <div>
-            <div className="flex flex-col items-start justify-between gap-5 @min-[580px]:flex-row @min-[580px]:gap-6">
-              <div className="flex min-w-0 flex-col gap-2.5">
-                <h1
-                  title={`Last active ${formatRelativeTime(timeline.lastActivityAt, now)}`}
-                  className="m-0 text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-heading md:text-page-title md:leading-[34px]"
-                >
-                  {timeline.task.title}
-                </h1>
-                {timeline.task.description ? (
-                  <p
-                    data-testid="task-description"
-                    className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted"
-                  >
-                    {timeline.task.description}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
-                  <Link
-                    to={projectHref}
-                    className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
-                  >
-                    {timeline.task.projectSlug}
-                  </Link>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <ReEnterButton
-                  title={timeline.task.title}
-                  slug={timeline.task.slug}
-                  className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
-                />
-                {/* The menu ends in an empty status element; keep it out of the gap. */}
-                {source.capabilities.taskMutations && (
-                  <div className="flex">
-                    <TaskActionsMenu
-                      taskRef={timeline.task.slug}
-                      timeline={timeline}
-                      isArchived={isArchived}
-                      onArchive={onArchive}
-                      onUnarchive={onUnarchive}
-                      className="w-10 rounded-sm bg-transparent"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
+            <TaskHeader
+              timeline={timeline}
+              now={now}
+              isArchived={isArchived}
+              onArchive={onArchive}
+              onUnarchive={onUnarchive}
+            />
             {source.capabilities.taskMutations &&
             onArchive &&
             onDismissArchiveSuggestion ? (
@@ -615,7 +576,7 @@ export function TaskTimelineView({
   );
 }
 
-type SessionRoot = Extract<TimelineRoot, { kind: "session" }>;
+export type SessionRoot = Extract<TimelineRoot, { kind: "session" }>;
 
 function groupTokens(root: SessionRoot) {
   return root.children.reduce(
@@ -644,7 +605,7 @@ function roundedTokens(n: number) {
 
 const LATEST_SESSION_LIMIT = 4;
 
-function SessionsSection({
+export function SessionsSection({
   sessions,
   now,
 }: {
@@ -967,6 +928,75 @@ function ChildSessionRow({ item }: { item: SessionTimelineItem }) {
       </span>
       <span aria-hidden="true" className="w-[52px] shrink-0" />
     </li>
+  );
+}
+
+/** What the task is, and the two things to do with it. */
+export function TaskHeader({
+  titleAs: Title = "h1",
+  timeline,
+  now,
+  isArchived,
+  onArchive,
+  onUnarchive,
+}: {
+  /** Another level where the task is not what the page is about. */
+  titleAs?: "h1" | "h2";
+  timeline: TaskTimeline;
+  now?: Date;
+  isArchived: boolean;
+  onArchive?: () => void | Promise<void>;
+  onUnarchive?: () => void | Promise<void>;
+}) {
+  const source = useTraceDataSource();
+  const projectHref = `${isArchived ? "/archived" : "/tasks"}?project=${encodeURIComponent(timeline.task.projectSlug)}`;
+  return (
+    <div className="flex flex-col items-start justify-between gap-5 @min-[580px]:flex-row @min-[580px]:gap-6">
+      <div className="flex min-w-0 flex-col gap-2.5">
+        <Title
+          title={`Last active ${formatRelativeTime(timeline.lastActivityAt, now)}`}
+          className="m-0 text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-heading md:text-page-title md:leading-[34px]"
+        >
+          {timeline.task.title}
+        </Title>
+        {timeline.task.description ? (
+          <p
+            data-testid="task-description"
+            className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted"
+          >
+            {timeline.task.description}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
+          <Link
+            to={projectHref}
+            className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
+          >
+            {timeline.task.projectSlug}
+          </Link>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <ReEnterButton
+          title={timeline.task.title}
+          slug={timeline.task.slug}
+          className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
+        />
+        {/* The menu ends in an empty status element; keep it out of the gap. */}
+        {source.capabilities.taskMutations && (
+          <div className="flex">
+            <TaskActionsMenu
+              taskRef={timeline.task.slug}
+              timeline={timeline}
+              isArchived={isArchived}
+              onArchive={onArchive}
+              onUnarchive={onUnarchive}
+              className="w-10 rounded-sm bg-transparent"
+            />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

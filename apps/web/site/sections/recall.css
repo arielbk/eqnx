@@ -1,0 +1,185 @@
+.recall-ask {
+  --prompt-size: clamp(24px, calc(11.5px + 4.23vw), 48px);
+  /* Where the words start, past the ">". */
+  --prompt-indent: calc(var(--prompt-size) * 57 / 48);
+  position: relative;
+  @media (width >= 1024px) {
+    --prompt-size: 36px;
+  }
+  @media (width >= 1280px) {
+    --prompt-size: 48px;
+  }
+}
+
+.recall-prompt {
+  position: relative;
+  /* Two lines, always. A longer phrase grows up into the empty space above, so
+     nothing under it moves. */
+  height: 2lh;
+  font-family: var(--font-mono);
+  font-size: var(--prompt-size);
+  line-height: calc(62 / 48);
+}
+
+.recall-line {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  gap: calc(28em / 48);
+  min-height: 2lh;
+}
+
+.recall-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  letter-spacing: -0.04em;
+}
+
+.recall-copy,
+.recall-field textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.recall-copy {
+  color: transparent;
+  user-select: none;
+}
+.recall-field textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-heading);
+  caret-color: var(--color-highlight);
+}
+.recall-field textarea::placeholder {
+  color: var(--color-subtle);
+  opacity: 0.6;
+}
+/* The app's green selection would be a block of colour at this size. */
+.recall-field textarea::selection {
+  background: rgb(255 255 255 / 0.13);
+  color: var(--color-heading);
+}
+
+[data-typing] textarea {
+  color: transparent;
+}
+[data-typing] .recall-typed {
+  color: var(--color-heading);
+}
+/* Out of the flow, so it cannot change where the line breaks. */
+.recall-caret {
+  position: absolute;
+  width: 2px;
+  height: 1.05em;
+  margin-top: 0.12em;
+  background: var(--color-highlight);
+}
+
+/* The other phrasings wait in the empty space under the copy. Touch has no
+   hover to find them with, so there they simply show. */
+.recall-phrases {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  display: flex;
+  gap: clamp(12px, 5vw, 20px);
+  padding-top: 8px;
+  @media (width >= 768px) {
+    left: var(--prompt-indent);
+  }
+}
+@media (hover: hover) {
+  .recall-phrases {
+    transition:
+      opacity var(--dur-hover) ease,
+      visibility 0s;
+  }
+  .recall-ask:not(:hover, :focus-within)
+    .recall-phrases:not([data-engaged]) {
+    visibility: hidden;
+    opacity: 0;
+    transition-delay: 0s, var(--dur-hover);
+  }
+}
+.recall-phrase {
+  position: relative;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--color-subtle);
+  cursor: pointer;
+  transition: color var(--dur-hover) ease;
+}
+.recall-phrase.is-current {
+  color: var(--color-heading);
+}
+.recall-phrase:focus-visible {
+  outline: none;
+}
+/* Around the words rather than the taller tap target. */
+.recall-phrase:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 8px -6px;
+  outline: 2px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+@media (width < 375px) {
+  .recall-phrase {
+    font-size: 13px;
+  }
+}
+@media (hover: hover) {
+  .recall-phrase:hover {
+    color: var(--color-heading);
+  }
+}
+
+.recall-status {
+  transition: opacity var(--text-swap-dur) ease;
+}
+@starting-style {
+  .recall-status {
+    opacity: 0;
+  }
+}
+
+.recall-next .t-text-swap {
+  display: block;
+}
+/* A layer of its own would draw the text at rest differently. */
+.recall-next .t-text-swap:not(.is-exit, .is-enter-start) {
+  transform: none;
+  filter: none;
+  will-change: auto;
+}
+/* Held back while the prompt is typed, then it answers. */
+.recall-next[data-waiting] .t-text-swap.t-text-swap.t-text-swap {
+  opacity: 0;
+  transform: translateY(var(--text-swap-translate-y));
+  transition: none;
+}
+.recall-prose {
+  transition: opacity var(--text-swap-dur) ease;
+}
+.recall-next[data-unmatched] .recall-prose {
+  opacity: 0.35;
+}

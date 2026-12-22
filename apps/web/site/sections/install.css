@@ -1,0 +1,51 @@
+.install {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 22px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* A bigger target than the line of text, without moving it. */
+.install::before {
+  content: "";
+  position: absolute;
+  inset: -11px -34px -11px -11px;
+}
+.install:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+@media (width < 375px) {
+  .install {
+    font-size: 13px;
+    gap: 8px;
+  }
+}
+
+/* Outside the text's box, so the command keeps its alignment. */
+.install .install-copy {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--color-subtle);
+  transition:
+    opacity var(--dur-hover) ease,
+    color var(--dur-hover) ease;
+}
+.install .install-copy[data-state="b"] {
+  color: var(--color-highlight);
+}
+@media (hover: hover) {
+  .install:not(:hover, :focus-visible) .install-copy[data-state="a"] {
+    opacity: 0;
+  }
+}
