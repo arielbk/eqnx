@@ -641,117 +641,134 @@
 .state-inline a { color: var(--color-accent); text-decoration: underline; }
 .state-inline code { font-family: var(--font-mono); font-size: 0.85em; }
 
-/* Block-level markdown rendered for the read-only doc viewer Sheet. */
+/* Block-level markdown rendered by the doc viewer. */
 .doc-viewer-prose > :first-child { margin-top: 0; }
 .doc-viewer-prose > :last-child { margin-bottom: 0; }
-.doc-viewer-prose p { margin: 0 0 0.8em; }
+.doc-viewer-prose p { margin: 0 0 16px; }
 .doc-viewer-prose h1,
 .doc-viewer-prose h2,
 .doc-viewer-prose h3,
 .doc-viewer-prose h4,
 .doc-viewer-prose h5,
 .doc-viewer-prose h6 {
-  margin: 1.4em 0 0.5em;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  color: var(--color-text);
+  margin: 28px 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--color-heading);
 }
-.doc-viewer-prose h1 { font-size: 1.6em; }
-.doc-viewer-prose h2 { font-size: 1.35em; }
-.doc-viewer-prose h3 { font-size: 1.15em; }
+.doc-viewer-prose h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 30px;
+}
+.doc-viewer-prose h2 { font-size: 18px; line-height: 26px; }
 .doc-viewer-prose ul,
-.doc-viewer-prose ol { margin: 0.5em 0; padding-left: 1.4em; list-style: disc; }
+.doc-viewer-prose ol { margin: 0 0 16px; padding-left: 1.4em; list-style: disc; }
 .doc-viewer-prose ol { list-style: decimal; }
-.doc-viewer-prose li { margin: 0.3em 0; }
+.doc-viewer-prose li { margin: 6px 0; }
+.doc-viewer-prose li > ul,
+.doc-viewer-prose li > ol { margin: 6px 0 0; }
 .doc-viewer-prose li::marker { color: var(--color-border-strong); }
-.doc-viewer-prose a { color: var(--color-accent); text-decoration: underline; }
-.doc-viewer-prose strong { color: var(--color-text); font-weight: 650; }
+.doc-viewer-prose a {
+  color: var(--color-highlight);
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+.doc-viewer-prose strong { color: var(--color-heading); font-weight: 600; }
 .doc-viewer-prose code {
   font-family: var(--font-mono);
-  font-size: 0.85em;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.25em;
-  padding: 0.1em 0.35em;
+  font-size: 13px;
+  color: var(--color-heading);
 }
 .doc-viewer-prose pre {
-  margin: 0.8em 0;
-  padding: 0.8em 1em;
+  position: relative;
+  margin: 0 0 16px;
+  padding: 12px 56px 12px 16px;
   overflow-x: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.375em;
+  border-left: 2px solid var(--color-border);
+  line-height: 21px;
 }
-.doc-viewer-prose pre code {
-  background: none;
-  border: none;
-  padding: 0;
-}
-.doc-viewer-prose pre { position: relative; }
+.doc-viewer-prose pre code { color: var(--color-text); }
 .doc-code-copy {
   position: absolute;
-  top: 0.4em;
-  right: 0.4em;
-  padding: 0.15em 0.5em;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 0.25em;
+  top: 12px;
+  right: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 21px;
+  color: var(--color-subtle);
+  background: var(--color-bg);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease;
 }
-.doc-code-copy:hover { color: var(--color-text); border-color: var(--color-border-strong); }
-.doc-viewer-prose pre:hover .doc-code-copy,
-.doc-code-copy:focus-visible { opacity: 1; }
-@media (hover: none) {
-  .doc-code-copy { opacity: 1; }
+.doc-code-copy:hover,
+.doc-code-copy:focus-visible { color: var(--color-heading); }
+/* Phones give the button its own line so the code keeps the width. */
+@media (max-width: 767px) {
+  .doc-viewer-prose pre { padding: 33px 0 6px 16px; }
+  .doc-code-copy { top: 6px; }
 }
 .doc-viewer-prose blockquote {
-  margin: 0.8em 0;
-  padding-left: 1em;
-  border-left: 3px solid var(--color-border-strong);
+  margin: 0 0 16px;
+  padding-left: 16px;
+  border-left: 2px solid var(--color-border);
   color: var(--color-text-muted);
 }
 .doc-viewer-prose hr {
-  margin: 1.5em 0;
+  margin: 28px 0;
   border: none;
-  border-top: 1px solid var(--color-border-subtle);
+  border-top: 1px solid var(--color-line);
 }
-.doc-viewer-prose img { max-width: 100%; border-radius: 0.375em; }
+.doc-viewer-prose img { max-width: 100%; border-radius: 6px; }
 .doc-viewer-prose table {
   width: 100%;
-  margin: 0.8em 0;
+  margin: 0 0 16px;
   border-collapse: collapse;
-  font-size: 0.9em;
+  font-size: 13px;
+  line-height: 20px;
 }
 .doc-viewer-prose th,
 .doc-viewer-prose td {
-  border: 1px solid var(--color-border-subtle);
-  padding: 0.4em 0.6em;
+  padding: 8px 16px 8px 0;
+  border-bottom: 1px solid var(--color-row-rule);
   text-align: left;
+  vertical-align: top;
 }
-.doc-viewer-prose th { background: var(--color-surface); font-weight: 650; }
+.doc-viewer-prose th {
+  border-bottom-color: var(--color-border);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-subtle);
+}
 
-/* Interactive task-list checkboxes — the one editable element in the doc viewer.
-   Drop the list bullet for task items so the box sits in the gutter; keep the box
-   accent-filled and pointer-cursored, with default (no custom) transitions. */
+/* Task-list checkboxes, the one editable element in a doc. Task items drop the
+   bullet so the box sits where the text starts. */
+.doc-viewer-prose ul:has(> li > input[type="checkbox"]) { padding-left: 0; }
 .doc-viewer-prose li:has(> input[type="checkbox"]) {
   list-style: none;
+  padding-left: 26px;
+}
+.doc-viewer-prose li:has(> input[type="checkbox"]:checked) strong { color: inherit; }
+.doc-viewer-prose li:has(> input[type="checkbox"]:checked) {
+  color: var(--color-subtle);
+  text-decoration: line-through;
 }
 .doc-viewer-prose input[type="checkbox"] {
-  width: 1.05em;
-  height: 1.05em;
-  margin: 0 0.5em 0 -1.55em;
-  vertical-align: -0.16em;
-  accent-color: var(--color-accent);
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 -26px;
+  vertical-align: -2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 3px;
   cursor: pointer;
-  border-radius: 0.25em;
+}
+.doc-viewer-prose input[type="checkbox"]:checked {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
 }
 .doc-viewer-prose input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--color-accent);

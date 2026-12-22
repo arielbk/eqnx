@@ -12,8 +12,9 @@ export const SIDEBAR_ID = "task-sidebar";
  * Narrower ones start closed and lay the sidebar over the page, so opening it
  * there is never remembered.
  */
-export function useSidebar(available: boolean) {
-  const wide = useWideSidebar();
+export function useSidebar(available: boolean, forceOverlay = false) {
+  // A split doc needs the whole width, so the list may only lie over it.
+  const wide = useWideSidebar() && !forceOverlay;
   const [preference, setPreference] = useState(
     () => readPreference(openKey) !== "false",
   );
@@ -36,6 +37,21 @@ export function useSidebar(available: boolean) {
   }, []);
 
   return { open, overlay: !wide, toggle, closeOverlay, buttonRef };
+}
+
+const docListKey = "eqnx.docListOpen";
+
+/** The doc list that takes the sidebar's place beside an open doc. */
+export function useDocList(): SidebarState {
+  const [open, setOpen] = useState(
+    () => readPreference(docListKey) !== "false",
+  );
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  function toggle() {
+    setOpen(!open);
+    savePreference(docListKey, String(!open));
+  }
+  return { open, overlay: false, toggle, closeOverlay: () => {}, buttonRef };
 }
 
 export type SidebarState = ReturnType<typeof useSidebar>;

@@ -13,8 +13,8 @@ import { TaskPage } from "./pages/TaskPage.tsx";
 import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
-import { useDesktopRail } from "./lib/use-desktop-rail.ts";
-import { useSidebar } from "./lib/use-sidebar.ts";
+import { useDesktopRail, useDocLayout } from "./lib/use-desktop-rail.ts";
+import { useDocList, useSidebar } from "./lib/use-sidebar.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import { ConnectionRecovery } from "./components/ConnectionRecovery.tsx";
@@ -47,7 +47,13 @@ function Board() {
   // until the list loads, so it never flashes in.
   const hasSidebar =
     desktop && taskDetails && Boolean(taskRef) && tasks.length > 0;
-  const sidebar = useSidebar(hasSidebar);
+  const docLayout = useDocLayout();
+  const showsDocList = taskDetails && Boolean(document) && docLayout === "list";
+  const sidebar = useSidebar(
+    hasSidebar,
+    Boolean(document) && docLayout === "split",
+  );
+  const docList = useDocList();
   const storageKey = `eqnx.lastTask:${source.key}`;
   useEffect(() => {
     if (current) savePreference(storageKey, current.id);
@@ -77,9 +83,15 @@ function Board() {
   return (
     <>
       {/* The same bar on every screen; phones keep their own header. */}
-      {desktop && <TopBar sidebar={hasSidebar ? sidebar : undefined} />}
+      {desktop && (
+        <TopBar
+          sidebar={
+            showsDocList ? docList : hasSidebar ? sidebar : undefined
+          }
+        />
+      )}
       <div className="flex">
-        {hasSidebar && sidebar.open && (
+        {hasSidebar && !showsDocList && sidebar.open && (
           <Sidebar state={sidebar} tasks={tasks} current={current} />
         )}
         <div className="min-w-0 flex-1">
@@ -97,7 +109,10 @@ function Board() {
             {taskDetails ? (
               <>
                 <Route path="/task/:id" element={<TaskPage />} />
-                <Route path="/task/:id/docs/*" element={<TaskPage />} />
+                <Route
+                  path="/task/:id/docs/*"
+                  element={<TaskPage docListOpen={docList.open} />}
+                />
               </>
             ) : null}
             <Route path="*" element={<Navigate to="/tasks" replace />} />

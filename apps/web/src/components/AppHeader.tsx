@@ -38,24 +38,24 @@ export function AppHeader({
       >
         <Link
           to="/tasks"
-          className="font-mono font-extrabold text-base no-underline text-text hover:text-accent"
+          className="shrink-0 font-mono font-extrabold text-base no-underline text-text hover:text-accent"
         >
           EQNX
         </Link>
         {project ? (
           <>
-            <span className="text-text-muted" aria-hidden="true">
+            <span className="shrink-0 text-text-muted" aria-hidden="true">
               /
             </span>
             {projectHref ? (
               <Link
                 to={projectHref}
-                className="font-mono text-crumb text-text-muted no-underline hover:text-accent"
+                className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted no-underline hover:text-accent"
               >
                 {project}
               </Link>
             ) : (
-              <span className="font-mono text-crumb text-text-muted">
+              <span className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted">
                 {project}
               </span>
             )}
@@ -63,10 +63,10 @@ export function AppHeader({
         ) : null}
         {context ? (
           <>
-            <span className="text-text-muted" aria-hidden="true">
+            <span className="shrink-0 text-text-muted" aria-hidden="true">
               /
             </span>
-            <span className="min-w-0 overflow-hidden font-mono text-crumb text-text-muted whitespace-nowrap text-ellipsis">
+            <span className="min-w-0 truncate font-mono text-crumb text-text-muted">
               {context}
             </span>
           </>

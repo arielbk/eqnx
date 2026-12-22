@@ -2182,7 +2182,7 @@ function renderTimelineWithProvider(timeline: TaskTimeline) {
   );
 }
 
-test("clicking a doc opens the Sheet and rendered content appears", async () => {
+test("clicking a doc opens the viewer and rendered content appears", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2205,7 +2205,7 @@ test("clicking a doc opens the Sheet and rendered content appears", async () => 
   );
 });
 
-test("clicking a non-markdown doc shows a contained raw-text fallback in the Sheet", async () => {
+test("clicking a non-markdown doc shows a contained raw-text fallback in the viewer", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2220,11 +2220,11 @@ test("clicking a non-markdown doc shows a contained raw-text fallback in the She
 
   fireEvent.click(screen.getByRole("button", { name: "View data.json" }));
 
-  expect(await screen.findByText("Showing raw contents")).toBeInTheDocument();
+  expect(await screen.findByText("Raw contents")).toBeInTheDocument();
   expect(screen.getByText('{"a":1}')).toBeInTheDocument();
 });
 
-test("copying a doc's path does not open the Sheet", async () => {
+test("copying a doc's path does not open the viewer", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2249,7 +2249,7 @@ test("copying a doc's path does not open the Sheet", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("closing the doc Sheet returns focus to the timeline row", async () => {
+test("closing the doc returns focus to the timeline row", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async () =>
@@ -2262,13 +2262,14 @@ test("closing the doc Sheet returns focus to the timeline row", async () => {
 
   renderTimelineWithProvider(timelineWithDoc("/work/docs/plan.md"));
 
-  const row = screen.getByRole("button", { name: "View plan.md" });
-  fireEvent.click(row);
+  fireEvent.click(screen.getByRole("button", { name: "View plan.md" }));
   await screen.findByRole("heading", { name: "Plan" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
-  await waitFor(() => expect(row).toHaveFocus());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "View plan.md" })).toHaveFocus(),
+  );
 });
 
 // TaskPage hook-level integration tests
@@ -2490,7 +2491,7 @@ describe("TaskPage", () => {
     expect(await screen.findByText("My task")).toBeInTheDocument();
   });
 
-  test("direct-loading a doc route opens the Sheet on that doc", async () => {
+  test("direct-loading a doc route opens the viewer on that doc", async () => {
     const timeline = {
       ...makeTimeline("my-task"),
       items: [
@@ -2526,7 +2527,9 @@ describe("TaskPage", () => {
       `/task/my-task/docs/${encodeURIComponent("/work/docs/plan.md")}`,
     );
 
-    expect(await screen.findByText("My task")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Back to task" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: "Plan" }),
     ).toBeInTheDocument();
@@ -2583,7 +2586,7 @@ describe("TaskPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Task not found.")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
     await waitFor(() => {
       expect(
@@ -2597,7 +2600,7 @@ describe("TaskPage", () => {
     expect(screen.queryByText("Task not found.")).not.toBeInTheDocument();
   });
 
-  test("clicking a same-task markdown link inside the Sheet navigates to that doc route", async () => {
+  test("clicking a same-task markdown link inside the viewer navigates to that doc route", async () => {
     const planPath = "/work/docs/plan.md";
     const nextPath = "/work/docs/notes/next.md";
     const timeline = {

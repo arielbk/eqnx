@@ -1,6 +1,5 @@
-import { useRef, useState, type MouseEvent } from "react";
-import { AnimatePresence } from "motion/react";
-import { ArrowLeft, Check } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ParsedStateMd } from "@trace/core";
 import {
@@ -14,12 +13,19 @@ import {
   type TokenTotals,
 } from "@trace/core/browser";
 import { AppHeader } from "../components/AppHeader.tsx";
-import { LatestDocs, countNewerDocs } from "../components/LatestDocs.tsx";
+import {
+  LatestDocs,
+  countNewerDocs,
+  isDocNewer,
+  docDate,
+} from "../components/LatestDocs.tsx";
 import { TaskUsage } from "../components/TaskUsage.tsx";
 import { Reveal, TaskSection } from "../components/TaskSection.tsx";
 import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
-import { DocViewerSheet } from "../components/DocViewerSheet.tsx";
+import { DocViewer } from "../components/DocViewer.tsx";
+import { DocList } from "../components/DocList.tsx";
+import { useDesktopRail, useDocLayout } from "../lib/use-desktop-rail.ts";
 import { ReEnterButton } from "../components/ReEnterButton.tsx";
 import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { TaskActionsMenu } from "../components/TaskActionsMenu.tsx";
@@ -48,7 +54,7 @@ import {
 import { resolveTaskDocLink } from "../lib/doc-link-resolver.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 
-export function TaskPage() {
+export function TaskPage({ docListOpen = true }: { docListOpen?: boolean }) {
   const { id = "", "*": routeDocPath } = useParams();
   const navigate = useNavigate();
   const query = useTaskTimeline(id);
@@ -73,6 +79,7 @@ export function TaskPage() {
           key={data.task.id}
           timeline={data}
           routedDocPath={routeDocPath ?? null}
+          docListOpen={docListOpen}
           onOpenDoc={(path) => navigate(docRoute(data.task.slug, path))}
           onNavigateDocRoute={(route) => navigate(route)}
           onCloseDoc={() =>
@@ -238,7 +245,9 @@ export function TaskTimelineView({
   onArchive,
   onUnarchive,
   onDismissArchiveSuggestion,
+  docListOpen = true,
 }: {
+  docListOpen?: boolean;
   timeline: TaskTimeline;
   now?: Date;
   archivedAt?: string | null;
@@ -260,10 +269,29 @@ export function TaskTimelineView({
   >(null);
   const selectedDocPath =
     routedDocPath === undefined ? localSelectedDocPath : routedDocPath;
-  const docTriggerRef = useRef<HTMLElement | null>(null);
+  const layout = useDocLayout();
+  const compact = !useDesktopRail();
+  const closedDocRef = useRef<string | null>(null);
 
-  function openDoc(trigger: HTMLElement, path: string) {
-    docTriggerRef.current = trigger;
+  // A doc that takes the task's place starts at its top. Beside the task it has
+  // its own pane, and the task stays where it was scrolled. Closing a doc
+  // returns focus to the row it came from.
+  useEffect(() => {
+    if (selectedDocPath !== null) {
+      closedDocRef.current = selectedDocPath;
+      if (layout !== "split") document.documentElement.scrollTop = 0;
+      return;
+    }
+    const path = closedDocRef.current;
+    closedDocRef.current = null;
+    if (path === null) return;
+    const rows = document.querySelectorAll<HTMLElement>("[data-doc-path]");
+    Array.from(rows)
+      .find((row) => row.dataset.docPath === path)
+      ?.focus();
+  }, [selectedDocPath, layout]);
+
+  function openDoc(path: string) {
     if (onOpenDoc) {
       onOpenDoc(path);
       return;
@@ -310,11 +338,6 @@ export function TaskTimelineView({
     if (!route) return;
 
     event.preventDefault();
-    const target = event.target;
-    const anchor = target instanceof Element ? target.closest("a[href]") : null;
-    if (anchor instanceof HTMLElement) {
-      docTriggerRef.current = anchor;
-    }
     onNavigateDocRoute(route);
   }
 
@@ -326,132 +349,180 @@ export function TaskTimelineView({
   const projectsRoute = isArchived ? "/archived" : "/tasks";
   const projectHref = `${projectsRoute}?project=${encodeURIComponent(timeline.task.projectSlug)}`;
 
-  return (
-    <main className="@container mx-auto w-full max-w-[972px] wrap-anywhere">
-      <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
-        <div className="md:hidden">
-          <AppHeader
-            project={timeline.task.projectSlug}
-            projectHref={projectHref}
-            context={timeline.task.slug}
-            bordered={false}
-            aside={
-              source.capabilities.account ? undefined : <LocalConnectionBadge />
+  const docOpen = selectedDocPath !== null;
+  const split = docOpen && layout === "split";
+  const showList = docOpen && layout === "list" && docListOpen;
+  const item = timeline.items.find(
+    (entry) => entry.type === "doc" && entry.doc.path === selectedDocPath,
+  );
+  const viewer = selectedDocPath !== null && (
+    <DocViewer
+      key={selectedDocPath}
+      taskRef={timeline.task.slug}
+      docPath={selectedDocPath}
+      knownDocPaths={knownDocPaths}
+      split={split}
+      compact={compact}
+      showBack={!split && !showList}
+      meta={
+        item?.type === "doc"
+          ? {
+              updated: docDate(item),
+              sizeBytes: item.sizeBytes,
+              newer: isDocNewer(item, timeline.stateUpdatedAt),
             }
-            showAccount={source.capabilities.account}
-          />
-          <Link
-            to={projectsRoute}
-            className="inline-flex items-center gap-1.5 font-mono text-crumb text-text-muted no-underline hover:text-accent"
-          >
-            <ArrowLeft size={13} aria-hidden="true" />
-            {isArchived ? "Archived" : "All tasks"}
-          </Link>
-        </div>
-        <div>
-          <div className="flex flex-col items-start justify-between gap-5 @min-[580px]:flex-row @min-[580px]:gap-6">
-            <div className="flex min-w-0 flex-col gap-2.5">
-              <h1
-                title={`Last active ${formatRelativeTime(timeline.lastActivityAt, now)}`}
-                className="m-0 text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-heading md:text-page-title md:leading-[34px]"
-              >
-                {timeline.task.title}
-              </h1>
-              {timeline.task.description ? (
-                <p
-                  data-testid="task-description"
-                  className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted"
+          : undefined
+      }
+      promoted={promotedDocs.get(selectedDocPath)}
+      canMoveToRepo={
+        Boolean(timeline.task.projectRoot) &&
+        knownDocPaths.includes(selectedDocPath)
+      }
+      onMoved={openDoc}
+      onNavigateDocRoute={onNavigateDocRoute}
+      onClose={closeDoc}
+    />
+  );
+
+  // Wide windows keep the whole task and open the doc in a pane beside it.
+  // Narrower ones have room for one of the two, so the doc takes its place.
+  const taskPage = (!docOpen || split) && (
+    <div className="@container mx-auto w-full max-w-[972px] min-w-0 self-start">
+        <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
+          <div className="md:hidden">
+            <AppHeader
+              project={timeline.task.projectSlug}
+              projectHref={projectHref}
+              context={timeline.task.slug}
+              bordered={false}
+              aside={
+                source.capabilities.account ? undefined : <LocalConnectionBadge />
+              }
+              showAccount={source.capabilities.account}
+            />
+            <Link
+              to={projectsRoute}
+              className="inline-flex items-center gap-1.5 font-mono text-crumb text-text-muted no-underline hover:text-accent"
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              {isArchived ? "Archived" : "All tasks"}
+            </Link>
+          </div>
+          <div>
+            <div className="flex flex-col items-start justify-between gap-5 @min-[580px]:flex-row @min-[580px]:gap-6">
+              <div className="flex min-w-0 flex-col gap-2.5">
+                <h1
+                  title={`Last active ${formatRelativeTime(timeline.lastActivityAt, now)}`}
+                  className="m-0 text-[24px] leading-[30px] font-bold tracking-[-0.02em] text-heading md:text-page-title md:leading-[34px]"
                 >
-                  {timeline.task.description}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
-                <Link
-                  to={projectHref}
-                  className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
-                >
-                  {timeline.task.projectSlug}
-                </Link>
+                  {timeline.task.title}
+                </h1>
+                {timeline.task.description ? (
+                  <p
+                    data-testid="task-description"
+                    className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted"
+                  >
+                    {timeline.task.description}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
+                  <Link
+                    to={projectHref}
+                    className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
+                  >
+                    {timeline.task.projectSlug}
+                  </Link>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <ReEnterButton
+                  title={timeline.task.title}
+                  slug={timeline.task.slug}
+                  className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
+                />
+                {/* The menu ends in an empty status element; keep it out of the gap. */}
+                {source.capabilities.taskMutations && (
+                  <div className="flex">
+                    <TaskActionsMenu
+                      taskRef={timeline.task.slug}
+                      timeline={timeline}
+                      isArchived={isArchived}
+                      onArchive={onArchive}
+                      onUnarchive={onUnarchive}
+                      className="w-10 rounded-sm bg-transparent"
+                    />
+                  </div>
+                )}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <ReEnterButton
-                title={timeline.task.title}
-                slug={timeline.task.slug}
-                className="h-8 rounded-sm border-accent! px-3 text-[13px] leading-4 text-highlight [&_.t-icon-swap]:hidden"
+            {timeline.archiveSuggested &&
+            !isArchived &&
+            source.capabilities.taskMutations &&
+            onArchive &&
+            onDismissArchiveSuggestion ? (
+              <ArchiveSuggestionCallout
+                onArchive={() =>
+                  void Promise.resolve(onArchive()).catch(() => {})
+                }
+                onDismiss={() =>
+                  void Promise.resolve(onDismissArchiveSuggestion()).catch(
+                    () => {},
+                  )
+                }
               />
-              {/* The menu ends in an empty status element; keep it out of the gap. */}
-              {source.capabilities.taskMutations && (
-                <div className="flex">
-                  <TaskActionsMenu
-                    taskRef={timeline.task.slug}
-                    timeline={timeline}
-                    isArchived={isArchived}
-                    onArchive={onArchive}
-                    onUnarchive={onUnarchive}
-                    className="w-10 rounded-sm bg-transparent"
-                  />
-                </div>
-              )}
-            </div>
+            ) : null}
           </div>
-          {timeline.archiveSuggested &&
-          !isArchived &&
-          source.capabilities.taskMutations &&
-          onArchive &&
-          onDismissArchiveSuggestion ? (
-            <ArchiveSuggestionCallout
-              onArchive={() =>
-                void Promise.resolve(onArchive()).catch(() => {})
-              }
-              onDismiss={() =>
-                void Promise.resolve(onDismissArchiveSuggestion()).catch(
-                  () => {},
-                )
-              }
-            />
-          ) : null}
-        </div>
-        <LeftOffPanel
-          task={timeline.task}
-          sessionCount={sessionCount}
-          state={timeline.state}
-          updatedAt={timeline.stateUpdatedAt}
-          stateAuthor={timeline.stateAuthor}
-          stale={timeline.stateStale}
-          newerCount={countNewerDocs(timeline)}
-          lastWorkedOn={timeline.lastWorkedOn}
-          now={now}
-          onDocLinkClick={navigateStateDocLink}
-        />
-        <LatestDocs timeline={timeline} now={now} onOpenDoc={openDoc} />
-        {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
-        <TaskUsage timeline={timeline} />
-      </div>
-      <AnimatePresence onExitComplete={() => docTriggerRef.current?.focus()}>
-        {selectedDocPath !== null ? (
-          <DocViewerSheet
-            key={selectedDocPath}
-            taskRef={timeline.task.slug}
-            docPath={selectedDocPath}
-            knownDocPaths={knownDocPaths}
-            promoted={promotedDocs.get(selectedDocPath)}
-            canMoveToRepo={
-              Boolean(timeline.task.projectRoot) &&
-              knownDocPaths.includes(selectedDocPath)
-            }
-            onMoved={(path) => {
-              if (onOpenDoc) onOpenDoc(path);
-              else setLocalSelectedDocPath(path);
-            }}
-            triggerRef={docTriggerRef}
-            onNavigateDocRoute={onNavigateDocRoute}
-            onOpenChange={(open) => {
-              if (!open) closeDoc();
-            }}
+          <LeftOffPanel
+            task={timeline.task}
+            sessionCount={sessionCount}
+            state={timeline.state}
+            updatedAt={timeline.stateUpdatedAt}
+            stateAuthor={timeline.stateAuthor}
+            stale={timeline.stateStale}
+            newerCount={countNewerDocs(timeline)}
+            lastWorkedOn={timeline.lastWorkedOn}
+            now={now}
+            onDocLinkClick={navigateStateDocLink}
           />
-        ) : null}
-      </AnimatePresence>
+          <LatestDocs
+            timeline={timeline}
+            now={now}
+            selectedPath={selectedDocPath}
+            onOpenDoc={(_, path) => openDoc(path)}
+          />
+          {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
+          <TaskUsage timeline={timeline} />
+        </div>
+    </div>
+  );
+
+  return (
+    <main className="flex w-full wrap-anywhere">
+      {split ? <div className="w-[47%] shrink-0">{taskPage}</div> : taskPage}
+      {showList && (
+        <DocList
+          timeline={timeline}
+          selected={selectedDocPath!}
+          onBack={closeDoc}
+          onOpenDoc={openDoc}
+        />
+      )}
+      {docOpen && (
+        <div
+          // Keyed so that each doc starts at the top of the pane.
+          key={split ? selectedDocPath : "column"}
+          className={cn(
+            "min-w-0 flex-1 pb-18",
+            split
+              ? "sticky top-[var(--top-bar-height)] h-[calc(100dvh-var(--top-bar-height))] self-start overflow-y-auto border-l border-line px-14 pt-12"
+              : compact
+                ? "px-5 pt-2"
+                : "px-8 pt-12",
+          )}
+        >
+          <div className="mx-auto max-w-[680px]">{viewer}</div>
+        </div>
+      )}
     </main>
   );
 }
@@ -524,7 +595,8 @@ function sessionModel(session: SessionTimelineItem["session"]) {
 }
 
 // One line per session, in the task list's lanes. The row opens to what only
-// matters once you've picked a session: token split, cost, subagents, resume.
+// matters once you've picked a session: token split, cache, cost, subagents,
+// resume. Open, header and detail read as one tinted block.
 function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
   const { item, children } = root;
   const { session } = item;
@@ -537,9 +609,17 @@ function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
     session.origin === "root" && !item.fromAnotherMachine
       ? resumeCommand(session)
       : null;
+  const costUsd = sessionCostUsd(session);
+  const { cacheReadInputTokens: cacheRead, cacheCreationInputTokens: cacheWritten } =
+    session.tokenTotals;
 
   return (
-    <li data-testid="timeline-session-row">
+    <li
+      data-testid="timeline-session-row"
+      className={cn(
+        open && "-mx-3 my-1 rounded-md bg-state px-3 pb-3.5 border-transparent!",
+      )}
+    >
       <div className="group relative">
         <button
           type="button"
@@ -547,7 +627,16 @@ function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
           onClick={() => setOpen(!open)}
           className="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
         >
-          <span className="flex w-3.5 shrink-0 justify-center self-start pt-[3px]">
+          <span className="flex w-[30px] shrink-0 items-center gap-1.5 self-start pt-[5px]">
+            <ChevronRight
+              size={10}
+              strokeWidth={2.6}
+              aria-hidden="true"
+              className={cn(
+                "shrink-0 text-subtle transition-transform duration-150 ease-out motion-reduce:transition-none",
+                open && "rotate-90 text-text-muted",
+              )}
+            />
             <ToolMark tool={session.tool} size={13} />
           </span>
           <span
@@ -606,30 +695,68 @@ function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
         )}
       </div>
       <Reveal open={open}>
-        <div className="pb-3.5 pl-[26px] @min-[680px]:pl-[34px]">
-          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-            <p className="m-0 text-[13px] leading-5 text-text-muted">
-              <span className="@min-[680px]:hidden">
-                {sessionModel(session)} ·{" "}
-              </span>
-              {originBadge && <>{originBadge} · </>}
-              <span title={formatTokenBreakdown(session.tokenTotals)}>
-                {sessionTokenLine(session)}
-                <SessionCostSuffix session={session} />
-              </span>
-              {children.length > 0 && <> · {fanOutLabel(children)}</>}
-            </p>
+        <div className="flex flex-col gap-3.5 pl-[42px] @min-[680px]:pl-[50px]">
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+            <dl className="m-0 flex flex-wrap gap-x-9 gap-y-3">
+              {(
+                [
+                  ...(originBadge ? [["Origin", originBadge] as const] : []),
+                  [
+                    "This session",
+                    <span
+                      key="split"
+                      title={formatTokenBreakdown(session.tokenTotals)}
+                    >
+                      {sessionTokenLine(session)}
+                    </span>,
+                  ],
+                  ...(children.length > 0
+                    ? [["Subagents", fanOutLabel(children)] as const]
+                    : []),
+                  ...(cacheRead > 0
+                    ? [["Cache read", formatTokensCompact(cacheRead)] as const]
+                    : []),
+                  ...(cacheWritten > 0
+                    ? [
+                        [
+                          "Cache written",
+                          formatTokensCompact(cacheWritten),
+                        ] as const,
+                      ]
+                    : []),
+                  ...(costUsd !== null
+                    ? [
+                        [
+                          "Cost",
+                          <span key="cost" data-testid="session-cost">
+                            {formatUsd(costUsd)}
+                          </span>,
+                        ] as const,
+                      ]
+                    : hasCapturedTokens(session.tokenTotals)
+                      ? [["Cost", "No pricing"] as const]
+                      : []),
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label} className="flex flex-col gap-1">
+                  <dt className="text-[12px]/4 text-subtle">{label}</dt>
+                  <dd className="m-0 font-mono text-[13px]/[18px] text-text tabular-nums">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
             {command && (
               <CopyPromptButton
                 label="Copy resume command"
                 copyLabel="Copy resume command"
                 value={command}
-                className="border-0! bg-transparent p-0! text-[13px] font-medium leading-5 text-highlight [&_.t-icon-swap]:hidden!"
+                className="h-7 rounded-sm border-border-strong! bg-transparent px-3 text-[12px] font-medium leading-4 text-highlight [&_.t-icon-swap]:hidden!"
               />
             )}
           </div>
           {children.length > 0 && (
-            <ul className="mt-2 mb-0 ml-0 list-none border-l border-line pl-4!">
+            <ul className="m-0 list-none border-l border-border-strong pl-4!">
               {children.map((child) => (
                 <ChildSessionRow key={child.session.id} item={child} />
               ))}
@@ -641,6 +768,8 @@ function SessionRow({ root, now }: { root: SessionRoot; now?: Date }) {
   );
 }
 
+// A child sits in the parent's lanes but has no date lane of its own: it ran
+// inside the parent, so the date would only repeat the row above.
 function ChildSessionRow({ item }: { item: SessionTimelineItem }) {
   const { session } = item;
   const title = item.sessionName ?? sessionChildTitle(session);
@@ -669,12 +798,7 @@ function ChildSessionRow({ item }: { item: SessionTimelineItem }) {
       <span className="w-10 shrink-0 text-right font-mono text-[11px] text-subtle @min-[680px]:w-14">
         {tokens > 0 ? roundedTokens(tokens) : "—"}
       </span>
-      <time
-        dateTime={item.createdAt}
-        className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] text-subtle"
-      >
-        {formatTaskDate(item.createdAt)}
-      </time>
+      <span aria-hidden="true" className="w-[52px] shrink-0" />
     </li>
   );
 }
@@ -977,22 +1101,4 @@ function sessionCostUsd(
   >,
 ): number | null {
   return costFromSessions([session]).totalUsd;
-}
-
-function SessionCostSuffix({
-  session,
-}: {
-  session: Pick<
-    SessionTimelineItem["session"],
-    "tool" | "model" | "tokenTotals"
-  >;
-}) {
-  const totalUsd = sessionCostUsd(session);
-  if (totalUsd === null) return null;
-  return (
-    <>
-      {" · "}
-      <span data-testid="session-cost">{formatUsd(totalUsd)}</span>
-    </>
-  );
 }

@@ -39,7 +39,6 @@
   border-radius: 12px;
   box-shadow: var(--shadow-sidebar-float);
   backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
 }
 
 /* Only opening animates, to show where the card came from. Closing snaps. */

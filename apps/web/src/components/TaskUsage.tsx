@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { TriangleAlert } from "lucide-react";
 import {
   costFromSessions,
   freshTokenTotal,
@@ -119,23 +118,7 @@ export function TaskUsage({ timeline }: { timeline: TaskTimeline }) {
             value={totals.cacheCreationInputTokens}
           />
           <div className="flex flex-col gap-1">
-            <dt className="flex items-center gap-1 text-[12px]/4 text-subtle">
-              Cost
-              {coverage && cost.totalUsd !== null ? (
-                <span
-                  data-testid="task-cost-partial"
-                  className="inline-flex cursor-help text-subtle"
-                  title={coverage}
-                >
-                  <TriangleAlert
-                    size={11}
-                    strokeWidth={2.4}
-                    aria-hidden="true"
-                  />
-                  <span className="sr-only">{coverage}</span>
-                </span>
-              ) : null}
-            </dt>
+            <dt className="text-[12px]/4 text-subtle">Cost</dt>
             <dd
               data-testid="task-cost"
               className="m-0 font-mono text-[13px]/[18px] text-text tabular-nums"
@@ -146,7 +129,22 @@ export function TaskUsage({ timeline }: { timeline: TaskTimeline }) {
               }
             >
               {cost.totalUsd === null ? "n/a" : formatUsd(cost.totalUsd)}
+              {coverage && cost.totalUsd !== null ? (
+                <span className="text-amber">+</span>
+              ) : null}
             </dd>
+            {coverage && cost.totalUsd !== null ? (
+              <p
+                data-testid="task-cost-partial"
+                className="m-0 text-[12px]/4 text-amber"
+              >
+                {coverage}
+              </p>
+            ) : cost.totalUsd === null ? (
+              <p className="m-0 text-[12px]/4 text-subtle">
+                No pricing for these models
+              </p>
+            ) : null}
           </div>
         </dl>
       </Reveal>

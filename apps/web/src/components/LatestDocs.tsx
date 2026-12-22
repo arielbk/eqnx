@@ -45,17 +45,25 @@ export function countNewerDocs(timeline: TaskTimeline): number {
   ).length;
 }
 
-function docDate(item: DocItem): string {
+export function docDate(item: DocItem): string {
   return item.modifiedAt ?? item.createdAt;
 }
 
-function sortDocs(timeline: TaskTimeline): DocItem[] {
+export function sortDocs(timeline: TaskTimeline): DocItem[] {
   return timeline.items
     .filter((item) => item.type === "doc")
     .sort((a, b) => Date.parse(docDate(b)) - Date.parse(docDate(a)));
 }
 
-export function LatestDocs({ timeline, now, onOpenDoc }: DocsProps) {
+export function LatestDocs({
+  timeline,
+  now,
+  onOpenDoc,
+  selectedPath,
+}: DocsProps & {
+  /** The doc open beside the list; it stays listed however old it is. */
+  selectedPath?: string | null;
+}) {
   const [showAll, setShowAll] = useState(false);
   const docs = sortDocs(timeline);
   if (docs.length === 0) return null;
@@ -96,12 +104,19 @@ export function LatestDocs({ timeline, now, onOpenDoc }: DocsProps) {
       }
     >
       <ul className="m-0 list-none divide-y divide-line p-0" aria-label="Documents">
-        {(showAll ? docs : docs.slice(0, LATEST_DOC_LIMIT)).map((item) => (
+        {(showAll
+          ? docs
+          : docs.filter(
+              (item, i) =>
+                i < LATEST_DOC_LIMIT || item.doc.path === selectedPath,
+            )
+        ).map((item) => (
           <TaskDocRow
             key={item.doc.path}
             item={item}
             now={now}
             newer={isDocNewer(item, timeline.stateUpdatedAt)}
+            selected={item.doc.path === selectedPath}
             onOpenDoc={onOpenDoc}
           />
         ))}
@@ -110,14 +125,24 @@ export function LatestDocs({ timeline, now, onOpenDoc }: DocsProps) {
   );
 }
 
+/** A doc's name in a list: its title, or its place in the repo docs. */
+export function docListTitle({ doc }: DocItem): string {
+  const title = resolveDocDisplayTitle(doc);
+  return title === truncatePath(doc.path) && doc.promoted
+    ? doc.promoted.repoPath.replace(/^docs\//, "")
+    : title;
+}
+
 function TaskDocRow({
   item,
   now,
   newer = false,
+  selected = false,
   onOpenDoc,
 }: Pick<DocsProps, "now" | "onOpenDoc"> & {
   item: DocItem;
   newer?: boolean;
+  selected?: boolean;
 }) {
   const statusId = useId();
   const freshnessId = useId();
@@ -127,11 +152,7 @@ function TaskDocRow({
   const missing = isDocUnavailable(item);
   const otherCheckout = promoted?.otherCheckout;
   const name = truncatePath(doc.path);
-  const title = resolveDocDisplayTitle(doc);
-  const displayTitle =
-    title === name && promoted
-      ? promoted.repoPath.replace(/^docs\//, "")
-      : title;
+  const displayTitle = docListTitle(item);
   const date = docDate(item);
   const dateMs = Date.parse(date);
   const dateLabel = Number.isFinite(dateMs) ? DOC_DATE.format(dateMs) : "";
@@ -157,6 +178,8 @@ function TaskDocRow({
     <li className="group relative min-w-0">
       <button
         type="button"
+        data-doc-path={doc.path}
+        aria-current={selected ? "page" : undefined}
         aria-label={`${missing ? "Locate" : "View"} ${name}`}
         aria-describedby={cn(status && statusId, newer && freshnessId) || undefined}
         onClick={(event) => onOpenDoc(event.currentTarget, doc.path)}
@@ -166,8 +189,12 @@ function TaskDocRow({
           <span
             title={doc.path}
             className={cn(
-              "truncate font-mono text-[13px] leading-5 @min-[680px]:w-[250px] @min-[680px]:shrink-0",
-              missing ? "text-secondary line-through" : "text-text",
+              "truncate font-mono text-[13px] leading-5 @min-[680px]:w-[clamp(250px,38%,380px)] @min-[680px]:shrink-0",
+              missing
+                ? "text-secondary line-through"
+                : selected
+                  ? "text-highlight"
+                  : "text-text",
             )}
           >
             {displayTitle}

@@ -8,9 +8,8 @@ import {
   screen,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { DocViewerSheet } from "./DocViewerSheet.tsx";
+import { DocViewer } from "./DocViewer.tsx";
 import {
   LocalTraceSource,
   TraceDataSourceProvider,
@@ -20,24 +19,23 @@ function makeQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function renderSheet(
+function renderViewer(
   docPath: string,
-  onOpenChange: (open: boolean) => void = () => {},
+  onClose: (open: boolean) => void = () => {},
   options: {
     knownDocPaths?: readonly string[];
     onNavigateDocRoute?: (route: string) => void;
     promoted?: { repoPath: string; missing: boolean; otherCheckout?: string };
   } = {},
 ) {
-  const triggerRef = createRef<HTMLElement>();
   return render(
     <QueryClientProvider client={makeQueryClient()}>
-      <DocViewerSheet
+      <DocViewer
         taskRef="my-task"
         docPath={docPath}
         knownDocPaths={options.knownDocPaths}
-        triggerRef={triggerRef}
-        onOpenChange={onOpenChange}
+                split
+        onClose={() => onClose(false)}
         onNavigateDocRoute={options.onNavigateDocRoute}
         promoted={options.promoted}
       />
@@ -53,7 +51,7 @@ afterEach(() => {
 test("shows a loading state while doc contents are pending", () => {
   vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
@@ -69,7 +67,7 @@ test("renders sanitized HTML for a markdown doc", async () => {
     ),
   );
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
 
   expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
   expect(screen.getByText("Body text")).toBeInTheDocument();
@@ -86,16 +84,16 @@ test("renders raw text in a contained fallback for a non-markdown doc", async ()
     ),
   );
 
-  renderSheet("/work/docs/data.json");
+  renderViewer("/work/docs/data.json");
 
-  expect(await screen.findByText("Showing raw contents")).toBeInTheDocument();
+  expect(await screen.findByText("Raw contents")).toBeInTheDocument();
   expect(screen.getByText('{"key":"value"}')).toBeInTheDocument();
 });
 
 test("shows a contained message when the doc is missing (404)", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
 
-  renderSheet("/work/docs/missing.md");
+  renderViewer("/work/docs/missing.md");
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "This document could not be found.",
@@ -108,12 +106,12 @@ test("shows a contained message when the doc is unreadable (500)", async () => {
     vi.fn().mockResolvedValue(new Response("Doc could not be read", { status: 500 })),
   );
 
-  renderSheet("/work/docs/unreadable.md");
+  renderViewer("/work/docs/unreadable.md");
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Doc could not be read");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This document couldn’t be read.");
 });
 
-test("displays the doc's basename as the Sheet title", async () => {
+test("displays the doc's basename as the title", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
@@ -121,43 +119,43 @@ test("displays the doc's basename as the Sheet title", async () => {
     ),
   );
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
 
   expect(await screen.findByRole("heading", { name: "plan.md" })).toBeInTheDocument();
 });
 
-test("Escape dismisses the Sheet via onOpenChange(false)", async () => {
+test("Escape closes the doc", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
       new Response("<p>Hi</p>", { status: 200, headers: { "content-type": "text/html" } }),
     ),
   );
-  const onOpenChange = vi.fn();
+  const onClose = vi.fn();
 
-  renderSheet("/work/docs/plan.md", onOpenChange);
+  renderViewer("/work/docs/plan.md", onClose);
   await screen.findByText("Hi");
 
   fireEvent.keyDown(document, { key: "Escape" });
 
-  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onClose).toHaveBeenCalledWith(false);
 });
 
-test("the Close button dismisses the Sheet via onOpenChange(false)", async () => {
+test("the Close button closes the doc", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(
       new Response("<p>Hi</p>", { status: 200, headers: { "content-type": "text/html" } }),
     ),
   );
-  const onOpenChange = vi.fn();
+  const onClose = vi.fn();
 
-  renderSheet("/work/docs/plan.md", onOpenChange);
+  renderViewer("/work/docs/plan.md", onClose);
   await screen.findByText("Hi");
 
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
-  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onClose).toHaveBeenCalledWith(false);
 });
 
 function checkboxFetchMock() {
@@ -183,18 +181,16 @@ function checkboxFetchMock() {
 test("a read-only source renders the doc but never writes a checkbox back", async () => {
   const fetchMock = checkboxFetchMock();
   vi.stubGlobal("fetch", fetchMock);
-  const triggerRef = createRef<HTMLElement>();
 
   render(
     <QueryClientProvider client={makeQueryClient()}>
       <TraceDataSourceProvider
         source={new LocalTraceSource("http://127.0.0.1:4317")}
       >
-        <DocViewerSheet
+        <DocViewer
           taskRef="my-task"
           docPath="/work/docs/plan.md"
-          triggerRef={triggerRef}
-          onOpenChange={() => {}}
+                    onClose={() => {}}
         />
       </TraceDataSourceProvider>
     </QueryClientProvider>,
@@ -216,7 +212,7 @@ test("clicking a checkbox persists the new state to the checkbox endpoint", asyn
   const fetchMock = checkboxFetchMock();
   vi.stubGlobal("fetch", fetchMock);
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
   await screen.findByText("First");
 
   const [firstBox] = screen.getAllByRole("checkbox");
@@ -235,7 +231,7 @@ test("clicking the line text toggles the line's checkbox, like a label", async (
   const fetchMock = checkboxFetchMock();
   vi.stubGlobal("fetch", fetchMock);
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
   const label = await screen.findByText("First");
 
   const [firstBox] = screen.getAllByRole("checkbox") as HTMLInputElement[];
@@ -288,7 +284,7 @@ test("each code block gets a copy button that copies only the code", async () =>
   );
   const writeText = stubClipboard();
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
   await screen.findByText("then");
 
   const buttons = screen.getAllByRole("button", { name: "Copy code" });
@@ -307,7 +303,7 @@ test("copying a code block inside a task-list line leaves the checkbox alone", a
   );
   const writeText = stubClipboard();
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
   await screen.findByText("Run");
 
   fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
@@ -333,7 +329,7 @@ test("reverts the optimistic checkbox flip when the server rejects", async () =>
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  renderSheet("/work/docs/plan.md");
+  renderViewer("/work/docs/plan.md");
   await screen.findByText("First");
 
   const box = screen.getByRole("checkbox") as HTMLInputElement;
@@ -361,7 +357,7 @@ test("does not intercept unknown, external, or non-markdown links", async () => 
   );
   const onNavigateDocRoute = vi.fn();
 
-  renderSheet("/work/docs/plan.md", () => {}, {
+  renderViewer("/work/docs/plan.md", () => {}, {
     knownDocPaths: ["/work/docs/plan.md", "/work/docs/next.md"],
     onNavigateDocRoute,
   });
@@ -387,25 +383,25 @@ test("says where a promoted doc lives in the repo", async () => {
     ),
   );
 
-  renderSheet("/work/docs/plan.md", () => {}, {
+  renderViewer("/work/docs/plan.md", () => {}, {
     promoted: { repoPath: "docs/plan.md", missing: false },
   });
 
   expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
   expect(screen.getByTestId("doc-viewer-promoted")).toHaveTextContent(
-    "Repository filedocs/plan.md",
+    "In the repository · edits here update the file",
   );
 });
 
 test("explains a promoted doc whose repo file is not on this machine", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
 
-  renderSheet("/work/docs/plan.md", () => {}, {
+  renderViewer("/work/docs/plan.md", () => {}, {
     promoted: { repoPath: "docs/plan.md", missing: true },
   });
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "This document was promoted to docs/plan.md in the project repo, and that file is not on this machine.",
+    "This file isn’t on this machine yet.",
   );
 });
 
@@ -413,7 +409,7 @@ test("a promoted doc read from another checkout says so and never writes a check
   const fetchMock = checkboxFetchMock();
   vi.stubGlobal("fetch", fetchMock);
 
-  renderSheet("/work/.worktrees/other/docs/plan.md", () => {}, {
+  renderViewer("/work/.worktrees/other/docs/plan.md", () => {}, {
     promoted: {
       repoPath: "docs/plan.md",
       missing: false,
@@ -423,7 +419,7 @@ test("a promoted doc read from another checkout says so and never writes a check
   await screen.findByText("First");
 
   expect(screen.getByTestId("doc-viewer-promoted")).toHaveTextContent(
-    "Viewing a file from another checkout. Editing is disabled here.",
+    "Read only · showing the copy in /work/.worktrees/other",
   );
 
   const [firstBox] = screen.getAllByRole("checkbox") as HTMLInputElement[];
@@ -449,23 +445,21 @@ test("code copy stays available after a parent rerenders unchanged document cont
   );
   vi.stubGlobal("fetch", fetchMock);
   const client = makeQueryClient();
-  const triggerRef = createRef<HTMLElement>();
-  const sheet = (onOpenChange: (open: boolean) => void) => (
+  const viewer = (onClose: () => void) => (
     <QueryClientProvider client={client}>
-      <DocViewerSheet
+      <DocViewer
         taskRef="my-task"
         docPath="/work/docs/plan.md"
-        triggerRef={triggerRef}
-        onOpenChange={onOpenChange}
+                onClose={onClose}
       />
     </QueryClientProvider>
   );
-  const view = render(sheet(() => {}));
+  const view = render(viewer(() => {}));
   await screen.findByRole("button", { name: "Copy code" });
   const fetchCount = fetchMock.mock.calls.length;
 
   // Timeline refreshes rerender the sheet even when the cached HTML is unchanged.
-  view.rerender(sheet(() => {}));
+  view.rerender(viewer(() => {}));
   expect(fetchMock).toHaveBeenCalledTimes(fetchCount);
   fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
   expect(write).toHaveBeenCalledWith("echo hello\n");
@@ -491,16 +485,17 @@ test("moves a repository document into task storage and follows its new path", a
   vi.stubGlobal("fetch", fetchMock);
   render(
     <QueryClientProvider client={makeQueryClient()}>
-      <DocViewerSheet
+      <DocViewer
         taskRef="my-task"
         docPath="/repo/docs/spec.md"
         promoted={{ repoPath: "docs/spec.md", missing: false }}
         onMoved={onMoved}
-        triggerRef={createRef<HTMLElement>()}
-        onOpenChange={() => {}}
+                onClose={() => {}}
       />
     </QueryClientProvider>,
   );
+  await screen.findByRole("heading", { name: "Specification" });
+  fireEvent.click(screen.getByRole("button", { name: "Document actions" }));
   fireEvent.click(
     await screen.findByRole("button", { name: "Move to task storage" }),
   );
@@ -514,4 +509,23 @@ test("moves a repository document into task storage and follows its new path", a
       body: JSON.stringify({ path: "/repo/docs/spec.md", to: "task" }),
     }),
   );
+});
+
+test("offers to try again after a failed read", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(new Response("boom", { status: 500 }))
+      .mockResolvedValue(
+        new Response("<p>Back</p>", {
+          headers: { "content-type": "text/html" },
+        }),
+      ),
+  );
+
+  renderViewer("/work/docs/plan.md");
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("Back")).toBeInTheDocument();
 });

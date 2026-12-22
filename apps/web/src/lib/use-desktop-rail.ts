@@ -30,3 +30,15 @@ export function useDesktopRail(): boolean {
 export function useWideSidebar(): boolean {
   return useMediaQuery(wide);
 }
+
+export type DocLayout = "split" | "list" | "page";
+
+/**
+ * What sits beside an open doc: the task itself, the task's doc list, or
+ * nothing. The doc is always the reading column.
+ */
+export function useDocLayout(): DocLayout {
+  const split = useMediaQuery("(min-width: 1360px)");
+  const list = useMediaQuery("(min-width: 1024px)");
+  return split ? "split" : list ? "list" : "page";
+}
