@@ -1,5 +1,22 @@
 # Changelog
 
+## @eqnx/cli 0.24.0
+
+- Redesign the board. The task page leads with the current state and next step,
+  followed by docs, sessions, and usage. The task list groups by date or
+  project, with archived tasks and a guided first-task screen.
+- Switch tasks from a sidebar that stays open on wide windows and floats over
+  the page on narrower ones.
+- Read documents beside the task on wide windows, beside the document list on
+  medium ones, and as a page on phones.
+- Set the theme to Light, Dark, or System in the account or connection menu.
+- Open and close panels, rows, menus, and dialogs with one consistent,
+  interruptible motion. Reduced motion keeps only short fades.
+- Undo an archive at any point until the row has gone.
+- Keep expanded sessions open when a document opens beside the task.
+- Play closing animations in the published build, where they were skipped.
+- Give long task titles their full width on phones when a task looks done.
+
 ## @eqnx/cli 0.23.0
 
 - Move task documents between task storage and the repository with
