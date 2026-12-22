@@ -594,14 +594,16 @@ export function TaskTimelineView({
           className={cn(
             "t-panel min-w-0 pb-18",
             beside
-              ? "top-[var(--top-bar-height)] h-[calc(100dvh-var(--top-bar-height))] self-start overflow-y-auto border-l border-line bg-bg px-14 pt-12"
+              ? // Runs up behind the top bar, so the doc scrolls under it as the
+                // task does. The padding clears the bar's controls at rest.
+                "top-0 h-dvh scroll-pt-[var(--top-bar-height)] self-start overflow-y-auto border-l border-line bg-bg px-14 pt-[calc(var(--top-bar-height)+48px)]"
               : compact
                 ? "px-5 pt-2"
                 : "px-8 pt-12",
             // Leaving, it keeps its place without taking any, so the task can
             // already move into it.
             pane.closing ? "fixed right-0 w-[53%]" : "flex-1",
-            split && "sticky",
+            split && "sticky -mt-[var(--top-bar-height)]",
           )}
         >
           <div ref={readingColumn} className="mx-auto max-w-[680px]">
