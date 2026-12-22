@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
-import { render, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { render, cleanup, fireEvent, screen } from "@testing-library/react";
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
@@ -294,7 +294,7 @@ function stubDesktop(width: number) {
   );
 }
 
-test("an empty board on desktop shows the top bar with a theme toggle", async () => {
+test("an empty board on desktop shows the top bar without a sidebar", async () => {
   stubDesktop(1440);
   window.history.replaceState({}, "", "/tasks");
   render(<App />);
@@ -307,15 +307,8 @@ test("an empty board on desktop shows the top bar with a theme toggle", async ()
   const bar = screen.getByTestId("top-bar");
   expect(bar).toHaveTextContent("EQNX");
   expect(
-    within(bar).getByRole("button", { name: "Toggle color theme" }),
-  ).toBeVisible();
-  // No sidebar, no sidebar toggle, and only one theme control on the page.
-  expect(
     screen.queryByRole("button", { name: "Toggle sidebar" }),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getAllByRole("button", { name: "Toggle color theme" }),
-  ).toHaveLength(1);
 });
 
 test("an empty board on a phone keeps its header instead of the top bar", async () => {
@@ -328,7 +321,5 @@ test("an empty board on a phone keeps its header instead of the top bar", async 
     }),
   ).toBeVisible();
   expect(screen.queryByTestId("top-bar")).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Toggle color theme" }),
-  ).toBeVisible();
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeVisible();
 });

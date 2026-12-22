@@ -12,7 +12,6 @@ const OPTIONS: Record<ThemePreference, { label: string; Icon: LucideIcon }> = {
 /**
  * Segmented Light / Dark / System theme control for the account menu. A
  * radiogroup with roving focus: arrow keys move and select, as native radios do.
- * Shares the theme store with `ThemeToggle`.
  */
 export function ThemeSwitch() {
   const { preference, setPreference } = useThemePreference();

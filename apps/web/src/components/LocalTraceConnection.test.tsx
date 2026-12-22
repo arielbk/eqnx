@@ -92,16 +92,10 @@ describe("LocalTraceConnection", () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  test("wears the top bar: wordmark and theme toggle, no sidebar", () => {
+  test("wears the top bar: the wordmark, no sidebar", () => {
     renderConnection(vi.fn());
     const bar = screen.getByTestId("top-bar");
     expect(bar).toHaveTextContent("EQNX");
-    expect(
-      within(bar).getByRole("button", { name: "Toggle color theme" }),
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: "Toggle color theme" }),
-    ).toHaveLength(1);
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  nextTheme,
   parseThemePreference,
   resolveInitialTheme,
   resolveTheme,
@@ -27,16 +26,6 @@ describe("resolveInitialTheme", () => {
   test("ignores a malformed stored value and uses OS preference", () => {
     expect(resolveInitialTheme("purple", true)).toBe("dark");
     expect(resolveInitialTheme("", false)).toBe("light");
-  });
-});
-
-describe("nextTheme", () => {
-  test("flips dark to light", () => {
-    expect(nextTheme("dark")).toBe("light");
-  });
-
-  test("flips light to dark", () => {
-    expect(nextTheme("light")).toBe("dark");
   });
 });
 

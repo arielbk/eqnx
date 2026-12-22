@@ -8,7 +8,7 @@ import { TopBarShell } from "./TopBarShell.tsx";
 
 /**
  * The board's desktop bar, the same on every screen: the wordmark goes to the
- * task list, account and theme sit on the right. Beside a task it also carries
+ * task list, the account sits on the right. Beside a task it also carries
  * the sidebar's button. Nothing else in it changes, so moving between the list
  * and a task never shifts it.
  */

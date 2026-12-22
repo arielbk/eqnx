@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { AppHeader } from "./AppHeader.tsx";
 
 beforeAll(() => {
-  // jsdom does not implement matchMedia; ThemeToggle uses it in its effect
+  // jsdom does not implement matchMedia; the header reads its breakpoint from it
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: (query: string) => ({
@@ -76,38 +76,11 @@ describe("AppHeader", () => {
     expect(screen.getByText("synced 2m ago")).toBeInTheDocument();
   });
 
-  test("carries the account control just before the theme toggle", () => {
+  test("carries the account control, which holds the theme setting", () => {
     renderHeader();
     // Global machine state belongs to the shared header, so every page that
     // uses it gets the account menu without opting in.
-    const account = screen.getByRole("button", { name: /account/i });
-    const theme = screen.getByRole("button", { name: /toggle color theme/i });
-    expect(
-      account.compareDocumentPosition(theme) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  test("renders the accessible theme toggle button", () => {
-    renderHeader();
-    expect(
-      screen.getByRole("button", { name: /toggle color theme/i }),
-    ).toBeInTheDocument();
-  });
-
-  test("toggle flips data-theme on <html> from light to dark", () => {
-    document.documentElement.dataset.theme = "light";
-    renderHeader();
-    const toggle = screen.getByRole("button", { name: /toggle color theme/i });
-    fireEvent.click(toggle);
-    expect(document.documentElement.dataset.theme).toBe("dark");
-  });
-
-  test("toggle flips data-theme on <html> from dark to light", () => {
-    document.documentElement.dataset.theme = "dark";
-    renderHeader();
-    const toggle = screen.getByRole("button", { name: /toggle color theme/i });
-    fireEvent.click(toggle);
-    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(screen.getByRole("button", { name: /account/i }));
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
   });
 });

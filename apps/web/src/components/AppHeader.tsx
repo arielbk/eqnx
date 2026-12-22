@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { Link } from "react-router";
 import { AccountMenu } from "./AccountMenu.tsx";
-import { ThemeToggle } from "./ThemeToggle.tsx";
 
 export function AppHeader({
   project,
@@ -17,7 +16,7 @@ export function AppHeader({
   projectHref?: string;
   context?: string;
   bordered?: boolean;
-  /** Optional content pinned to the right of the header, before the theme toggle. */
+  /** Optional content pinned to the right of the header. */
   aside?: ReactNode;
   /** Hosted read-only views have no machine-account actions. */
   showAccount?: boolean;
@@ -77,7 +76,6 @@ export function AppHeader({
         {/* Account and sync state are machine-global, so they live in the
             shared header rather than being passed in per page. */}
         {showAccount ? <AccountMenu /> : null}
-        <ThemeToggle />
       </div>
     </header>
   );

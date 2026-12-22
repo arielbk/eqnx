@@ -236,9 +236,6 @@ test("the bar is the same on the list and a task; only the sidebar button comes 
   const bar = screen.getByTestId("top-bar");
   expect(queryNavigation()).toBeNull();
   expect(screen.queryByRole("button", { name: "Toggle sidebar" })).toBeNull();
-  expect(
-    within(bar).getByRole("button", { name: "Toggle color theme" }),
-  ).toBeVisible();
   // Without an account menu, the connection menu carries the theme switch.
   await userEvent.click(
     within(bar).getByRole("button", { name: /^Connection/ }),

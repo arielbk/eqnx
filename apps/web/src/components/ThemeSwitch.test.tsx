@@ -5,7 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { THEME_STORAGE_KEY } from "../theme.ts";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
-import { ThemeToggle } from "./ThemeToggle.tsx";
 
 let osDark = false;
 let mediaListeners: (() => void)[] = [];
@@ -103,23 +102,4 @@ test("an explicit theme ignores OS colour-scheme changes", async () => {
   await user.click(screen.getByRole("radio", { name: "Light" }));
   setOsDark(true);
   expect(document.documentElement.dataset.theme).toBe("light");
-});
-
-test("the switch and the one-button toggle never disagree", async () => {
-  const user = userEvent.setup();
-  render(
-    <>
-      <ThemeSwitch />
-      <ThemeToggle />
-    </>,
-  );
-  const toggle = screen.getByRole("button", { name: /toggle color theme/i });
-  expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-  await user.click(toggle);
-  expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
-  expect(toggle).toHaveAttribute("aria-pressed", "true");
-
-  await user.click(screen.getByRole("radio", { name: "Light" }));
-  expect(toggle).toHaveAttribute("aria-pressed", "false");
 });

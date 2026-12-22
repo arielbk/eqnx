@@ -2,7 +2,7 @@
  * Theme resolution and application. The resolution logic is kept pure and
  * DOM-free so it can be unit-tested in the node test environment; the browser
  * wiring (localStorage, matchMedia, document) lives in `applyTheme` and the
- * `ThemeToggle` component, which only run in the real DOM.
+ * `useThemePreference` hook, which only run in the real DOM.
  */
 
 import { useSyncExternalStore } from "react";
@@ -23,11 +23,6 @@ function isTheme(value: string | null): value is Theme {
 export function resolveInitialTheme(stored: string | null, prefersDark: boolean): Theme {
   if (isTheme(stored)) return stored;
   return prefersDark ? "dark" : "light";
-}
-
-/** The theme you get by toggling away from the current one. */
-export function nextTheme(current: Theme): Theme {
-  return current === "dark" ? "light" : "dark";
 }
 
 /**

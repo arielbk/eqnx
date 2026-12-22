@@ -7,7 +7,7 @@ import { useTraceDataSource } from "../lib/trace-data-source.ts";
 
 /**
  * The hosted board's connect screens (Paper 20k-E, 20k2-E). They share the
- * first-run page's shape: the top bar (wordmark and theme), then one
+ * first-run page's shape: the top bar (just the wordmark), then one
  * centred column with an eyebrow, a headline, and the next thing to do.
  */
 export function ConnectShell({ children }: { children: ReactNode }) {

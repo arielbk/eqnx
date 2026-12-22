@@ -641,39 +641,6 @@ test("TaskTimelineView stat cards show the cache split, compact with exact on ho
   expect(html).not.toContain(">16317514<");
 });
 
-test("TaskTimelineView header includes the theme toggle", () => {
-  const timeline: TaskTimeline = {
-    task: {
-      id: "task-1",
-      slug: "usable-v1",
-      title: "usable v1",
-      projectRoot: "/work/trace-v2",
-      projectId: "project-trace-v2",
-      projectSlug: "trace-v2",
-      createdAt: "2026-05-29T00:00:00.000Z",
-      archivedAt: null,
-      pinnedAt: null,
-    },
-    items: [],
-    lastActivityAt: "2026-05-29T00:00:00.000Z",
-    tokenTotals: {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationInputTokens: 0,
-      cacheReadInputTokens: 0,
-      totalTokens: 0,
-    },
-  };
-
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-
-  expect(html).toContain('aria-label="Toggle color theme"');
-});
-
 test("TaskTimelineView header has a copy re-enter prompt button, no slug text, no UUID chip", () => {
   const fullId = "0e1d2c3b-4a59-6879-8a7b-6c5d4e3f2a1b";
   const timeline: TaskTimeline = {
