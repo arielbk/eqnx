@@ -1,6 +1,6 @@
 ---
 name: eqnx-state
-description: Distill the current session into the bound task's living state file (`state.md`) — its prose sections, in the structure the board and re-entry read. Use when the user signals they are wrapping up, moving to a new chat, handing off, or says phrases like "let's hand this off", "hand off", "wrap this up", "new chat", "end of session", or "save state"; and whenever a EQNX trigger (the `Stop` hook or `eqnx state check`) reports that `state.md`'s prose has drifted from — or is missing for — the task's current docs.
+description: Distill the current session into the bound task's living state file (`state.md`) — its prose sections, in the structure the board and re-entry read. Use when the user signals they are wrapping up, moving to a new chat, handing off, or says phrases like "let's hand this off", "hand off", "wrap this up", "new chat", "end of session", or "save state"; and whenever an EQNX trigger (the `Stop` hook or `eqnx state check`) reports that `state.md`'s prose has drifted from — or is missing for — the task's current docs.
 ---
 
 # EQNX state
@@ -10,7 +10,7 @@ two triggers, the same operation either way:
 
 - **The user is wrapping up** — "let's hand this off", "hand off", "new chat",
   "wrap this up", "save state", or any equivalent. The classic handoff.
-- **The prose has drifted** — a EQNX trigger (the main-agent `Stop` hook,
+- **The prose has drifted** — an EQNX trigger (the main-agent `Stop` hook,
   `eqnx state check`, or a `stateFreshness:` block in a re-entry manifest)
   reports the task's docs have moved ahead of `state.md`'s prose, or that
   `state.md` has no prose yet. When the trigger is the `Stop` hook, the agent
@@ -46,8 +46,8 @@ either `re-enter <slug>` (a recent candidate exists) or `work-on-task <title>`
 (no candidate). Surface the message to the user and offer the matching bind
 verb:
 
-- When stderr names a `re-enter` command: offer to **Re-enter X** (the `trace`
-  skill's re-enter verb) to pick up from the prior context.
+- When stderr names a `re-enter` command: offer to **Re-enter X** (the
+  `eqnx-reenter` skill) to pick up from the prior context.
 - When stderr names a `work-on-task` command: offer to **Start tracking X**
   to create and bind a new task.
 

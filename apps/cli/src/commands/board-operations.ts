@@ -15,7 +15,7 @@ export type BoardDependencies = ManagedConnectionDependencies & {
   open?: (url: string) => void;
 };
 
-const USAGE = "Usage: eqnx board [--local]";
+export const BOARD_USAGE = "Usage: eqnx board [--local]";
 
 /**
  * `eqnx board` — the ordinary way to open the board. With a hosted origin
@@ -29,7 +29,7 @@ export async function boardOperation(
   dependencies: BoardDependencies = { fetch: globalThis.fetch },
 ): Promise<CommandResult> {
   const unknown = args.find((argument) => argument !== "--local");
-  if (unknown) return failure(`Unknown option ${unknown}\n${USAGE}`);
+  if (unknown) return failure(`Unknown option ${unknown}\n${BOARD_USAGE}`);
 
   const { env } = context;
   const hostedOrigin = resolveAllowedWebOrigin(env);

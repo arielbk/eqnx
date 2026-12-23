@@ -19,16 +19,19 @@ it — follow through rather than letting the signal pass:
   task, **offer to re-enter it** — handing off to the `eqnx-reenter` skill,
   which owns the re-entry flow — rather than creating a near-duplicate. Prefer
   re-entry whenever a fitting recent task exists.
-- If there is no such task, or the work is plainly new, **offer to start
-  tracking it** (the **We're working on X** verb in `../SKILL.md`), drafting the
-  title and description yourself from the conversation.
+- If the user names new work to build, change, or plan, **start tracking it
+  straight away** (the **We're working on X** verb in `../SKILL.md`), drafting
+  the title and description yourself from the conversation. Naming the work is
+  the request.
+- If you only infer that the session has turned into project work, **offer to
+  start tracking it** instead.
 
 Guardrails — the lean-in is toward responding to the no-task signal, not toward
 eagerly creating tasks:
 
-- **Offer, don't auto-bind.** Surface the offer and bind only once the user
-  agrees (or has clearly already asked to track this work). Never silently
-  create or bind a task on the strength of the nudge alone.
+- **Don't bind on the nudge alone.** Bind when the user has named the work;
+  otherwise surface the offer and wait for them to agree. Say which task you
+  started or re-entered, so binding is never silent.
 - **Prefer re-entry over duplication.** When a recent task plausibly covers the
   work, re-enter it instead of spawning a parallel near-duplicate.
 - **Skip throwaway sessions.** Don't offer to bind quick questions, one-off

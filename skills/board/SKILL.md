@@ -1,6 +1,6 @@
 ---
 name: eqnx-board
-description: Open the EQNX task board — the web UI for browsing tasks. Use only when the user asks to open the board, open the task board, view tasks in the browser, or start the EQNX web UI. Not for binding, re-entering, or recalling tasks (those are trace, eqnx-reenter, and eqnx-recall).
+description: Open the EQNX task board — the web UI for browsing tasks. Use only when the user asks to open the board, open the task board, view tasks in the browser, or start the EQNX web UI. Not for binding, re-entering, or recalling tasks (those are eqnx, eqnx-reenter, and eqnx-recall).
 ---
 
 # EQNX board

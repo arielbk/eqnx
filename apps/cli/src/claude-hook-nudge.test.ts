@@ -13,8 +13,8 @@ import { runClaudeSessionStartHook } from "./claude-session-start-hook-runner.ts
 
 // A SessionStart hook's stdout is surfaced to Claude as additional context. The
 // hook does double duty: register the session, then emit exactly one nudge line
-// derived from the session's active task — a quiet confirmation when bound, an
-// offer to re-enter or start tracking when not.
+// derived from the session's active task — a quiet confirmation when bound, the
+// skill that binds it when not.
 
 function setupRepo(): {
   dir: string;
@@ -70,7 +70,7 @@ test("a bound session gets a quiet tracking confirmation", () => {
   }
 });
 
-test("an unbound session in a known project is offered re-entry of the recent task", () => {
+test("an unbound session in a known project is pointed at the recent task and at tracking new work", () => {
   const { dir, repo, env } = setupRepo();
   try {
     runTraceCli(["task", "create", "Prior work", "--project", repo], env, repo);
@@ -88,7 +88,8 @@ test("an unbound session in a known project is offered re-entry of the recent ta
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("Prior work");
-    expect(result.stdout).toContain("re-enter");
+    expect(result.stdout).toContain("use the eqnx-reenter skill");
+    expect(result.stdout).toContain("use the eqnx skill first");
     // Exactly one line.
     expect(result.stdout.trimEnd()).not.toContain("\n");
   } finally {
@@ -112,7 +113,7 @@ test("an unbound session in a fresh project is nudged to start tracking", () => 
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("no task");
-    expect(result.stdout).toContain("start tracking");
+    expect(result.stdout).toContain("use the eqnx skill first");
     expect(result.stdout.trimEnd()).not.toContain("\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });

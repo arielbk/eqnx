@@ -9,7 +9,7 @@ import {
 
 type ProjectCommandContext = { env: Env };
 
-function projectMergeUsage(): string {
+export function projectMergeUsage(): string {
   return "Usage: eqnx project merge <duplicate-slug> <canonical-slug>";
 }
 
