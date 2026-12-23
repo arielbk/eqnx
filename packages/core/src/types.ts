@@ -41,10 +41,6 @@ export type Task = {
   description?: string;
 };
 
-// The minimal shape the recall skill hands to the agent to resolve a vague
-// reference. `description` is absent on tasks created without one.
-export type RecallCandidate = Pick<Task, "title" | "slug" | "description">;
-
 // The active task for a session/project, resolved by `resolveActiveTask`.
 // `bound` — the session is already assigned to this (unarchived) task. `re-enter`
 // — the session is unbound but the project has a most-recent unarchived task to
@@ -343,7 +339,6 @@ export type TaskStore = {
   getSession(id: string): Session | null;
   listTasks(): Task[];
   listTaskSummaries(options?: { includeNextStep?: boolean }): TaskSummary[];
-  recallCandidates(projectRoot: string): RecallCandidate[];
   resolveActiveTask(sessionId: string, projectRoot: string): ActiveTask;
   updateTaskTitle(ref: string, title: string): Task;
   updateTaskDescription(ref: string, description: string): Task;

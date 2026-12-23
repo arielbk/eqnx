@@ -1,7 +1,9 @@
 import {
   openTraceStore,
   resolveDatabasePath,
+  readProjectFingerprints,
   resolveProjectRootArg,
+  type Project,
 } from "@trace/core";
 
 export type CommandResult = { exitCode: number; stdout: string; stderr: string };
@@ -44,6 +46,26 @@ export function resolveProjectRoot(
       }
     }
     return resolveProjectRootArg(project, cwd);
+  });
+}
+
+// Read-only counterpart to `store.resolveProject`: finds the project a slug or
+// directory belongs to without registering one, so a lookup from an untracked
+// directory leaves the store unchanged.
+export function findProject(
+  project: string | undefined,
+  cwd: string,
+  store: Store,
+): Attempt<Project | null> {
+  return attempt(() => {
+    const bySlug =
+      project === undefined ? null : store.getProjectBySlug(project);
+    if (bySlug) return bySlug;
+    const root = resolveProjectRootArg(project, cwd);
+    return (
+      store.getProjectByRoot(root) ??
+      store.getProjectByFingerprint(readProjectFingerprints(root))
+    );
   });
 }
 

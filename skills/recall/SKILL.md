@@ -1,6 +1,6 @@
 ---
 name: eqnx-recall
-description: Resolve a vague reference to prior work ("let's get back to that archiving thing", "what was that task about checkout", "pick up where we left off on the wizard") against the current project's tasks, then re-enter and bind the right one. Use when the user gestures at earlier work without naming an exact task title.
+description: Resolve a vague reference to prior work ("let's get back to that archiving thing", "what was that task about checkout", "pick up where we left off on the wizard") against the current project's tasks, then re-enter and bind the right one. Use when the user gestures at earlier work without naming an exact task title. Also use when the user asks which tasks are open in a project ("what's open?", "list my tasks").
 ---
 
 # EQNX recall
@@ -15,6 +15,20 @@ Do **not** use this skill when the user names an exact slug or title (that is
 the `eqnx-reenter` skill), starts genuinely new work (the `eqnx` skill), or
 asks to open the board (the `eqnx-board` skill).
 
+## Just listing tasks
+
+When the user only wants to know which tasks are open, answer from this and
+stop; there is nothing to re-enter or bind:
+
+```sh
+eqnx task list
+```
+
+It lists the current project's open tasks, most recently active first. Add
+`--project <slug|dir>` for another project, `--all-projects` for every project,
+`--archived` to include archived tasks (marked `archived`), or `--json` for
+descriptions.
+
 ## Flow
 
 ### 1. Fetch the candidate pool
@@ -22,12 +36,13 @@ asks to open the board (the `eqnx-board` skill).
 Run, from the project the user is in:
 
 ```sh
-eqnx skill recall-candidates
+eqnx task list --json
 ```
 
-It prints a JSON array of the project's unarchived tasks, each
-`{ title, slug, description? }`. This is the entire pool — there is no search
-index. Match against it yourself; never invent a task that is not in the array.
+It prints a JSON array of the project's open tasks, each with a `title`, `slug`
+and `description` (null when none was written). This is the entire pool — there
+is no search index. Match against it yourself; never invent a task that is not
+in the array.
 An empty array means there is nothing to recall (go straight to step 4).
 
 By default the pool is scoped to the project root resolved from the CLI's
@@ -38,7 +53,7 @@ specific repo — pass `--project <dir>` pointing at that project so the candida
 pool is scoped to its git root instead of cwd's:
 
 ```sh
-eqnx skill recall-candidates --project /path/to/that/repo
+eqnx task list --json --project /path/to/that/repo
 ```
 
 Default to cwd (omit the flag) unless you have a concrete reason the recalled
