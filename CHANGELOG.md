@@ -9,6 +9,10 @@
   yourself are left alone.
 - Explain which `eqnx` is running when setup refuses a source checkout, and how
   to find the installed one.
+- Start tracking more reliably when you name new work. The main skill and the
+  message Claude Code gets at session start now say to do it first.
+- Show help for every command with `--help`. Some commands ran instead: `serve`
+  started the server, and `setup --yes --help` installed.
 - Keep the Resume button clear of the token count in session rows.
 - Let documents scroll under the top bar in split view.
 - Add a favicon that follows the light or dark theme.

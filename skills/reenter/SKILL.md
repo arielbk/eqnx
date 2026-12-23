@@ -1,6 +1,6 @@
 ---
 name: eqnx-reenter
-description: Re-enter a EQNX task the user names by its exact slug or title — bind the current session to it and load its context back from the re-entry manifest (state file, docs, prior session tail). Use when the user asks to re-enter, resume, reopen, or get back into a task and gives an exact slug or exact title; not for vague references (that is eqnx-recall) and not for starting or binding new work (that is trace).
+description: Re-enter an EQNX task the user names by its exact slug or title — bind the current session to it and load its context back from the re-entry manifest (state file, docs, prior session tail). Use when the user asks to re-enter, resume, reopen, or get back into a task and gives an exact slug or exact title; not for vague references (that is eqnx-recall) and not for starting or binding new work (that is eqnx).
 ---
 
 # EQNX re-enter

@@ -23,7 +23,7 @@ function knownKeys(): string {
   return Object.keys(CONFIG_KEYS).join("|");
 }
 
-function configUsage(verb: "get" | "set" | "unset"): string {
+export function configUsage(verb: "get" | "set" | "unset"): string {
   const value = verb === "set" ? " <value>" : "";
   return `Usage: eqnx config ${verb} <${knownKeys()}>${value}`;
 }

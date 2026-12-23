@@ -116,9 +116,11 @@ export function runClaudeSessionStartHook(
 
 // Ask the active-task query what this session is bound to and turn its answer
 // into the single line Claude sees as SessionStart context: a quiet
-// confirmation when bound, otherwise an offer that points Claude at the trace
-// skill. The project root is keyed to the payload's cwd — the directory Claude
-// is in — so it matches where the project's tasks are stored.
+// confirmation when bound, otherwise a pointer to the skill that binds it. It
+// names the skill outright because an "offer to track" wording left smaller
+// models starting the work untracked. The project root is keyed to the payload's
+// cwd — the directory Claude is in — so it matches where the project's tasks
+// are stored.
 function resolveSessionNudge(
   env: Record<string, string | undefined>,
   sessionId: string,
@@ -141,9 +143,9 @@ function resolveSessionNudge(
     return `✓ EQNX tracking: ${active.task.title}\n`;
   }
   if (active.kind === "re-enter") {
-    return `EQNX: no task is bound to this session yet — the most recent task in this project is "${active.task.title}". If this session continues that work, offer to re-enter it.\n`;
+    return `EQNX: no task is bound to this session yet — the most recent task in this project is "${active.task.title}". If the user continues that work, use the eqnx-reenter skill. When they name other work to build, change, or plan, use the eqnx skill first to start tracking it.\n`;
   }
-  return "EQNX: no task is bound to this session and this project has none yet. If the user is doing real project work, offer to start tracking it.\n";
+  return "EQNX: no task is bound to this session and this project has none yet. When the user names work to build, change, or plan, use the eqnx skill first to start tracking it.\n";
 }
 
 function recordHookFailure(

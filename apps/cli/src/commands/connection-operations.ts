@@ -94,7 +94,7 @@ export async function connectionOperation(
       );
     }
     if (args.slice(1).some((arg) => arg !== "--open")) {
-      return failure("Usage: eqnx pair [<code>|--open]");
+      return failure(PAIR_USAGE);
     }
     const response = await request("POST", "/api/management/pairings");
     if (!response.ok) return response.result;
@@ -152,10 +152,11 @@ export async function connectionOperation(
     );
   }
 
-  return failure(USAGE);
+  return failure(CONNECTION_USAGE);
 }
 
-const USAGE =
+export const PAIR_USAGE = "Usage: eqnx pair [<code>|--open]";
+export const CONNECTION_USAGE =
   "Usage: eqnx connection <install|status|restart|uninstall|run|pair [<code>|--open]|browsers|revoke <id>|reset>";
 
 /**
@@ -198,7 +199,7 @@ function describeEndpoint(occupant: EndpointOccupant): string {
       return `Connection: not running — nothing is listening on ${SERVICE_ORIGIN}.`;
     case "incompatible":
       return (
-        `Connection: a EQNX ${occupant.runtimeVersion} runtime on ${SERVICE_ORIGIN} speaks protocol ${occupant.protocolVersion}, which this version does not.\n` +
+        `Connection: an EQNX ${occupant.runtimeVersion} runtime on ${SERVICE_ORIGIN} speaks protocol ${occupant.protocolVersion}, which this version does not.\n` +
         "  Recover with: eqnx connection restart"
       );
     case "foreign-trace":

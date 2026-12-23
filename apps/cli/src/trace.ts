@@ -9,6 +9,8 @@ import { runSyncCommand } from "./commands/sync.ts";
 import { boardOperation } from "./commands/board-operations.ts";
 import { connectionOperation } from "./commands/connection-operations.ts";
 import { createClackPrompt } from "./commands/setup-clack-prompt.ts";
+import { commandHelp } from "./commands/help.ts";
+import { isHelpFlag } from "./commands/seam.ts";
 import { interactiveSetupOperation } from "./commands/setup-interactive.ts";
 import type { SetupPrompt } from "./commands/setup-prompt.ts";
 import { resolvePackagedVersion } from "./commands/setup-operations.ts";
@@ -99,6 +101,8 @@ export function runTraceCli(
   }
   if (isHelpInvocation(argv)) return compactHelp();
   const cittyRoot = buildTraceCittyRoot(env, cwd, stdin);
+  const help = commandHelp(cittyRoot, argv);
+  if (help !== null) return help;
   const cittyResult = runCittyDispatch(cittyRoot, argv);
   if (cittyResult !== null) return cittyResult;
   return usage();
@@ -122,6 +126,8 @@ export async function runTraceCliAsync(
     return humanHelp(currentVersion(env), helpColorsEnabled(env));
   }
   if (isHelpInvocation(argv)) return compactHelp();
+  const help = commandHelp(buildTraceCittyRoot(env, cwd, stdin), argv);
+  if (help !== null) return help;
   const command = argv[0];
   if (command === "sync" && argv.length === 1) {
     return runSyncCommand(env);
@@ -132,9 +138,6 @@ export async function runTraceCliAsync(
     return boardOperation(argv.slice(1), { env });
   }
   if (command === "pair") {
-    if (argv.length === 2 && ["--help", "-h"].includes(argv[1]!)) {
-      return { exitCode: 0, stdout: "Usage: eqnx pair [<code>|--open]\n", stderr: "" };
-    }
     return connectionOperation(["pair", ...argv.slice(1)], { env });
   }
   if (command === "connection") {
@@ -275,6 +278,7 @@ if (isDirectRun) {
   const args = process.argv.slice(2);
   const stdin =
     args[0] === "hook" &&
+    !args.some(isHelpFlag) &&
     (args[1] === "session-start" ||
       args[1] === "subagent-stop" ||
       args[1] === "stop")

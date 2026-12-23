@@ -181,7 +181,7 @@ eqnx setup --tool copilot
 <details>
 <summary>What this does</summary>
 
-Alongside the skills, setup writes a EQNX-owned hooks file to
+Alongside the skills, setup writes an EQNX-owned hooks file to
 `~/.copilot/hooks/trace.json` (honoring `COPILOT_HOME`). It registers the
 session at `sessionStart`, prompts the agent to consult EQNX and bind or
 re-enter work, and checks the bound task's `state.md` at `agentStop`. EQNX
