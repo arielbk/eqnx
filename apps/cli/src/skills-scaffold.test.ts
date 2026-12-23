@@ -245,6 +245,8 @@ describe("skills scaffold", () => {
     assert.match(source, /never archives/i);
     assert.match(source, /only when the user says yes/i);
     assert.match(source, /^eqnx task archive <slug>$/m);
+    // Carrying on after archiving needs the task back, or tracking stops.
+    assert.match(source, /eqnx task unarchive <slug>/);
   });
 
   it("ships a board skill that fires only on open-the-board intent and opens the board itself", () => {
@@ -305,5 +307,7 @@ describe("skills scaffold", () => {
     // The finishing agent offers to archive, and does so only on a yes.
     assert.match(source, /only when the user says yes/i);
     assert.match(source, /^eqnx task archive <slug>$/m);
+    // Carrying on after archiving needs the task back, or tracking stops.
+    assert.match(source, /eqnx task unarchive <slug>/);
   });
 });

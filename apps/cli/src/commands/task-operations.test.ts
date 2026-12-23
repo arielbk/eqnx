@@ -291,6 +291,32 @@ test("task archive and unarchive round-trip, syncing each change", () => {
   });
 });
 
+test("unarchiving a task restores the link to the session that was on it", () => {
+  withTempContext((ctx) => {
+    const slug = taskCreateOperation(["Finished work"], ctx).stdout.trim();
+    const store = openTraceStore(ctx.env.TRACE_DB as string);
+    try {
+      const task = store.getTaskByRef(slug)!;
+      store.registerSession({
+        id: "session-1",
+        transcriptPath: join(ctx.cwd, "session-1.jsonl"),
+        tool: "codex",
+      });
+      store.assignSession("session-1", task.id);
+      const active = () => store.resolveActiveTask("session-1", ctx.cwd);
+      const bound = active();
+      expect(bound.kind).toBe("bound");
+
+      taskArchiveOperation([slug], ctx);
+      expect(active().kind).not.toBe("bound");
+      taskUnarchiveOperation([slug], ctx);
+      expect(active()).toEqual(bound);
+    } finally {
+      store.close();
+    }
+  });
+});
+
 test("task archive repeated keeps the original date and does not sync", () => {
   withTempContext((ctx) => {
     const slug = taskCreateOperation(["Finished work"], ctx).stdout.trim();

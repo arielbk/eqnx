@@ -109,7 +109,8 @@ eqnx task archive <slug>
 ```
 
 If they say no, or are re-entering to keep working, drop it: new work withdraws
-the suggestion by itself.
+the suggestion by itself. If they carry on with this work after archiving, run
+`eqnx task unarchive <slug>` first, or the session stays untracked.
 
 ## Drift detection
 

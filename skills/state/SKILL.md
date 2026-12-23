@@ -158,14 +158,16 @@ summary you used, so the user can confirm the state file captured what they
 intended.
 
 **If you wrote `Done.`**, also offer once to archive the task — "this is done;
-want me to archive it?" Only when the user says yes, run:
+want me to archive it?" — unless you already offered in this session.
+Only when the user says yes, run:
 
 ```sh
 eqnx task archive <slug>
 ```
 
 Never archive without a yes. If they decline or don't answer, leave the task
-open and don't ask again.
+open and don't ask again. If they carry on with this work after archiving, run
+`eqnx task unarchive <slug>` first, or the session stays untracked.
 
 ## Notes
 
