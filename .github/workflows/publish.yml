@@ -1,0 +1,88 @@
+name: Publish
+
+# Pushing a tag such as v1.2.3 tests and packs that commit, then waits for
+# approval before publishing the package to npm. npm trusts this file by name,
+# so renaming it breaks publishing.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Test and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag matches the package and is on main
+        run: |
+          version="$(node -p "require('./apps/cli/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996 # v6
+      # No dependency cache: a release build should not depend on earlier runs.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check-types
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm -r --if-present test
+      - run: pnpm test:evals
+      - name: Pack
+        run: pnpm release:eqnx -- --dry-run --version "${GITHUB_REF_NAME#v}"
+      - name: Install the package and run it
+        run: |
+          tarball="$PWD/dist/releases/eqnx-cli-${GITHUB_REF_NAME#v}.tgz"
+          npm install --prefix "$RUNNER_TEMP/install" "$tarball"
+          test "$("$RUNNER_TEMP/install/node_modules/.bin/eqnx" --version)" = "eqnx ${GITHUB_REF_NAME#v}"
+      - name: Record the checksum
+        run: |
+          cd dist/releases
+          { echo '```'; sha256sum "eqnx-cli-${GITHUB_REF_NAME#v}.tgz"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package
+          path: dist/releases/*.tgz
+          if-no-files-found: error
+
+  # Kept apart from the build so that nothing installed or run there can use the
+  # permission to publish.
+  publish:
+    name: Publish to npm
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@eqnx/cli
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
+      - run: npm publish "./eqnx-cli-${GITHUB_REF_NAME#v}.tgz" --access public --tag latest
