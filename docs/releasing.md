@@ -30,18 +30,28 @@ pnpm release:eqnx -- --version X.Y.Z --dry-run
 shasum -a 256 dist/releases/eqnx-cli-X.Y.Z.tgz
 ```
 
-Record the checksum and test the tarball with an isolated installation. Merge
-the release PR and identify its exact source commit. Publish that tested
-tarball rather than rebuilding a potentially different working tree:
+Test that tarball with an isolated installation, then merge the release PR.
+
+## Publish
+
+Tag the exact merged commit and push the tag:
 
 ```sh
-npm publish dist/releases/eqnx-cli-X.Y.Z.tgz --access public --tag latest
+git tag -a vX.Y.Z -m "EQNX CLI X.Y.Z" <commit>
+git push origin refs/tags/vX.Y.Z
 ```
 
+The [Publish workflow](../.github/workflows/publish.yml) checks that the tag
+matches the package version and is on main, runs the tests, and packs the CLI.
+It then waits for a maintainer to approve the `npm` environment. Before
+approving, download the `package` artifact from the run and test it with an
+isolated installation. Approving publishes that same file.
+
 Wait for npm processing, verify the latest tag, download the registry tarball
-to a fresh directory and compare its checksum. Tag the exact source commit as
-vX.Y.Z and create the GitHub release with the tested artifact and validation
-notes. Never republish or retarget an existing version/tag.
+to a fresh directory and compare its checksum with the one in the run summary.
+Create the GitHub release for the tag with that tarball and validation notes.
+Never republish or retarget an existing version/tag. If a run fails before
+publishing because the code needs a fix, release the fix as a new version.
 
 ## Hosted deployment
 
@@ -51,8 +61,8 @@ A client release and a static deployment are separate operations.
 
 ## Publishing authentication
 
-Interactive npm publishing can request 2FA. For future automated releases,
-configure npm trusted publishing for the final GitHub repository identity and
-a specific release workflow/environment. That account-level configuration is
-not established merely by checking in a workflow. See the official
+npm trusts `publish.yml` in this repository, so publishing needs no token or
+login. The trust is tied to the repository and the workflow's filename: rename
+either and it must be set up again in the package settings on npm. npm drops a
+new trusted publisher that has not published within two days. See the official
 [npm trusted-publishing guide](https://docs.npmjs.com/trusted-publishers/).
