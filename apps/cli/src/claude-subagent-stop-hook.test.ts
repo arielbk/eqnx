@@ -134,3 +134,49 @@ test("SubagentStop hook discovers finished Claude Code subagent sessions", () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("SubagentStop hook puts a subagent on the task its prompt names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-subagent-stop-"));
+  const parentId = "parent-session";
+  const parentTranscriptPath = join(dir, `${parentId}.jsonl`);
+  // Not the default location, so the hook must read agent_transcript_path.
+  const agentTranscriptPath = join(dir, "elsewhere", "agent-a1.jsonl");
+  const env = { HOME: dir, TRACE_DB: join(dir, "trace.sqlite") };
+
+  try {
+    mkdirSync(join(dir, "elsewhere"));
+    writeFileSync(parentTranscriptPath, "");
+    writeFileSync(
+      agentTranscriptPath,
+      JSON.stringify({
+        type: "user",
+        sessionId: parentId,
+        message: { role: "user", content: "Fix it.\n\nEQNX task: named-task" },
+      }),
+    );
+    runTraceCli(["task", "create", "Named task"], env);
+    runTraceCli(
+      ["session", "register", "--id", parentId, "--transcript", parentTranscriptPath, "--tool", "claude"],
+      env,
+    );
+
+    const result = runTraceCli(
+      ["hook", "subagent-stop"],
+      env,
+      process.cwd(),
+      JSON.stringify({
+        hook_event_name: "SubagentStop",
+        session_id: parentId,
+        transcript_path: parentTranscriptPath,
+        agent_id: "a1",
+        agent_transcript_path: agentTranscriptPath,
+      }),
+    );
+
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const shown = runTraceCli(["task", "show", "named-task"], env).stdout;
+    expect(shown).toContain(`${parentId}:subagent:a1`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

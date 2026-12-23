@@ -1,12 +1,17 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseClaudeCodeTranscriptFile } from "./claude-code-adapter.ts";
+import { readGitWorkContext } from "./git-context.ts";
+import { bindSubagentToTask } from "./subagent-task.ts";
 import type { Session, TaskStore } from "./types.ts";
 
 export type DiscoverClaudeCodeSubagentSessionsInput = {
   store: TaskStore;
   parentSessionId: string;
   subagentsDir?: string;
+  // The subagent that just finished: its branch is re-read even when one is
+  // already recorded, since it may have been sampled before the work moved.
+  finishedAgentId?: string;
 };
 
 export function discoverClaudeCodeSubagentSessions(
@@ -22,7 +27,7 @@ export function discoverClaudeCodeSubagentSessions(
     return [];
   }
 
-  const subagentTypeByAgentId = readSubagentTypes(parent.transcriptPath);
+  const spawns = readSubagentSpawns(parent.transcriptPath);
 
   return readdirSync(subagentsDir, { withFileTypes: true })
     .filter(
@@ -36,6 +41,11 @@ export function discoverClaudeCodeSubagentSessions(
       const transcriptPath = join(subagentsDir, entry.name);
       const agentId = agentIdFromFilename(entry.name);
       const parsed = parseClaudeCodeTranscriptFile(transcriptPath);
+      const meta = readSubagentMeta(transcriptPath);
+      const spawn =
+        spawns.byAgentId.get(agentId) ??
+        (meta.toolUseId ? spawns.byToolUseId.get(meta.toolUseId) : undefined);
+      const subagentType = spawn?.subagentType ?? meta.agentType;
       const registered = input.store.registerSession({
         id: `${parent.id}:subagent:${agentId}`,
         transcriptPath,
@@ -43,17 +53,49 @@ export function discoverClaudeCodeSubagentSessions(
         model: parsed.model,
         parentSessionId: parent.id,
         origin: "subagent",
-        subagentType:
-          subagentTypeByAgentId.get(agentId) ??
-          readMetaAgentType(transcriptPath),
+        subagentType,
         agentId,
         tokenTotals: parsed.tokenTotals,
       });
 
-      return parent.taskId
-        ? input.store.assignSession(registered.id, parent.taskId)
-        : registered;
+      // A nested subagent's spawn is not in this parent's transcript, so its
+      // own opening message stands in. Not for a fork: that opens with the
+      // parent's conversation rather than with what the fork was asked to do.
+      const prompt =
+        spawn?.prompt ??
+        (subagentType === "fork" ? null : firstUserText(transcriptPath));
+      const bound = bindSubagentToTask(input.store, registered, parent, prompt);
+
+      return recordWorktree(
+        input.store,
+        bound,
+        parent,
+        meta.worktreePath,
+        agentId === input.finishedAgentId,
+      );
     });
+}
+
+// A subagent on its own task is where that task's work landed, so record its
+// worktree for re-entry. One sharing the parent's task records nothing: its
+// throwaway worktree must not displace the branch the parent is working on.
+function recordWorktree(
+  store: TaskStore,
+  session: Session,
+  parent: Session,
+  worktreePath: string | null,
+  finished: boolean,
+): Session {
+  if (!session.taskId || session.taskId === parent.taskId) return session;
+  if (!worktreePath || !existsSync(worktreePath)) return session;
+  if (session.gitBranch && !finished) return session;
+
+  return (
+    store.recordSessionWorkContext(
+      session.id,
+      readGitWorkContext(worktreePath),
+    ) ?? session
+  );
 }
 
 function defaultSubagentsDir(parent: Session): string {
@@ -69,12 +111,19 @@ function agentIdFromFilename(filename: string): string {
   return basename(filename, ".jsonl").replace(/^agent-/, "");
 }
 
-function readSubagentTypes(transcriptPath: string): Map<string, string> {
-  const subagentTypeByToolUseId = new Map<string, string>();
-  const subagentTypeByAgentId = new Map<string, string>();
+type SubagentSpawn = { subagentType: string | null; prompt: string | null };
+
+type SubagentSpawns = {
+  byToolUseId: Map<string, SubagentSpawn>;
+  byAgentId: Map<string, SubagentSpawn>;
+};
+
+function readSubagentSpawns(transcriptPath: string): SubagentSpawns {
+  const byToolUseId = new Map<string, SubagentSpawn>();
+  const byAgentId = new Map<string, SubagentSpawn>();
 
   if (!existsSync(transcriptPath)) {
-    return subagentTypeByAgentId;
+    return { byToolUseId, byAgentId };
   }
 
   for (const line of readFileSync(transcriptPath, "utf8").split(/\r?\n/)) {
@@ -82,37 +131,64 @@ function readSubagentTypes(transcriptPath: string): Map<string, string> {
     if (!event) continue;
 
     for (const toolUse of toolUseEvents(event)) {
-      const subagentType = stringValue(toolUse.input, [
-        "subagent_type",
-        "subagentType",
-        "agent_type",
-        "agentType",
-      ]);
-      if (subagentType) {
-        subagentTypeByToolUseId.set(toolUse.id, subagentType);
-      }
+      byToolUseId.set(toolUse.id, {
+        subagentType: stringValue(toolUse.input, [
+          "subagent_type",
+          "subagentType",
+          "agent_type",
+          "agentType",
+        ]),
+        prompt: stringValue(toolUse.input, ["prompt"]),
+      });
     }
 
     for (const toolResult of toolResultEvents(event)) {
-      const subagentType = subagentTypeByToolUseId.get(toolResult.toolUseId);
+      const spawn = byToolUseId.get(toolResult.toolUseId);
       const agentId = toolResultAgentId(event, toolResult);
-      if (subagentType && agentId) {
-        subagentTypeByAgentId.set(agentId, subagentType);
+      if (spawn && agentId) {
+        byAgentId.set(agentId, spawn);
       }
     }
   }
 
-  return subagentTypeByAgentId;
+  return { byToolUseId, byAgentId };
 }
 
-function readMetaAgentType(transcriptPath: string): string | null {
+type SubagentMeta = {
+  agentType: string | null;
+  toolUseId: string | null;
+  worktreePath: string | null;
+};
+
+function readSubagentMeta(transcriptPath: string): SubagentMeta {
   const metaPath = transcriptPath.replace(/\.jsonl$/, ".meta.json");
-  if (!existsSync(metaPath)) {
-    return null;
+  const meta = existsSync(metaPath)
+    ? parseJsonObject(readFileSync(metaPath, "utf8"))
+    : null;
+
+  return {
+    agentType: meta ? stringValue(meta, ["agentType", "subagent_type"]) : null,
+    toolUseId: meta ? stringValue(meta, ["toolUseId"]) : null,
+    worktreePath: meta ? stringValue(meta, ["worktreePath"]) : null,
+  };
+}
+
+function firstUserText(transcriptPath: string): string | null {
+  for (const line of readFileSync(transcriptPath, "utf8").split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (!event || !isObject(event.message)) continue;
+    if (event.message.role !== "user") continue;
+
+    const { content } = event.message;
+    if (typeof content === "string") return content;
+    return messageContent(event)
+      .flatMap((block) =>
+        isObject(block) && typeof block.text === "string" ? [block.text] : [],
+      )
+      .join("\n");
   }
 
-  const meta = parseJsonObject(readFileSync(metaPath, "utf8"));
-  return meta ? stringValue(meta, ["agentType", "subagent_type"]) : null;
+  return null;
 }
 
 type JsonObject = Record<string, unknown>;

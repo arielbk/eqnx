@@ -88,6 +88,10 @@ docs, and architecture reviews so names stay consistent.
   sweep, and on demand via `eqnx session discover-subagents <id>`. Distinct
   from a Spawned child — a subagent is *inside* another run, not its own
   top-level session.
+- **Task line** — `EQNX task: <slug>` on its own line in a subagent's prompt,
+  written by the coordinating agent to say which task it handed over. Discovery
+  binds the subagent to that task; without one it inherits its parent's
+  (`bindSubagentToTask`). A child already on some other task is never moved.
 - **Attribution** — establishing a child session's `parentSessionId`/`origin`.
   The mechanism for **Spawned children** is in design (converging on
   "spawner captures the child id and a caller sets the link," tool-agnostic across

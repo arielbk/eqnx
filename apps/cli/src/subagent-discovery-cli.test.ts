@@ -278,3 +278,63 @@ test("discover-subagents recovers Cursor subagents via the parent's Task prompts
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("scan --codex puts an unbound session's subagent on the task its prompt names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-codex-scan-named-"));
+  const codexHome = join(dir, "codex-home");
+  const sessionsDir = join(codexHome, "sessions", "2026", "05", "01");
+  const env = {
+    ...process.env,
+    HOME: dir,
+    USERPROFILE: dir,
+    TRACE_DB: join(dir, "trace.sqlite"),
+  };
+
+  try {
+    mkdirSync(sessionsDir, { recursive: true });
+    writeFileSync(
+      join(sessionsDir, "codex-coordinator.jsonl"),
+      [
+        { type: "session_meta", payload: { id: "codex-coordinator" } },
+        {
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "spawn_agent",
+            call_id: "call_1",
+            arguments: JSON.stringify({
+              message: "Fix it.\n\nEQNX task: named-task",
+            }),
+          },
+        },
+        {
+          type: "response_item",
+          payload: {
+            type: "function_call_output",
+            call_id: "call_1",
+            output: JSON.stringify({ agent_id: "codex-named-child" }),
+          },
+        },
+      ]
+        .map((event) => JSON.stringify(event))
+        .join("\n"),
+    );
+    runTrace(["task", "create", "Named task"], env, dir);
+    runTrace(["session", "scan", "--codex", "--codex-home", codexHome], env);
+
+    const sessions = timelineItems("named-task", env).filter(
+      (item) => (item as { type: string }).type === "session",
+    );
+    expect(sessions).toEqual([
+      expect.objectContaining({
+        session: expect.objectContaining({
+          id: "codex-named-child",
+          parentSessionId: "codex-coordinator",
+          origin: "subagent",
+        }),
+      }),
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
