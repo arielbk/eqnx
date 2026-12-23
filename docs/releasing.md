@@ -4,6 +4,10 @@ Integrate reviewed work into main before releasing. Keep the source commit,
 package version, tested tarball and release record tied together. Repository
 renaming does not require republishing an existing version.
 
+A release includes publishing the CLI and deploying the hosted board at
+`https://app.eqnx.ai`. Complete both before reporting the release as done.
+Publishing to npm does not deploy the hosted board.
+
 ## Verify the candidate
 
 Use the pinned pnpm version and Node 22.13 or later. Run from the repository root:
@@ -58,6 +62,21 @@ publishing because the code needs a fix, release the fix as a new version.
 The hosted board is deployed separately by the maintainer. Deploy it from the
 release's exact source commit, and record that commit and the deployment ID.
 A client release and a static deployment are separate operations.
+
+Verify the production URL, not just the deployment preview: its HTML and
+scripts match the build, a direct task route works, and the security headers
+match. If deployment or verification is blocked, report the release as
+incomplete and say which part is pending.
+
+## Completion checklist
+
+- [ ] Candidate checks and isolated tarball smoke passed.
+- [ ] Release PR merged; exact source commit and artifact checksum recorded.
+- [ ] npm latest points to the release; registry tarball checksum matches.
+- [ ] Tag and GitHub release identify the exact source commit.
+- [ ] Hosted board deployed from that commit to production.
+- [ ] `https://app.eqnx.ai` serves the matching build; hosted smoke passed.
+- [ ] Deployment ID and verification results recorded in the release notes.
 
 ## Publishing authentication
 
