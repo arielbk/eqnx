@@ -8,6 +8,7 @@ import {
 } from "./setup-candidates.ts";
 import {
   EMPTY_INVENTORY,
+  hasFooterLabel,
   reconcileSelectedTargets,
 } from "./setup-operations.ts";
 import {
@@ -65,14 +66,35 @@ export async function interactiveSetupOperation(
 
   // Preview and apply are handed the identical selection, so confirmation can
   // never approve one set of targets and write another.
-  const preview = reconcileSelectedTargets(selected, {
-    apply: false,
-    env: ctx.env,
-    registry,
-    format,
-    service: ctx.service,
-  });
+  const plan = (label?: boolean) =>
+    reconcileSelectedTargets(selected, {
+      apply: false,
+      env: ctx.env,
+      registry,
+      format,
+      service: ctx.service,
+      label,
+    });
+  // Nothing is worth asking about when no target can be installed.
+  let preview = plan();
   if (preview.exitCode !== 0) return preview;
+
+  const claudeTargets = selected.filter(({ tool }) => tool === "claude");
+  let label: boolean | undefined;
+  if (claudeTargets.length > 0) {
+    const answer = await prompt.confirm({
+      message: "Show the current EQNX task in Claude Code's footer?",
+      // Off until asked for; afterwards Enter keeps what is there.
+      initialValue: claudeTargets.some(({ root }) =>
+        hasFooterLabel(registry, root),
+      ),
+    });
+    if (answer.cancelled) return success(CANCELLED);
+    label = answer.value;
+    preview = plan(label);
+    if (preview.exitCode !== 0) return preview;
+  }
+
   let serverUrl = "";
   if (!resolveConfiguredServerUrl(ctx.env)) {
     const answer = await prompt.serverUrl();
@@ -119,5 +141,6 @@ export async function interactiveSetupOperation(
     registry,
     format,
     service: ctx.service,
+    label,
   });
 }

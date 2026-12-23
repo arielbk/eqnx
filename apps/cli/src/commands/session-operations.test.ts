@@ -69,9 +69,28 @@ test("session active-task resolves a bound task", () => {
 
     expect(sessionActiveTaskOperation(["--id", "session-2"], ctx)).toEqual({
       exitCode: 0,
-      stdout: '{"kind":"bound","task":{"title":"Active target","slug":"active-target"}}\n',
+      stdout: '{"kind":"bound","task":{"title":"Active target","slug":"active-target","url":"https://app.eqnx.ai/task/active-target"}}\n',
       stderr: "",
     });
+  });
+});
+
+test("session active-task links to the local board when the hosted one is off", () => {
+  withTempContext((ctx) => {
+    const taskRef = taskCreateOperation(["Active target"], ctx).stdout.trim();
+    sessionRegisterOperation(
+      ["--id", "s", "--transcript", join(ctx.cwd, "s.jsonl"), "--tool", "claude"],
+      ctx,
+    );
+    sessionAssignOperation(["s", taskRef], ctx);
+
+    const result = sessionActiveTaskOperation(["--id", "s"], {
+      ...ctx,
+      env: { ...ctx.env, TRACE_WEB_ORIGIN: "" },
+    });
+    expect(JSON.parse(result.stdout).task.url).toBe(
+      "http://127.0.0.1:4317/task/active-target",
+    );
   });
 });
 

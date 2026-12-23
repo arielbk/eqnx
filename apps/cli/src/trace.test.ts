@@ -128,7 +128,11 @@ test("all --project commands resolve an existing slug before a same-named path",
     );
     expect(JSON.parse(active.stdout)).toEqual({
       kind: "bound",
-      task: { title: "Bound by slug", slug: "bound-by-slug" },
+      task: {
+        title: "Bound by slug",
+        slug: "bound-by-slug",
+        url: "https://app.eqnx.ai/task/bound-by-slug",
+      },
     });
 
     const docsDir = runTraceCli(
@@ -644,7 +648,11 @@ test("skill re-enter binds the current session to the task it re-enters", () => 
     );
     expect(JSON.parse(active.stdout)).toEqual({
       kind: "bound",
-      task: { title: "Reentry binds", slug: "reentry-binds" },
+      task: {
+        title: "Reentry binds",
+        slug: "reentry-binds",
+        url: "https://app.eqnx.ai/task/reentry-binds",
+      },
     });
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -755,7 +763,11 @@ test("session active-task reports a bound session's task as JSON", () => {
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       kind: "bound",
-      task: { title: "Checkout flow", slug: "checkout-flow" },
+      task: {
+        title: "Checkout flow",
+        slug: "checkout-flow",
+        url: "https://app.eqnx.ai/task/checkout-flow",
+      },
     });
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -796,7 +808,11 @@ test("session active-task offers re-entry for an unbound session in a known proj
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       kind: "re-enter",
-      task: { title: "Prior work", slug: "prior-work" },
+      task: {
+        title: "Prior work",
+        slug: "prior-work",
+        url: "https://app.eqnx.ai/task/prior-work",
+      },
     });
   } finally {
     rmSync(home, { recursive: true, force: true });

@@ -6,6 +6,7 @@ import {
   scanClaudeCodeSessions,
   scanCodexSessions,
 } from "@trace/core";
+import { boardOrigin } from "./board-operations.ts";
 import { recordSessionWorkContext } from "./bind.ts";
 import {
   parseClaudeScanArgs,
@@ -90,7 +91,9 @@ export function sessionActiveTaskOperation(
     if (!projectRootAttempt.ok) return projectRootAttempt.result;
     const projectRoot = projectRootAttempt.value;
     const activeTask = store.resolveActiveTask(parsed.id, projectRoot);
-    return success(`${JSON.stringify(formatActiveTask(activeTask))}\n`);
+    return success(
+      `${JSON.stringify(formatActiveTask(activeTask, boardOrigin(ctx.env)))}\n`,
+    );
   });
 }
 

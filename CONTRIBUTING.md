@@ -72,6 +72,9 @@ drives real `claude -p` calls against a sandbox config dir. See
   `eqnx setup` installs from whichever of the two it finds. No generated
   mirror, and no plugin manifest — the marketplace install channel was retired
   in favour of the global CLI plus `eqnx setup`.
+- `mods/eqnx-label`: the optional Claude Code footer label. The CLI build copies
+  it to `apps/cli/dist/mods/`, and `eqnx setup --label` installs it. CI has no
+  Claude Code, so test it by hand with `claude plugin test mods/eqnx-label`.
 - The only per-host skill, `eqnx`, is a host-neutral dispatcher
   (`skills/eqnx/SKILL.md`) that points at `resources/claude.md` or
   `resources/codex.md` for the host-specific binding flow.

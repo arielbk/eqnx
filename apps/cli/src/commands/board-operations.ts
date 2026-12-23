@@ -40,6 +40,11 @@ export async function boardOperation(
     : openHostedBoard(env, hostedOrigin, occupant, dependencies);
 }
 
+/** The board bare `eqnx board` opens: the hosted one unless it is turned off. */
+export function boardOrigin(env: Env): string {
+  return resolveAllowedWebOrigin(env) ?? CONNECTION_ENDPOINT_ORIGIN;
+}
+
 /**
  * The hosted board reads this machine through the managed connection, so there
  * is nothing to open until that connection is the one holding the endpoint.

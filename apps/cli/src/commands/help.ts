@@ -25,11 +25,12 @@ import { isHelpFlag, success, type CommandResult } from "./seam.ts";
 const COMMAND_USAGE: Record<string, string> = {
   init: "Usage: eqnx init\n\nInstalls EQNX into Claude Code.",
   setup:
-    "Usage: eqnx setup [--tool <claude|codex|cursor|copilot> | --target <tool>=<path> | --registered] [--remove] [--yes]\n\n" +
+    "Usage: eqnx setup [--tool <claude|codex|cursor|copilot> | --target <tool>=<path> | --registered] [--label|--no-label] [--remove] [--yes]\n\n" +
     "Installs the EQNX skills and hooks into your agent tools, and keeps the local connection running.\n\n" +
     "  --tool <name>           Only this tool\n" +
     "  --target <tool>=<path>  Only this config folder\n" +
     "  --registered            Only the places EQNX is already installed\n" +
+    "  --label                 Show the current task in Claude Code's footer; --no-label takes it out\n" +
     "  --remove                Remove EQNX instead of installing it\n" +
     "  --yes                   Apply the plan; without it, setup only shows the plan or asks first",
   update:

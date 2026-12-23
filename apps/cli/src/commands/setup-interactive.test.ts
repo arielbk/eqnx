@@ -69,6 +69,10 @@ function fakePrompt(answers: {
       return Promise.resolve(answer);
     },
     confirm(request) {
+      // The footer label has its own tests; here it takes its default, no.
+      if (request.message.includes("footer")) {
+        return Promise.resolve({ cancelled: false, value: false });
+      }
       prompt.confirmRequests.push(request);
       return Promise.resolve(answers.confirm ?? { cancelled: false, value: true });
     },

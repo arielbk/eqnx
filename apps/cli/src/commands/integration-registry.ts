@@ -27,6 +27,8 @@ export type StoredTargetRecord = {
   version: string;
   skills: string[];
   hooks: string[];
+  /** Optional Claude Code mods the person asked for. Absent means none. */
+  mods?: string[];
 };
 
 export type TargetRecord = StoredTargetRecord & {
@@ -81,7 +83,9 @@ function isStoredTargetRecord(value: unknown): value is StoredTargetRecord {
     isStringArray(value.skills) &&
     value.skills.every(isSafeArtifactName) &&
     isStringArray(value.hooks) &&
-    value.hooks.every(isSafeArtifactName)
+    value.hooks.every(isSafeArtifactName) &&
+    (value.mods === undefined ||
+      (isStringArray(value.mods) && value.mods.every(isSafeArtifactName)))
   );
 }
 

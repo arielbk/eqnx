@@ -141,6 +141,20 @@ eqnx setup --tool claude --target claude=/path/to/custom/config
 Naming targets explicitly skips the picker — you have already made the choice
 it would ask for.
 
+### Show the current task in Claude Code
+
+EQNX can show the task a session is bound to at the right of Claude Code's
+footer: `EQNX · Checkout flow`, linked to the task on your board, or
+`EQNX · unbound`. `EQNX` is green while a task is bound. It is off by default. Say yes when `eqnx setup` asks, or:
+
+```sh
+eqnx setup --tool claude --label --yes      # add it
+eqnx setup --tool claude --no-label --yes   # take it out
+```
+
+It is a Claude Code mod, so it needs a version of Claude Code that supports
+them. `eqnx update` keeps it current. Start a new session to see it.
+
 ### Remove
 
 ```sh
