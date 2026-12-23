@@ -13,6 +13,13 @@
   message Claude Code gets at session start now say to do it first.
 - Show help for every command with `--help`. Some commands ran instead: `serve`
   started the server, and `setup --yes --help` installed.
+- Keep a copy of the conversation in each session bound to a task, so re-entry
+  still works after the agent deletes the original. Copies hold what you and the
+  agent wrote, not tool calls, and stay on your machine until you delete them.
+- Wait up to 5 seconds when another process is writing to the store, instead of
+  failing at once.
+- Forget registered folders that no longer exist when updating, instead of
+  recreating them.
 - Keep the Resume button clear of the token count in session rows.
 - Let documents scroll under the top bar in split view.
 - Add a favicon that follows the light or dark theme.
