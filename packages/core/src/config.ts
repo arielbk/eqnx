@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { resolveDatabasePath } from "./db-path.ts";
 
@@ -18,6 +18,11 @@ export interface TraceConfigFile {
    * choice is never synced.
    */
   autoSync?: boolean;
+  /**
+   * Whether EQNX keeps its own copy of the conversation in task-bound sessions.
+   * Absent means `true` — see {@link resolveKeepConversations}.
+   */
+  keepConversations?: boolean;
 }
 
 /** Location of the config file: `config.json` beside the database. */
@@ -37,6 +42,12 @@ export function readConfigFile(databasePath: string): TraceConfigFile | null {
       return null;
     }
     if (config.autoSync !== undefined && typeof config.autoSync !== "boolean") {
+      return null;
+    }
+    if (
+      config.keepConversations !== undefined &&
+      typeof config.keepConversations !== "boolean"
+    ) {
       return null;
     }
     return config;
@@ -111,4 +122,15 @@ export function resolveAutoSyncEnabled(
 
 function normalizeServerUrl(url: string): string {
   return url.replace(/\/+$/, "");
+}
+
+/**
+ * Whether to keep copies of conversations in this store. On by default, but a
+ * config file that cannot be read counts as off: it may hold the user's opt-out,
+ * and a copy skipped now is made once the file is readable again.
+ */
+export function resolveKeepConversations(databasePath: string): boolean {
+  if (!existsSync(resolveConfigPath(databasePath))) return true;
+  const config = readConfigFile(databasePath);
+  return config !== null && config.keepConversations !== false;
 }

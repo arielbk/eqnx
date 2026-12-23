@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
 import {
   readConfigFile,
   resolveAutoSyncEnabled,
   resolveDatabasePath,
+  resolveKeepConversations,
+  transcriptCopiesDir,
   updateConfigFile,
 } from "@trace/core";
 import { failure, isHelpFlag, success, type CommandResult, type Env } from "./seam.ts";
@@ -15,6 +18,7 @@ type ConfigCommandContext = { env: Env };
 const CONFIG_KEYS = {
   "server-url": "serverUrl",
   "auto-sync": "autoSync",
+  "keep-conversations": "keepConversations",
 } as const;
 
 type ConfigKey = keyof typeof CONFIG_KEYS;
@@ -53,6 +57,10 @@ export function configGetOperation(
     return success(`${resolveAutoSyncEnabled(ctx.env)}\n`);
   }
 
+  if (key === "keep-conversations") {
+    return success(`${resolveKeepConversations(resolveDatabasePath(ctx.env))}\n`);
+  }
+
   const value = readConfigFile(resolveDatabasePath(ctx.env))?.[CONFIG_KEYS[key]];
   if (!value) return failure(`${key} is not set`, 1);
   return success(`${value}\n`);
@@ -67,15 +75,23 @@ export function configSetOperation(
   const value = rawArgs[1];
   if (!value || rawArgs.length !== 2) return failure(configUsage("set"));
 
-  if (key === "auto-sync") {
+  if (key === "auto-sync" || key === "keep-conversations") {
     // Stored as a JSON boolean, so nothing downstream has to interpret a
     // string. Only the two canonical spellings are accepted — "off" or "1"
     // would leave the user guessing which side of the policy they landed on.
     if (value !== "true" && value !== "false") {
-      return failure("auto-sync must be true or false");
+      return failure(`${key} must be true or false`);
     }
-    updateConfigFile(resolveDatabasePath(ctx.env), { autoSync: value === "true" });
-    return success(`${key} set\n`);
+    const databasePath = resolveDatabasePath(ctx.env);
+    updateConfigFile(databasePath, { [CONFIG_KEYS[key]]: value === "true" });
+    // Turning copies off stops new ones. Deleting what is already there is the
+    // user's call: it may be the only record left of an old session.
+    const copies = transcriptCopiesDir(databasePath);
+    const note =
+      key === "keep-conversations" && value === "false" && existsSync(copies)
+        ? `Conversations already kept are still in ${copies}. Delete that folder to remove them.\n`
+        : "";
+    return success(`${key} set\n${note}`);
   }
 
   const invalid = validateServerUrl(value);

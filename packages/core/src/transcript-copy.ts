@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { resolveKeepConversations } from "./config.ts";
 import { getTranscriptAdapter } from "./transcript-adapter.ts";
 import { normalizeLimit, type TranscriptMessage } from "./transcript-messages.ts";
 import { hasReadableTranscript } from "./transcript-tail.ts";
@@ -25,14 +26,18 @@ export type TranscriptRef = {
   transcriptPath: string;
 };
 
+/** The folder holding every copy: `transcripts/` by the database. */
+export function transcriptCopiesDir(databasePath: string): string {
+  return join(dirname(resolve(databasePath)), "transcripts");
+}
+
 /** Where EQNX keeps its copy: `transcripts/<tool>/<id>.jsonl` by the database. */
 export function transcriptCopyPath(
   databasePath: string,
   session: Pick<TranscriptRef, "id" | "tool">,
 ): string {
   return join(
-    dirname(resolve(databasePath)),
-    "transcripts",
+    transcriptCopiesDir(databasePath),
     session.tool,
     `${encodeURIComponent(session.id)}.jsonl`,
   );
@@ -82,13 +87,14 @@ export function keepTranscriptCopy(
  * Catch up on many sessions, stopping once `budgetMs` is spent. Callers run
  * this inside agent hooks, so a large backlog is worked off over several calls
  * rather than holding up one session start. One bad transcript never stops the
- * rest.
+ * rest. Does nothing when the user has turned `keep-conversations` off.
  */
 export function keepTranscriptCopies(
   databasePath: string,
   sessions: readonly TranscriptRef[],
   budgetMs: number,
 ): void {
+  if (!resolveKeepConversations(databasePath)) return;
   const deadline = Date.now() + budgetMs;
   for (const session of sessions) {
     if (Date.now() >= deadline) return;

@@ -91,6 +91,7 @@ export type {
 export {
   readConfigFile,
   resolveAutoSyncEnabled,
+  resolveKeepConversations,
   resolveConfigPath,
   resolveConfiguredServerUrl,
   updateConfigFile,
@@ -254,6 +255,7 @@ export {
   keepTranscriptCopies,
   keepTranscriptCopy,
   readSessionTail,
+  transcriptCopiesDir,
   transcriptCopyPath,
 } from "./transcript-copy.ts";
 export type { TranscriptRef } from "./transcript-copy.ts";

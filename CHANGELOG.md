@@ -1,5 +1,10 @@
 # Changelog
 
+## @eqnx/cli 0.25.1
+
+- Turn off kept conversations with `eqnx config set keep-conversations false`.
+  Conversations already kept stay until you delete them.
+
 ## @eqnx/cli 0.25.0
 
 - Name the skills after EQNX: `trace` is now `eqnx`, and `trace-recall`,

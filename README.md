@@ -236,6 +236,14 @@ re-entry reads that when the original is gone. The copy holds only what you and
 the agent wrote, not tool calls or their output. It lives in
 `~/.trace/transcripts/`, never syncs, and stays until you delete it.
 
+To stop keeping conversations:
+
+```sh
+eqnx config set keep-conversations false
+```
+
+Conversations already kept stay where they are until you delete them.
+
 ## What it looks like
 
 Open a task and the first thing you see is where you left off: a short summary,
