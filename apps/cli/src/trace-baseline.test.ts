@@ -312,7 +312,7 @@ test("task list exits 0, empty when no tasks", () => {
   try {
     const r = runTraceCli(["task", "list"], makeEnv(home), sandbox);
     expect(r.exitCode).toBe(0);
-    expect(r.stderr).toBe("");
+    expect(r.stderr).toContain("No EQNX project found");
     expect(r.stdout).toBe("");
   } finally {
     rmSync(home, { recursive: true, force: true });

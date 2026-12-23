@@ -220,7 +220,7 @@ function humanHelp(version: string, colorsEnabled: boolean): CommandResult {
       row("eqnx setup", "Configure EQNX for your agent tools") +
       row("eqnx board", "Open the task board") +
       row("eqnx serve", "Run the board in the foreground") +
-      row("eqnx task list", "See your tasks") +
+      row("eqnx task list", "See this project's open tasks") +
       row('eqnx task create "Title"', "Create a task") +
       `\n${style.heading("Keep EQNX current")}\n` +
       row("eqnx update", "Update EQNX and refresh integrations") +

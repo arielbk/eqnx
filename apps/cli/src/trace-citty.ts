@@ -189,9 +189,9 @@ export function buildTraceCittyRoot(
           }),
 
           list: defineCommand({
-            meta: { description: "List all tasks" },
-            run(): CommandResult {
-              return taskListOperation([], { env, cwd, stdin });
+            meta: { description: "List the current project's open tasks" },
+            run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
+              return taskListOperation(args, { env, cwd, stdin });
             },
           }),
 

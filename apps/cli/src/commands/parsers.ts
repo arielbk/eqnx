@@ -51,6 +51,40 @@ export function parseTaskCreateArgs(args: string[]): {
   return { title, description, project };
 }
 
+export function taskListUsage(): string {
+  return "Usage: eqnx task list [--project <slug|dir> | --all-projects] [--archived] [--json]";
+}
+
+export function parseTaskListArgs(args: string[]): {
+  project?: string;
+  allProjects: boolean;
+  archived: boolean;
+  json: boolean;
+} {
+  let project: string | undefined;
+  let allProjects = false;
+  let archived = false;
+  let json = false;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--project") {
+      const value = args[index + 1];
+      if (!value || looksLikeFlag(value)) throw new Error(taskListUsage());
+      project = value;
+      index += 1;
+    } else if (arg === "--all-projects") allProjects = true;
+    else if (arg === "--archived") archived = true;
+    else if (arg === "--json") json = true;
+    else if (looksLikeFlag(arg)) {
+      throw new Error(`Unknown option: ${arg}\n${taskListUsage()}`);
+    } else throw new Error(taskListUsage());
+  }
+
+  if (project !== undefined && allProjects) throw new Error(taskListUsage());
+  return { project, allProjects, archived, json };
+}
+
 export function taskUpdateUsage(): string {
   return "Usage: eqnx task update <ref> [--title <text>] [--description <text>]";
 }

@@ -24,6 +24,7 @@ import {
   moveDocUsage,
   parseTaskCaptureArgs,
   parseTaskCreateArgs,
+  parseTaskListArgs,
   parseTaskUpdateArgs,
   parseUpdateDocOptions,
   taskCaptureUsage,
@@ -40,6 +41,7 @@ import { requestAutomaticSync } from "./sync.ts";
 import {
   attempt,
   failure,
+  findProject,
   isHelpFlag,
   rejectFlagTitle,
   resolveProjectRoot,
@@ -283,11 +285,54 @@ export function taskShowOperation(
 }
 
 export function taskListOperation(
-  _rawArgs: string[],
+  rawArgs: string[],
   ctx: CommandContext,
 ): CommandResult {
+  const parsedAttempt = attempt(() => parseTaskListArgs(rawArgs));
+  if (!parsedAttempt.ok) return parsedAttempt.result;
+  const { project, allProjects, archived, json } = parsedAttempt.value;
+
   return withStore(ctx.env, (store) => {
-    return success(store.listTasks().map(formatTaskSummary).join(""));
+    let tasks = store.listTasks();
+    let note = "";
+
+    if (!allProjects) {
+      const projectAttempt = findProject(project, ctx.cwd, store);
+      if (!projectAttempt.ok) return projectAttempt.result;
+      const found = projectAttempt.value;
+      if (!found) {
+        note = `No EQNX project found for ${project ?? ctx.cwd}. Use --project <slug|dir> or --all-projects.\n`;
+      }
+      tasks = found ? tasks.filter((task) => task.projectId === found.id) : [];
+    }
+    if (!archived) tasks = tasks.filter((task) => !task.archivedAt);
+
+    const projectSlugs = new Map<string, string | null>();
+    const rows = tasks.map((task) => {
+      let slug = projectSlugs.get(task.projectId);
+      if (slug === undefined) {
+        slug = store.getProject(task.projectId)?.slug ?? null;
+        projectSlugs.set(task.projectId, slug);
+      }
+      return { task, project: slug };
+    });
+
+    const stdout = json
+      ? `${JSON.stringify(
+          rows.map(({ task, project: projectSlug }) => ({
+            slug: task.slug,
+            title: task.title,
+            description: task.description ?? null,
+            project: projectSlug,
+            archivedAt: task.archivedAt ?? null,
+          })),
+        )}\n`
+      : rows
+          .map(({ task, project: projectSlug }) =>
+            formatTaskSummary(task, allProjects ? projectSlug : undefined),
+          )
+          .join("");
+    return { exitCode: 0, stdout, stderr: note };
   });
 }
 

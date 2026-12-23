@@ -33,6 +33,7 @@ export function formatTask(task: Task, sessions: Session[] = [], docs: TaskDoc[]
     `title: ${task.title}`,
     ...(task.description ? [`description: ${task.description}`] : []),
     `createdAt: ${task.createdAt}`,
+    ...(task.archivedAt ? [`archivedAt: ${task.archivedAt}`] : []),
     `projectRoot: ${task.projectRoot}`,
   ];
 
@@ -50,8 +51,11 @@ export function formatTask(task: Task, sessions: Session[] = [], docs: TaskDoc[]
   return [...lines, ""].join("\n");
 }
 
-export function formatTaskSummary(task: Task): string {
-  return `${task.slug}\t${task.title}\n`;
+export function formatTaskSummary(task: Task, projectSlug?: string | null): string {
+  const columns = [task.slug, task.title];
+  if (projectSlug) columns.push(projectSlug);
+  if (task.archivedAt) columns.push("archived");
+  return `${columns.join("\t")}\n`;
 }
 
 export function formatSessionSummary(session: Session): string {
