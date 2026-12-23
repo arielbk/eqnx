@@ -3,9 +3,9 @@ import { readNextStepText } from "./state-parser.ts";
 /**
  * Archive suggestion — "this task looks done; archive it?"
  *
- * EQNX only ever *suggests* archiving. Nothing here, or anywhere downstream,
- * archives a task: the board offers a one-click archive the user may take or
- * dismiss, and the re-entry manifest tells the agent it may offer the same.
+ * EQNX only ever *suggests* archiving; the user decides. The board offers a
+ * one-click archive they may take or dismiss, and the re-entry manifest tells
+ * the agent to offer the same and archive only on a yes.
  *
  * The rule is deliberately conservative — a suggestion on live work is worse
  * than a missed one — so it rests on an explicit signal, never on inactivity:

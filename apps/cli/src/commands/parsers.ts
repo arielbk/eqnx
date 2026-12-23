@@ -85,6 +85,10 @@ export function parseTaskListArgs(args: string[]): {
   return { project, allProjects, archived, json };
 }
 
+export function taskArchiveUsage(verb: "archive" | "unarchive"): string {
+  return `Usage: eqnx task ${verb} <ref>`;
+}
+
 export function taskUpdateUsage(): string {
   return "Usage: eqnx task update <ref> [--title <text>] [--description <text>]";
 }

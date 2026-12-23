@@ -90,6 +90,17 @@ eqnx task list
 This only reads; don't bind the session to answer the question. The
 `eqnx-recall` skill covers other projects and archived tasks.
 
+## Archive a task
+
+When the user asks to archive a task, or says yes to your offer, run:
+
+```sh
+eqnx task archive <slug>
+```
+
+Nothing is deleted; `eqnx task unarchive <slug>` puts it back. Never archive a
+task the user hasn't agreed to archive.
+
 ## Re-enter a task
 
 When the user names an exact task slug or title to resume, hand off to the

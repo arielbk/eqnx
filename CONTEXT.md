@@ -46,8 +46,10 @@ docs, and architecture reviews so names stay consistent.
   session or doc has arrived since that prose was written, and the user has not
   dismissed it since. EQNX only ever suggests — the board offers a one-click
   archive or a dismiss, and the re-entry manifest's `archiveSuggestion:` block
-  lets the agent offer the same. A dismissal is machine-local (not synced) and
-  lasts until the state prose is rewritten.
+  lets the agent offer the same, as does the state skill when it writes the
+  declaration. The agent runs `eqnx task archive <slug>` only on a yes. A
+  dismissal is machine-local (not synced) and lasts until the state prose is
+  rewritten.
 - **Token Totals** — the value module owning token arithmetic (`empty`, `add`,
   `fromUsage`); consumed by adapters and the store instead of per-call copies.
 - **Pricing** — the value module owning list-price-equivalent cost

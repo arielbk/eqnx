@@ -5,11 +5,13 @@ import { openTraceStore, resolveTaskDocsDir } from "@trace/core";
 import { expect, test, vi } from "vitest";
 import {
   taskAddDocOperation,
+  taskArchiveOperation,
   taskCaptureOperation,
   taskCreateOperation,
   taskListOperation,
   taskMoveDocOperation,
   taskShowOperation,
+  taskUnarchiveOperation,
   taskUpdateDocOperation,
   taskUpdateOperation,
 } from "./task-operations.ts";
@@ -267,6 +269,69 @@ test("task add-doc does not trigger sync when the task is not found", () => {
     });
 
     expect(result.exitCode).toBe(1);
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+});
+
+test("task archive and unarchive round-trip, syncing each change", () => {
+  withTempContext((base) => {
+    const triggerSync = vi.fn();
+    const ctx = { ...base, triggerSync };
+    const slug = taskCreateOperation(["Finished work"], ctx).stdout.trim();
+
+    const archived = taskArchiveOperation([slug], ctx);
+    expect(archived).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(archived.stdout).toContain(`eqnx task unarchive ${slug}`);
+    expect(taskListOperation([], ctx).stdout).toBe("");
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+
+    expect(taskUnarchiveOperation([slug], ctx).exitCode).toBe(0);
+    expect(taskListOperation([], ctx).stdout).toContain(slug);
+    expect(triggerSync).toHaveBeenCalledTimes(2);
+  });
+});
+
+test("task archive repeated keeps the original date and does not sync", () => {
+  withTempContext((ctx) => {
+    const slug = taskCreateOperation(["Finished work"], ctx).stdout.trim();
+    const store = openTraceStore(ctx.env.TRACE_DB as string);
+    const { archivedAt } = store.archiveTask(slug);
+    store.close();
+    const triggerSync = vi.fn();
+
+    const result = taskArchiveOperation([slug], { ...ctx, triggerSync });
+
+    expect(result).toMatchObject({
+      exitCode: 0,
+      stdout: `${slug} is already archived.\n`,
+    });
+    expect(taskShowOperation([slug], ctx).stdout).toContain(
+      `archivedAt: ${archivedAt}\n`,
+    );
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+});
+
+test("task archive and unarchive reject bad input without changing anything", () => {
+  withTempContext((base) => {
+    const triggerSync = vi.fn();
+    const ctx = { ...base, triggerSync };
+    const slug = taskCreateOperation(["Open work"], ctx).stdout.trim();
+
+    for (const operation of [taskArchiveOperation, taskUnarchiveOperation]) {
+      expect(operation([], ctx).exitCode).toBe(2);
+      expect(operation([slug, "extra"], ctx).exitCode).toBe(2);
+      expect(operation(["--force"], ctx).exitCode).toBe(2);
+      expect(operation(["no-such-task"], ctx)).toMatchObject({
+        exitCode: 1,
+        stderr: "Task not found: no-such-task\n",
+      });
+      expect(operation([slug, "--help"], ctx).stdout).toMatch(/^Usage: eqnx task /);
+    }
+    expect(taskUnarchiveOperation([slug], ctx).stdout).toBe(
+      `${slug} is not archived.\n`,
+    );
+    expect(taskListOperation([], ctx).stdout).toContain(slug);
     expect(triggerSync).not.toHaveBeenCalled();
   });
 });
