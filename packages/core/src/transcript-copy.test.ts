@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { resolveConfigPath, updateConfigFile } from "./config.ts";
 import {
   hasTranscriptCopy,
   keepTranscriptCopies,
@@ -134,4 +135,30 @@ test("a batch stops at its budget and survives a bad transcript", () => {
   });
   keepTranscriptCopies(databasePath, [bad, good], Infinity);
   expect(hasTranscriptCopy(databasePath, good)).toBe(true);
+});
+
+test("turning keep-conversations off stops new copies and leaves old ones readable", () => {
+  const before = session("before", line("user", "kept earlier"));
+  keepTranscriptCopies(databasePath, [before], Infinity);
+  updateConfigFile(databasePath, { keepConversations: false });
+
+  const after = session("after", line("user", "do not keep"));
+  keepTranscriptCopies(databasePath, [before, after], Infinity);
+  expect(hasTranscriptCopy(databasePath, after)).toBe(false);
+  rmSync(before.transcriptPath);
+  expect(readSessionTail(databasePath, before)).toHaveLength(1);
+
+  updateConfigFile(databasePath, { keepConversations: undefined });
+  keepTranscriptCopies(databasePath, [after], Infinity);
+  expect(hasTranscriptCopy(databasePath, after)).toBe(true);
+});
+
+test("settings that cannot be read never cause a copy", () => {
+  const ref = session("s1", line("user", "x"));
+  mkdirSync(dirname(databasePath), { recursive: true });
+  for (const content of ["not json", '{"keepConversations":"false"}']) {
+    writeFileSync(resolveConfigPath(databasePath), content);
+    keepTranscriptCopies(databasePath, [ref], Infinity);
+    expect(hasTranscriptCopy(databasePath, ref)).toBe(false);
+  }
 });

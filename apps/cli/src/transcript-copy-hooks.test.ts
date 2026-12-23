@@ -76,3 +76,12 @@ test("a session start catches up on bound sessions and leaves unbound ones alone
   expect(existsSync(join(home, "hook-errors.log"))).toBe(false);
   expect(readFileSync(current, "utf8")).toContain("New session");
 });
+
+test("no hook keeps a conversation once keep-conversations is off", () => {
+  const task = run(["task", "create", "Checkout flow"]).stdout.trim();
+  run(["config", "set", "keep-conversations", "false"]);
+  const path = recordSession("private", "Do not keep this", task);
+  expect(hook("Stop", "private", path).exitCode).toBe(0);
+  expect(hook("SessionStart", "private", path).exitCode).toBe(0);
+  expect(existsSync(join(home, "transcripts"))).toBe(false);
+});

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -155,6 +155,32 @@ test("eqnx config dispatches through the CLI entry", () => {
       stdout: "https://sync.test\n",
       stderr: "",
     });
+  } finally {
+    cleanup();
+  }
+});
+
+test("config keep-conversations defaults on, and turning it off points at kept copies", () => {
+  const { home, cleanup } = tempHome();
+  const env = { HOME: home };
+  const key = "keep-conversations";
+  try {
+    expect(configGetOperation([key], { env }).stdout).toBe("true\n");
+    expect(configSetOperation([key, "off"], { env }).stderr).toBe(
+      "keep-conversations must be true or false\n",
+    );
+    expect(configSetOperation([key, "false"], { env }).stdout).toBe(
+      "keep-conversations set\n",
+    );
+    expect(configGetOperation([key], { env }).stdout).toBe("false\n");
+
+    const copies = join(home, ".trace", "transcripts");
+    mkdirSync(copies);
+    expect(configSetOperation([key, "false"], { env }).stdout).toContain(
+      `still in ${copies}`,
+    );
+    configUnsetOperation([key], { env });
+    expect(configGetOperation([key], { env }).stdout).toBe("true\n");
   } finally {
     cleanup();
   }
