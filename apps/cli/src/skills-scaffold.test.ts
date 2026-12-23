@@ -240,10 +240,13 @@ describe("skills scaffold", () => {
     assert.match(source, /eqnx state reflect/);
 
     // It consumes the manifest's archiveSuggestion block as an offer only:
-    // the agent mentions it once and points at the board; nothing archives.
+    // the agent mentions it once and archives only on a yes.
     assert.match(source, /archiveSuggestion/);
     assert.match(source, /never archives/i);
-    assert.match(source, /eqnx board/);
+    assert.match(source, /only when the user says yes/i);
+    assert.match(source, /^eqnx task archive <slug>$/m);
+    // Carrying on after archiving needs the task back, or tracking stops.
+    assert.match(source, /eqnx task unarchive <slug>/);
   });
 
   it("ships a board skill that fires only on open-the-board intent and opens the board itself", () => {
@@ -301,5 +304,10 @@ describe("skills scaffold", () => {
     // the declaration EQNX reads to suggest archiving.
     assert.match(source, /`Done\.`/);
     assert.match(source, /suggest[\s\S]{0,40}archiv/i);
+    // The finishing agent offers to archive, and does so only on a yes.
+    assert.match(source, /only when the user says yes/i);
+    assert.match(source, /^eqnx task archive <slug>$/m);
+    // Carrying on after archiving needs the task back, or tracking stops.
+    assert.match(source, /eqnx task unarchive <slug>/);
   });
 });

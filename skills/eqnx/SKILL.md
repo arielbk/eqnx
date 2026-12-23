@@ -1,6 +1,6 @@
 ---
 name: eqnx
-description: Start or continue tracking a piece of work as an EQNX task. Use this FIRST, before any brainstorming, scoping, planning, TDD, or implementation skill, whenever the user names something they want built, added, changed, fixed, refactored, migrated, scoped, or planned — "let's work on X", "build X", "add X to Y", "can you implement X", "I'm starting on X", "scope out X", "plan X". It is one quick command that links this session to the task; then carry on with whichever other skill fits. Also use when the user asks to bind a session to a task, or when session-start context says no task is bound and the user begins project work. Skip it for questions, trivial one-line edits such as a typo, debugging a live problem ("this endpoint is throwing errors"), and open exploration before committing to build ("before we build anything, let's explore"). For earlier work, use eqnx-reenter with an exact name or eqnx-recall with a vague one.
+description: Start or continue tracking a piece of work as an EQNX task. Use this FIRST, before any brainstorming, scoping, planning, TDD, or implementation skill, whenever the user names something they want built, added, changed, fixed, refactored, migrated, scoped, or planned — "let's work on X", "build X", "add X to Y", "can you implement X", "I'm starting on X", "scope out X", "plan X". It is one quick command that links this session to the task; then carry on with whichever other skill fits. Also use when the user asks to archive or unarchive a task, asks to bind a session to a task, or when session-start context says no task is bound and the user begins project work. Skip it for questions, trivial one-line edits such as a typo, debugging a live problem ("this endpoint is throwing errors"), and open exploration before committing to build ("before we build anything, let's explore"). For earlier work, use eqnx-reenter with an exact name or eqnx-recall with a vague one.
 ---
 
 # EQNX
@@ -89,6 +89,24 @@ eqnx task list
 
 This only reads; don't bind the session to answer the question. The
 `eqnx-recall` skill covers other projects and archived tasks.
+
+## Archive a task
+
+When the user asks to archive a task, or says yes to your offer, run:
+
+```sh
+eqnx task archive <slug>
+```
+
+Get the slug from `eqnx task list` if you don't have it; a title won't resolve
+here. Don't bind the session to a task just to archive it.
+
+Nothing is deleted; `eqnx task unarchive <slug>` puts it back. Never archive a
+task the user hasn't agreed to archive.
+
+Archiving the task this session is on stops tracking the session. If the user
+carries on with that work, run `eqnx task unarchive <slug>` first; that restores
+the link.
 
 ## Handing tasks to subagents
 

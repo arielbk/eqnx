@@ -9,6 +9,10 @@
 - Remove `eqnx skill recall-candidates`; use `eqnx task list --json`. Run
   `eqnx update` so the installed recall skill uses the new command.
 - Show when a task was archived in `eqnx task show`.
+- Archive a task from the command line with `eqnx task archive <ref>`, and undo
+  it with `eqnx task unarchive <ref>`. When a task is finished, your agent now
+  offers to archive it and does so if you say yes. Run `eqnx update` to get the
+  new skills.
 - Show the current task in Claude Code's footer, linked to its page on the
   board, or `unbound` when the session has no task. `EQNX` turns green while a
   task is bound. It is off by default: say

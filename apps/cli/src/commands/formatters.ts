@@ -225,13 +225,13 @@ export function formatReEntryManifest(
   }
 
   // Only a task that looks done carries this; EQNX suggests, the user decides.
-  // The agent can only offer — archiving stays a board action.
+  // The agent offers, and archives only on a yes.
   if (manifest.archiveSuggested) {
     lines.push(
       "archiveSuggestion:",
       "  looksDone: true",
       "  reason: state.md's Next step says this task is done, and no work has started since.",
-      "  action: Offer once to archive it from the EQNX board; EQNX never archives on its own. If the user keeps working, drop it.",
+      `  action: Offer once to archive it. Only if the user says yes, run \`eqnx task archive ${manifest.task.id}\`. If the user keeps working, drop it.`,
     );
   }
 

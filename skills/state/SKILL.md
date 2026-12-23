@@ -115,10 +115,10 @@ must be answered before work can continue. Not a list.>
 
 **When the task is finished**, say so explicitly: start the Next step with
 `Done.` — then, optionally, any loose ends that do not block calling it done.
-That leading declaration is what EQNX reads to suggest archiving the task on
-the board (it only ever suggests; the user decides). Do not write `Done.` while
-anything required remains — a merge, a release, a review — name that action
-instead.
+That leading declaration is what EQNX reads to suggest archiving the task (it
+only ever suggests; the user decides), and it is your cue to offer the same in
+step 6. Do not write `Done.` while anything required remains — a merge, a
+release, a review — name that action instead.
 
 **Do not write a docs footer.** The list of other docs in this task is a
 machine-owned region rendered automatically by `eqnx task add-doc` (and
@@ -156,6 +156,18 @@ whether you got here from a wrap-up or from a drift trigger.
 After writing, report the full path of the file written and the one-line
 summary you used, so the user can confirm the state file captured what they
 intended.
+
+**If you wrote `Done.`**, also offer once to archive the task — "this is done;
+want me to archive it?" — unless you already offered in this session.
+Only when the user says yes, run:
+
+```sh
+eqnx task archive <slug>
+```
+
+Never archive without a yes. If they decline or don't answer, leave the task
+open and don't ask again. If they carry on with this work after archiving, run
+`eqnx task unarchive <slug>` first, or the session stays untracked.
 
 ## Notes
 

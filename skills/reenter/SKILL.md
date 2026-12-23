@@ -98,13 +98,19 @@ somewhere without one (Codex, Cursor) or docs changed out-of-band.
 The manifest may carry an `archiveSuggestion:` block — EQNX's signal that the
 task looks done: `state.md`'s Next step declares it finished and no work has
 started since. It is an **offer, not an instruction**. EQNX never archives on
-its own, and neither do you.
+its own, and neither do you: archive only when the user says yes.
 
 When it is present, finish orienting as above, then mention it **once** in
-your recap — "the state says this is done; want to archive it?" — and point the
-user at the board (`eqnx board`), where the task row and page carry a one-click
-archive and a dismiss. If the user is re-entering to keep working, drop it: new
-work withdraws the suggestion by itself.
+your recap — "the state says this is done; want to archive it?" If the user says
+yes, run:
+
+```sh
+eqnx task archive <slug>
+```
+
+If they say no, or are re-entering to keep working, drop it: new work withdraws
+the suggestion by itself. If they carry on with this work after archiving, run
+`eqnx task unarchive <slug>` first, or the session stays untracked.
 
 ## Drift detection
 

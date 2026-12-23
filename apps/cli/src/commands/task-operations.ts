@@ -27,6 +27,7 @@ import {
   parseTaskListArgs,
   parseTaskUpdateArgs,
   parseUpdateDocOptions,
+  taskArchiveUsage,
   taskCaptureUsage,
   taskCreateUsage,
   taskUpdateUsage,
@@ -207,6 +208,55 @@ export function taskUpdateOperation(
       formatTask(task, store.listSessionsForTask(task.id), store.listDocsForTask(task.id)),
     );
   });
+}
+
+export function taskArchiveOperation(
+  rawArgs: string[],
+  ctx: CommandContext,
+): CommandResult {
+  return setTaskArchived("archive", rawArgs, ctx);
+}
+
+export function taskUnarchiveOperation(
+  rawArgs: string[],
+  ctx: CommandContext,
+): CommandResult {
+  return setTaskArchived("unarchive", rawArgs, ctx);
+}
+
+function setTaskArchived(
+  verb: "archive" | "unarchive",
+  rawArgs: string[],
+  ctx: CommandContext,
+): CommandResult {
+  const usage = taskArchiveUsage(verb);
+  if (rawArgs.some(isHelpFlag)) return success(`${usage}\n`);
+  const [ref] = rawArgs;
+  if (!ref || ref.startsWith("-") || rawArgs.length > 1) return failure(usage);
+
+  let changed = false;
+  const result = withStore(ctx.env, (store) => {
+    const task = store.getTaskByRef(ref);
+    if (!task) return failure(`Task not found: ${ref}`, 1);
+    // Repeating the command is harmless: it keeps the original archive date.
+    if ((task.archivedAt !== null) === (verb === "archive")) {
+      return success(
+        verb === "archive"
+          ? `${task.slug} is already archived.\n`
+          : `${task.slug} is not archived.\n`,
+      );
+    }
+    if (verb === "archive") store.archiveTask(task.id);
+    else store.unarchiveTask(task.id);
+    changed = true;
+    return success(
+      verb === "archive"
+        ? `Archived ${task.slug}. Undo with \`eqnx task unarchive ${task.slug}\`.\n`
+        : `Unarchived ${task.slug}.\n`,
+    );
+  });
+  if (changed) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 export function taskCaptureOperation(

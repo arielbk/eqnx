@@ -20,6 +20,7 @@ import {
 } from "./commands/seam.ts";
 import {
   taskAddDocOperation,
+  taskArchiveOperation,
   taskMoveDocOperation,
   taskUpdateDocOperation,
   taskCaptureOperation,
@@ -27,6 +28,7 @@ import {
   taskListOperation,
   taskShowOperation,
   taskTimelineOperation,
+  taskUnarchiveOperation,
   taskUpdateOperation,
 } from "./commands/task-operations.ts";
 import {
@@ -191,6 +193,20 @@ export function buildTraceCittyRoot(
             meta: { description: "List the current project's open tasks" },
             run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
               return taskListOperation(args, { env, cwd, stdin });
+            },
+          }),
+
+          archive: defineCommand({
+            meta: { description: "Archive a finished task" },
+            run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
+              return taskArchiveOperation(args, { env, cwd, stdin });
+            },
+          }),
+
+          unarchive: defineCommand({
+            meta: { description: "Put an archived task back on the open list" },
+            run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
+              return taskUnarchiveOperation(args, { env, cwd, stdin });
             },
           }),
 
