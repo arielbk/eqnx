@@ -534,8 +534,8 @@ test("Codex transcript adapter collects parent-side subagent spawn records", () 
     parseCodexTranscript({ transcript, transcriptPath: "/tmp/codex-thread-1.jsonl" })
       .subagentSpawns,
   ).toEqual([
-    { threadId: "codex-child-1", role: "explorer", nickname: "Huygens" },
-    { threadId: "codex-child-2", role: null, nickname: null },
+    { threadId: "codex-child-1", role: "explorer", nickname: "Huygens", prompt: null },
+    { threadId: "codex-child-2", role: null, nickname: null, prompt: null },
   ]);
 });
 
@@ -608,7 +608,7 @@ test("Codex transcript adapter recovers spawns from Desktop spawn_agent call/out
   expect(
     parseCodexTranscript({ transcript, transcriptPath: "/tmp/codex-thread-1.jsonl" })
       .subagentSpawns,
-  ).toEqual([{ threadId: "codex-child-1", role: "explorer", nickname: "Hooke" }]);
+  ).toEqual([{ threadId: "codex-child-1", role: "explorer", nickname: "Hooke", prompt: "audit" }]);
 });
 
 // Codex Desktop 0.144+ (multi-agent v2): the spawn_agent output carries only
@@ -667,7 +667,7 @@ test("Codex transcript adapter recovers spawns from Desktop sub_agent_activity e
       transcriptPath: "/tmp/codex-thread-1.jsonl",
     }).subagentSpawns,
   ).toEqual([
-    { threadId: "codex-child-1", role: null, nickname: "test_codex_update" },
+    { threadId: "codex-child-1", role: null, nickname: "test_codex_update", prompt: null },
   ]);
 });
 
@@ -708,7 +708,7 @@ test("Codex transcript adapter dedupes a child named by both spawn record shapes
   expect(
     parseCodexTranscript({ transcript, transcriptPath: "/tmp/codex-thread-1.jsonl" })
       .subagentSpawns,
-  ).toEqual([{ threadId: "codex-child-1", role: "explorer", nickname: "Hooke" }]);
+  ).toEqual([{ threadId: "codex-child-1", role: "explorer", nickname: "Hooke", prompt: null }]);
 });
 
 test("Codex transcript adapter reads a subagent child's own parent linkage", () => {

@@ -20,6 +20,10 @@ This uses `CODEX_HOME` when set, otherwise `$HOME/.codex`. Run it once at the
 start of the binding flow, then proceed to the **We're working on X** verb in
 `../SKILL.md`.
 
+Run it again after subagents finish when their prompts carried an `EQNX task:`
+line and this session is not on a task itself; the scan is what puts them on
+their tasks.
+
 ## Session inference
 
 The CLI infers the current Codex thread from `CODEX_THREAD_ID` and the

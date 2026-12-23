@@ -2,6 +2,8 @@ import {
   discoverClaudeCodeSubagentSessions,
   discoverCodexSubagentSessions,
   discoverCursorSubagentSessions,
+  registerCodexSubagentSpawn,
+  taskRefFromPrompt,
   readSessionTail,
   scanClaudeCodeSessions,
   scanCodexSessions,
@@ -221,6 +223,17 @@ export function sessionScanOperation(
           origin: "subagent",
           subagentType: session.subagentSource.role,
         });
+      }
+      // Board reads only discover children of a session that is on a task, so
+      // this is where an untracked coordinator's subagents reach the tasks
+      // their prompts name.
+      for (const session of parsed) {
+        const parent = store.getSession(session.id);
+        if (!parent) continue;
+        for (const spawn of session.subagentSpawns) {
+          if (!taskRefFromPrompt(spawn.prompt)) continue;
+          registerCodexSubagentSpawn(store, parent, spawn, codexHome);
+        }
       }
       return success(sessions.map(formatSessionSummary).join(""));
     });

@@ -6,6 +6,7 @@ import {
   resolveCodexTranscriptPathById,
   type CodexSubagentSpawn,
 } from "./codex-adapter.ts";
+import { bindSubagentToTask } from "./subagent-task.ts";
 import { isSyntheticLocator, syntheticLocator } from "./transcript-locator.ts";
 import type { Session, TaskStore, TokenTotals } from "./types.ts";
 
@@ -110,9 +111,7 @@ export function registerCodexSubagentSpawn(
         ...parseChildTranscript(transcriptPath),
       });
 
-  return parent.taskId
-    ? store.assignSession(registered.id, parent.taskId)
-    : registered;
+  return bindSubagentToTask(store, registered, parent, spawn.prompt);
 }
 
 function parseChildTranscript(transcriptPath: string): {
