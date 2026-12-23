@@ -43,7 +43,6 @@ import {
 import {
   skillDocsDirOperation,
   skillReEnterOperation,
-  skillRecallCandidatesOperation,
   skillWorkOnTaskOperation,
 } from "./commands/skill-operations.ts";
 import { projectMergeOperation } from "./commands/project-operations.ts";
@@ -367,13 +366,6 @@ export function buildTraceCittyRoot(
             meta: { description: "Bind current session to a task" },
             run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
               return skillWorkOnTaskOperation(args, { env, cwd, stdin });
-            },
-          }),
-
-          "recall-candidates": defineCommand({
-            meta: { description: "List recall candidates as JSON" },
-            run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
-              return skillRecallCandidatesOperation(args, { env, cwd, stdin });
             },
           }),
 

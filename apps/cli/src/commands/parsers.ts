@@ -571,10 +571,6 @@ export function parseExportArgs(args: string[]): {
   return { ...(ref.length > 0 ? { ref } : {}), out, includeTranscripts };
 }
 
-export function recallCandidatesUsage(): string {
-  return "Usage: eqnx skill recall-candidates [--project <slug|dir>]";
-}
-
 export function parseSkillWorkOnTaskArgs(
   args: string[],
   env: Env,
@@ -644,25 +640,6 @@ export function parseSkillWorkOnTaskArgs(
     description,
     project,
   };
-}
-
-export function parseRecallCandidatesArgs(args: string[]): string | undefined {
-  let project: string | undefined;
-
-  let index = 0;
-  while (index < args.length) {
-    const flag = args[index];
-    if (flag === "--project") {
-      const value = args[index + 1];
-      if (!value) throw new Error(recallCandidatesUsage());
-      project = value;
-      index += 2;
-    } else {
-      throw new Error(`Unknown option: ${flag}`);
-    }
-  }
-
-  return project;
 }
 
 export function parseSkillDocsDirArgs(args: string[]): {

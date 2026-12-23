@@ -899,27 +899,6 @@ test("skill work-on-task without session id exits non-zero", () => {
   }
 });
 
-// ─── skill recall-candidates ──────────────────────────────────────────────────
-
-test("skill recall-candidates exits 0 and outputs a JSON array", () => {
-  const home = tmp("skill-recall");
-  const sandbox = tmp("sandbox");
-  try {
-    const r = runTraceCli(
-      ["skill", "recall-candidates"],
-      makeEnv(home),
-      sandbox,
-    );
-    expect(r.exitCode).toBe(0);
-    expect(r.stderr).toBe("");
-    const parsed = JSON.parse(r.stdout) as unknown;
-    expect(Array.isArray(parsed)).toBe(true);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(sandbox, { recursive: true, force: true });
-  }
-});
-
 // ─── skill re-enter ───────────────────────────────────────────────────────────
 
 test("skill re-enter exits 0 and outputs manifest with required fields", () => {

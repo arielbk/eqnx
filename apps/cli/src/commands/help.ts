@@ -3,7 +3,6 @@ import {
   addDocUsage,
   exportUsage,
   moveDocUsage,
-  recallCandidatesUsage,
   sessionActiveTaskUsage,
   sessionRefreshTokensUsage,
   sessionSetParentUsage,
@@ -79,7 +78,6 @@ const COMMAND_USAGE: Record<string, string> = {
   "state check": "Usage: eqnx state check <task>",
   "state reflect": "Usage: eqnx state reflect <task>",
   "skill work-on-task": skillWorkOnTaskUsage(),
-  "skill recall-candidates": recallCandidatesUsage(),
   "skill re-enter": skillReEnterUsage(),
   "skill docs-dir": skillDocsDirUsage(),
 };

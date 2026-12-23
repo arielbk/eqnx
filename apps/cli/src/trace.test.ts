@@ -152,7 +152,7 @@ test("all --project commands resolve an existing slug before a same-named path",
     );
 
     const recalled = runTraceCli(
-      ["skill", "recall-candidates", "--project", project.slug],
+      ["task", "list", "--json", "--project", project.slug],
       env,
       sandbox,
     );
@@ -451,7 +451,7 @@ test("skill work-on-task with a nonexistent --project exits non-zero naming the 
   }
 });
 
-test("skill recall-candidates --project scopes the pool to the override repo's git root", () => {
+test("task list --project scopes the pool to the override repo's git root", () => {
   const home = tmp("trace-cli-home-");
   const sandbox = tmp("trace-cli-sandbox-");
   const projectParent = tmp("trace-cli-project-");
@@ -473,7 +473,7 @@ test("skill recall-candidates --project scopes the pool to the override repo's g
 
     // With --project pointing at that repo, the task is in the candidate pool.
     const scoped = runTraceCli(
-      ["skill", "recall-candidates", "--project", nested],
+      ["task", "list", "--json", "--project", nested],
       env,
       sandbox,
     );
@@ -485,7 +485,7 @@ test("skill recall-candidates --project scopes the pool to the override repo's g
 
     // A plain run from the sandbox cwd resolves a different project root, so
     // the task is absent.
-    const plain = runTraceCli(["skill", "recall-candidates"], env, sandbox);
+    const plain = runTraceCli(["task", "list", "--json"], env, sandbox);
     expect(plain.exitCode).toBe(0);
     const plainCandidates = JSON.parse(plain.stdout) as Array<{
       title: string;
@@ -498,7 +498,7 @@ test("skill recall-candidates --project scopes the pool to the override repo's g
   }
 });
 
-test("skill recall-candidates with a nonexistent --project exits non-zero naming the path", () => {
+test("task list with a nonexistent --project exits non-zero naming the path", () => {
   const home = tmp("trace-cli-home-");
   const sandbox = tmp("trace-cli-sandbox-");
   const env = { HOME: home, TRACE_DB: join(home, "trace.sqlite") };
@@ -506,7 +506,7 @@ test("skill recall-candidates with a nonexistent --project exits non-zero naming
 
   try {
     const result = runTraceCli(
-      ["skill", "recall-candidates", "--project", missing],
+      ["task", "list", "--json", "--project", missing],
       env,
       sandbox,
     );
@@ -575,7 +575,7 @@ test("skill work-on-task --help prints usage and creates no task", () => {
 
     // The help flag must never be persisted as a task title.
     const candidates = runTraceCli(
-      ["skill", "recall-candidates"],
+      ["task", "list", "--json"],
       env,
       sandbox,
     );
@@ -717,7 +717,7 @@ test("skill work-on-task with a flag first arg exits non-zero and creates no tas
     expect(result.stderr).toContain("Usage: eqnx skill work-on-task");
 
     const candidates = runTraceCli(
-      ["skill", "recall-candidates"],
+      ["task", "list", "--json"],
       env,
       sandbox,
     );

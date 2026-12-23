@@ -6,6 +6,8 @@
   `--project <slug|dir>` for another project, `--all-projects` for every
   project, `--archived` to include archived tasks, and `--json` for structured
   output. For the previous full list, use `--all-projects --archived`.
+- Remove `eqnx skill recall-candidates`; use `eqnx task list --json`. Run
+  `eqnx update` so the installed recall skill uses the new command.
 - Show when a task was archived in `eqnx task show`.
 - Show the current task in Claude Code's footer, linked to its page on the
   board, or `unbound` when the session has no task. `EQNX` turns green while a

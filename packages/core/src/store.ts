@@ -63,7 +63,6 @@ import type {
   Project,
   ProjectMergeResult,
   ProjectResolution,
-  RecallCandidate,
   RegisterSessionInput,
   ReEntryManifest,
   ReEntryManifestDoc,
@@ -423,31 +422,6 @@ class NodeSqliteTaskStore implements TaskStore {
           ? { archiveSuggested: true }
           : {}),
       };
-    });
-  }
-
-  recallCandidates(projectRoot: string): RecallCandidate[] {
-    const projectId = this.resolveProject(projectRoot).project.id;
-    const rows = this.#sqlite
-      .prepare(
-        `
-          SELECT t.title, t.slug, t.description
-          FROM tasks t
-          ${LAST_ACTIVITY_JOINS}
-          WHERE t.project_id = ? AND t.archived_at IS NULL
-          ${AGENT_ORDER_BY}
-        `,
-      )
-      .all(projectId) as Array<{
-      title: string;
-      slug: string;
-      description: string | null;
-    }>;
-
-    return rows.map((row) => {
-      const candidate: RecallCandidate = { title: row.title, slug: row.slug };
-      if (row.description != null) candidate.description = row.description;
-      return candidate;
     });
   }
 

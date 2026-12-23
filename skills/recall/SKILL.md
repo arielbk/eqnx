@@ -36,12 +36,13 @@ descriptions.
 Run, from the project the user is in:
 
 ```sh
-eqnx skill recall-candidates
+eqnx task list --json
 ```
 
-It prints a JSON array of the project's unarchived tasks, each
-`{ title, slug, description? }`. This is the entire pool — there is no search
-index. Match against it yourself; never invent a task that is not in the array.
+It prints a JSON array of the project's open tasks, each with a `title`, `slug`
+and `description` (null when none was written). This is the entire pool — there
+is no search index. Match against it yourself; never invent a task that is not
+in the array.
 An empty array means there is nothing to recall (go straight to step 4).
 
 By default the pool is scoped to the project root resolved from the CLI's
@@ -52,7 +53,7 @@ specific repo — pass `--project <dir>` pointing at that project so the candida
 pool is scoped to its git root instead of cwd's:
 
 ```sh
-eqnx skill recall-candidates --project /path/to/that/repo
+eqnx task list --json --project /path/to/that/repo
 ```
 
 Default to cwd (omit the flag) unless you have a concrete reason the recalled
