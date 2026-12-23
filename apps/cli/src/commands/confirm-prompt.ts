@@ -12,7 +12,11 @@ export type PromptResult<T> = { cancelled: true } | { cancelled: false; value: T
  * that knows nothing about Integration Targets.
  */
 export type ConfirmPrompt = {
-  confirm(request: { message: string }): Promise<PromptResult<boolean>>;
+  /** Enter means yes unless `initialValue` is false. */
+  confirm(request: {
+    message: string;
+    initialValue?: boolean;
+  }): Promise<PromptResult<boolean>>;
   note(message: string, title: string): void;
   /** Renders an attention-grabbing terminal warning without changing exit status. */
   warn(message: string): void;

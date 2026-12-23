@@ -1,0 +1,6 @@
+{
+  "name": "eqnx-label",
+  "version": "0.1.0",
+  "description": "Shows the EQNX task this session is bound to, in the footer",
+  "types": "./types/index.d.ts"
+}

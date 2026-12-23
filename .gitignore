@@ -57,3 +57,7 @@ docs/**/qa-artifacts/
 # product page build
 apps/web/dist-site/
 apps/web/dist-site-ssr/
+
+# types Claude Code writes beside a mod it loads from disk
+/mods/*/.claude-plugin/types/
+/mods/*/tsconfig.json

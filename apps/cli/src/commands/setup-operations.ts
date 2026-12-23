@@ -84,6 +84,21 @@ const COPILOT_BINDING_NUDGE =
  */
 const COPILOT_HOOKS_FILE = "trace.json";
 
+/**
+ * The optional Claude Code mod that shows the bound task in the footer. Claude
+ * Code loads a plugin folder it finds under `<root>/skills/`, so it installs
+ * there, beside the skills but recorded apart from them.
+ */
+const FOOTER_LABEL_MOD = "eqnx-label";
+
+/** The mod's files, except `hooks/cli.ts`, which is written per install. */
+const FOOTER_LABEL_FILES = [
+  ".claude-plugin/plugin.json",
+  "hooks/hooks.json",
+  "hooks/register.tsx",
+  "types/index.d.ts",
+] as const;
+
 type GuardrailsResult = { ok: true } | { ok: false; error: string };
 
 /** Shared options for all agent setup targets. */
@@ -102,6 +117,8 @@ type AgentSetupOptions = {
   packageManager: PackageManager;
   /** The host platform whose shell conventions the hook commands must satisfy. */
   platform: NodeJS.Platform;
+  /** Whether to have the footer label; undefined keeps what is installed. */
+  label?: boolean;
 };
 
 /**
@@ -125,6 +142,58 @@ function resolvePackagedSkillsDir(): string {
   return join(sourceRoot, "skills");
 }
 
+/** Locates the packaged mod, in the source tree or beside the bundle. */
+function resolvePackagedModDir(): string {
+  const sourceDir = fileURLToPath(
+    new URL(`../../../../mods/${FOOTER_LABEL_MOD}`, import.meta.url),
+  );
+  const bundleDir = fileURLToPath(
+    new URL(`./mods/${FOOTER_LABEL_MOD}`, import.meta.url),
+  );
+  return existsSync(bundleDir) ? bundleDir : sourceDir;
+}
+
+/** Whether EQNX installed the footer label into this Claude Code root. */
+export function hasFooterLabel(
+  registry: IntegrationRegistry,
+  root: string,
+): boolean {
+  return (
+    registry.target("claude", root)?.mods?.includes(FOOTER_LABEL_MOD) ?? false
+  );
+}
+
+function wantsFooterLabel(options: AgentSetupOptions): boolean {
+  return options.label ?? hasFooterLabel(options.registry, options.configRoot);
+}
+
+function footerLabelDir(configRoot: string): string {
+  return join(configRoot, "skills", FOOTER_LABEL_MOD);
+}
+
+/** Installs, refreshes or takes out the footer label, as asked. */
+function reconcileFooterLabel(options: AgentSetupOptions): void {
+  const destination = footerLabelDir(options.configRoot);
+  if (!wantsFooterLabel(options)) {
+    if (hasFooterLabel(options.registry, options.configRoot)) {
+      rmSync(destination, { recursive: true, force: true });
+    }
+    return;
+  }
+
+  const source = resolvePackagedModDir();
+  for (const file of FOOTER_LABEL_FILES) {
+    writeFileIfChanged(join(destination, file), readFileSync(join(source, file)));
+  }
+  // A mod runs without the shell's PATH setup, so it gets the same absolute
+  // path the hooks do.
+  const invocation = cliInvocation(options.cliPath, options.platform);
+  writeFileIfChanged(
+    join(destination, "hooks", "cli.ts"),
+    `/** How to run EQNX, written by \`eqnx setup\`. */\nexport const CLI: readonly string[] = ${JSON.stringify(invocation)};\n`,
+  );
+}
+
 function targetRecord(
   options: AgentSetupOptions,
   tool: ToolName,
@@ -138,6 +207,9 @@ function targetRecord(
     version: options.version,
     skills: [...skills],
     hooks,
+    ...(tool === "claude" && wantsFooterLabel(options)
+      ? { mods: [FOOTER_LABEL_MOD] }
+      : {}),
   };
 }
 
@@ -562,6 +634,17 @@ function retiredSkills(options: AgentSetupOptions, tool: ToolName): string[] {
   return owned.filter((skill) => !shipped.includes(skill));
 }
 
+function footerLabelPlan(
+  options: AgentSetupOptions,
+  adapter: SetupAdapter,
+): string[] {
+  if (adapter.tool !== "claude") return [];
+  if (wantsFooterLabel(options)) return ["  footer label: current task"];
+  return hasFooterLabel(options.registry, options.configRoot)
+    ? ["  removes footer label"]
+    : [];
+}
+
 function planInstalledTarget(
   options: AgentSetupOptions,
   adapter: SetupAdapter,
@@ -578,6 +661,7 @@ function planInstalledTarget(
     ...(adapter.hooks.length > 0
       ? [`  hooks: ${adapter.hooks.map(({ event }) => event).join(", ")}`]
       : []),
+    ...footerLabelPlan(options, adapter),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -604,6 +688,22 @@ function checkInstalledTarget(
       };
     }
   }
+
+  const labelDir = footerLabelDir(options.configRoot);
+  if (
+    adapter.tool === "claude" &&
+    wantsFooterLabel(options) &&
+    !hasFooterLabel(options.registry, options.configRoot) &&
+    existsSync(labelDir)
+  ) {
+    return {
+      ok: false,
+      error:
+        `Unowned mod directory at ${labelDir}.\n` +
+        `  EQNX cannot overwrite a mod it did not install.\n` +
+        `  Remediation: remove or back up the "${FOOTER_LABEL_MOD}" directory, then re-run eqnx setup.`,
+    };
+  }
   return { ok: true };
 }
 
@@ -618,6 +718,7 @@ function applyInstalledTarget(
       force: true,
     });
   }
+  if (adapter.tool === "claude") reconcileFooterLabel(options);
   adapter.installConfig?.(options);
 }
 
@@ -646,6 +747,8 @@ type ReconcileOptions = {
   platform?: NodeJS.Platform;
   /** launchd boundary for the managed connection, injected by tests. */
   service?: ConnectionServiceDependencies;
+  /** The footer label choice for Claude Code; undefined changes nothing. */
+  label?: boolean;
 };
 
 /**
@@ -716,7 +819,7 @@ function reconcileInstalledTargets(
   if (!cliCheck.ok) return failure(cliCheck.error);
   const installations = targets.map(({ adapter, root }) => ({
     adapter,
-    options: { configRoot: root, ...shared },
+    options: { configRoot: root, ...shared, label: options.label },
   }));
 
   // Abort-mode preview keeps the original guardrail-free plan (the explicit
@@ -841,6 +944,7 @@ export function reconcileSelectedTargets(
     registry: IntegrationRegistry;
     format?: ReconcileFormat;
     service?: ConnectionServiceDependencies;
+    label?: boolean;
   },
 ): ReconcileResult {
   return reconcileInstalledTargets(
@@ -849,7 +953,7 @@ export function reconcileSelectedTargets(
     options.env,
     options.registry,
     "skip",
-    { format: options.format, service: options.service },
+    { format: options.format, service: options.service, label: options.label },
   );
 }
 
@@ -882,6 +986,11 @@ export function setupOperation(
   }
 
   const apply = rawArgs.includes("--yes");
+  const label = rawArgs.includes("--no-label")
+    ? false
+    : rawArgs.includes("--label")
+      ? true
+      : undefined;
 
   let explicitTarget: { tool: string; root: string } | undefined;
   try {
@@ -891,6 +1000,9 @@ export function setupOperation(
   }
 
   const toolArg = explicitTarget?.tool ?? flagValue(rawArgs, "--tool");
+  if (label && toolArg !== undefined && toolArg !== "claude") {
+    return failure("--label is for Claude Code only.");
+  }
   let registry: IntegrationRegistry;
   let registeredTargets: TargetRecord[];
   try {
@@ -917,7 +1029,7 @@ export function setupOperation(
       ctx.env,
       registry,
       "skip",
-      { platform, service: ctx.service },
+      { platform, service: ctx.service, label },
     );
     if (missing.length === 0 || result.exitCode !== 0) return result;
     if (apply) registry.removeMany(missing);
@@ -942,7 +1054,7 @@ export function setupOperation(
       ctx.env,
       registry,
       "abort",
-      { platform, service: ctx.service },
+      { platform, service: ctx.service, label },
     );
   }
 
@@ -961,6 +1073,7 @@ export function setupOperation(
   return reconcileInstalledTargets(targets, apply, ctx.env, registry, "skip", {
     platform,
     service: ctx.service,
+    label,
   });
 }
 
@@ -985,6 +1098,7 @@ function planInstalledTargetRemoval(
     `  target root: ${target.root}`,
     `  skills: ${target.skills.join(", ")}`,
     ...(target.hooks.length > 0 ? [`  hooks: ${target.hooks.join(", ")}`] : []),
+    ...(target.mods?.length ? ["  footer label"] : []),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -1012,7 +1126,7 @@ function removeInstalledTarget(
   target: TargetRecord,
   adapter: SetupAdapter,
 ): void {
-  for (const skill of target.skills) {
+  for (const skill of [...target.skills, ...(target.mods ?? [])]) {
     const skillPath = join(target.root, "skills", skill);
     if (existsSync(skillPath)) rmSync(skillPath, { recursive: true, force: true });
   }

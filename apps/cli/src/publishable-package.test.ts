@@ -28,6 +28,7 @@ describe("publishable CLI package", () => {
       "dist/trace.js",
       "dist/web/**",
       "dist/skills/**",
+      "dist/mods/**",
     ]);
     assert.equal(packageJson.dependencies?.["@trace/core"], undefined);
   });

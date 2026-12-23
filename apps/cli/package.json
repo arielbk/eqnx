@@ -9,7 +9,8 @@
   "files": [
     "dist/trace.js",
     "dist/web/**",
-    "dist/skills/**"
+    "dist/skills/**",
+    "dist/mods/**"
   ],
   "publishConfig": {
     "access": "public"

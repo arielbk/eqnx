@@ -69,9 +69,19 @@ export function formatTaskDocSummary(taskRef: string, doc: TaskDoc): string {
 
 export function formatActiveTask(
   activeTask: ActiveTask,
-): { kind: "none" } | { kind: "bound" | "re-enter"; task: { title: string; slug: string } } {
+  boardOrigin: string,
+):
+  | { kind: "none" }
+  | {
+      kind: "bound" | "re-enter";
+      task: { title: string; slug: string; url: string };
+    } {
   if (activeTask.kind === "none") return { kind: "none" };
-  return { kind: activeTask.kind, task: { title: activeTask.task.title, slug: activeTask.task.slug } };
+  const { title, slug } = activeTask.task;
+  return {
+    kind: activeTask.kind,
+    task: { title, slug, url: `${boardOrigin}/task/${encodeURIComponent(slug)}` },
+  };
 }
 
 export function resolveSkillTaskRef(

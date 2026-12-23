@@ -9,6 +9,16 @@ const webDistDir = resolve(repoRoot, "apps/web/dist");
 const bundledWebDir = resolve(appRoot, "dist/web");
 const skillsSourceDir = resolve(repoRoot, "skills");
 const bundledSkillsDir = resolve(appRoot, "dist/skills");
+const modSourceDir = resolve(repoRoot, "mods/eqnx-label");
+const bundledModDir = resolve(appRoot, "dist/mods/eqnx-label");
+/** The parts of the mod that run; its tests and generated types stay behind. */
+const MOD_FILES = [
+  ".claude-plugin/plugin.json",
+  "hooks/hooks.json",
+  "hooks/cli.ts",
+  "hooks/register.tsx",
+  "types/index.d.ts",
+];
 
 function copyWebAssets(): void {
   if (!existsSync(resolve(webDistDir, "index.html"))) {
@@ -22,6 +32,11 @@ function copyWebAssets(): void {
 
   rmSync(bundledSkillsDir, { recursive: true, force: true });
   cpSync(skillsSourceDir, bundledSkillsDir, { recursive: true });
+
+  rmSync(bundledModDir, { recursive: true, force: true });
+  for (const file of MOD_FILES) {
+    cpSync(resolve(modSourceDir, file), resolve(bundledModDir, file));
+  }
 
   chmodSync(resolve(appRoot, "dist", "trace.js"), 0o755);
 }

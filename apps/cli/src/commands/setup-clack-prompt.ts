@@ -98,12 +98,14 @@ export function createClackPrompt(clack: ClackApi = defaultClack): SetupPrompt {
 
     async confirm(request: {
       message: string;
+      initialValue?: boolean;
     }): Promise<PromptResult<boolean>> {
-      // Accepting the default is the common answer on both call sites — setting
-      // up the detected targets, taking the offered update — so Enter means yes.
+      // Accepting the default is the common answer when setting up the detected
+      // targets or taking the offered update, so Enter means yes unless the
+      // caller says otherwise, as opt-in extras do.
       const answer = await clack.confirm({
         message: request.message,
-        initialValue: true,
+        initialValue: request.initialValue ?? true,
       });
       if (clack.isCancel(answer)) return { cancelled: true };
       return { cancelled: false, value: answer as boolean };

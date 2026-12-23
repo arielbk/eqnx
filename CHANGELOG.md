@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Show the current task in Claude Code's footer, linked to its page on the
+  board, or `unbound` when the session has no task. `EQNX` turns green while a
+  task is bound. It is off by default: say
+  yes in `eqnx setup`, or run `eqnx setup --tool claude --label --yes`. Take it
+  out again with `--no-label`.
+- Include the task's board link in `eqnx session active-task`.
+
 ## @eqnx/cli 0.25.1
 
 - Turn off kept conversations with `eqnx config set keep-conversations false`.
