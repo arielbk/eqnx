@@ -52,8 +52,10 @@ export function keepTranscriptCopy(
 
   const copyPath = transcriptCopyPath(databasePath, session);
   const copy = statOrNull(copyPath);
-  // Whole seconds: not every filesystem round-trips sub-second mtimes.
-  if (copy && seconds(copy.mtimeMs) === seconds(original.mtimeMs)) return false;
+  // To the millisecond, because an agent can write its last reply moments after
+  // a copy; the slack covers rounding when the mtime is stamped below. A
+  // filesystem with coarser times only costs a repeat read.
+  if (copy && Math.abs(copy.mtimeMs - original.mtimeMs) < 2) return false;
 
   const messages = getTranscriptAdapter(session.tool).readTail({
     transcriptPath: session.transcriptPath,
@@ -128,10 +130,6 @@ export function readSessionTail(
     .filter((line) => line.length > 0)
     .map((line) => JSON.parse(line) as TranscriptMessage)
     .slice(-normalizeLimit(limit));
-}
-
-function seconds(ms: number): number {
-  return Math.floor(ms / 1000);
 }
 
 function statOrNull(path: string) {

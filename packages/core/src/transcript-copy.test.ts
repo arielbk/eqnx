@@ -76,6 +76,22 @@ test("an unchanged transcript is not read again, a changed one is", () => {
   expect(readSessionTail(databasePath, ref)).toHaveLength(2);
 });
 
+test("a reply written in the same second as the copy is still picked up", () => {
+  const ref = session("s1", line("user", "question"));
+  const second = Math.floor(Date.now() / 1000);
+  utimesSync(ref.transcriptPath, second + 0.2, second + 0.2);
+  keepTranscriptCopy(databasePath, ref);
+
+  writeFileSync(
+    ref.transcriptPath,
+    line("user", "question") + line("assistant", "the final answer"),
+  );
+  utimesSync(ref.transcriptPath, second + 0.7, second + 0.7);
+  expect(keepTranscriptCopy(databasePath, ref)).toBe(true);
+  rmSync(ref.transcriptPath);
+  expect(readSessionTail(databasePath, ref)).toHaveLength(2);
+});
+
 test("a transcript caught mid-write never replaces a good copy", () => {
   const ref = session("s1", line("user", "keep me"));
   keepTranscriptCopy(databasePath, ref);
