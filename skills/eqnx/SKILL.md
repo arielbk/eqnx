@@ -79,6 +79,17 @@ The command prints `taskDocsDir: <path>`. Put task-specific decision docs,
 plans, handoffs, and notes in that directory so future re-entry sees them
 without a separate registration step.
 
+## What's open?
+
+When the user asks which tasks a project has open, run:
+
+```sh
+eqnx task list
+```
+
+This only reads; don't bind the session to answer the question. The
+`eqnx-recall` skill covers other projects and archived tasks.
+
 ## Handing tasks to subagents
 
 When you hand EQNX tasks to subagents, put this line, on its own, in each

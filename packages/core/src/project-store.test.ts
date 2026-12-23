@@ -175,32 +175,6 @@ test("migration merges a repository and its worktree into one project", () => {
   }
 });
 
-test("recall candidates follow project identity across sibling worktrees", () => {
-  const dir = mkdtempSync(join(tmpdir(), "trace-project-recall-"));
-  const databasePath = join(dir, "trace.sqlite");
-  const mainRoot = join(dir, "trace");
-  const worktreeRoot = join(dir, "trace-worktree");
-  const unrelatedRoot = join(dir, "unrelated");
-
-  try {
-    createRepository(mainRoot);
-    git(mainRoot, "worktree", "add", "--quiet", "--detach", worktreeRoot);
-    createRepository(unrelatedRoot);
-    git(unrelatedRoot, "commit", "--amend", "--quiet", "-m", "unrelated");
-
-    const store = openTraceStore(databasePath);
-    const target = store.createTask("Shared checkout", mainRoot);
-    store.createTask("Unrelated work", unrelatedRoot);
-
-    expect(store.recallCandidates(worktreeRoot)).toEqual([
-      { title: target.title, slug: target.slug },
-    ]);
-    store.close();
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test("most-recent task follows project identity across sibling worktrees", () => {
   const dir = mkdtempSync(join(tmpdir(), "trace-project-active-task-"));
   const databasePath = join(dir, "trace.sqlite");

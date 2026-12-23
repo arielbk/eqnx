@@ -51,6 +51,40 @@ export function parseTaskCreateArgs(args: string[]): {
   return { title, description, project };
 }
 
+export function taskListUsage(): string {
+  return "Usage: eqnx task list [--project <slug|dir> | --all-projects] [--archived] [--json]";
+}
+
+export function parseTaskListArgs(args: string[]): {
+  project?: string;
+  allProjects: boolean;
+  archived: boolean;
+  json: boolean;
+} {
+  let project: string | undefined;
+  let allProjects = false;
+  let archived = false;
+  let json = false;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--project") {
+      const value = args[index + 1];
+      if (!value || looksLikeFlag(value)) throw new Error(taskListUsage());
+      project = value;
+      index += 1;
+    } else if (arg === "--all-projects") allProjects = true;
+    else if (arg === "--archived") archived = true;
+    else if (arg === "--json") json = true;
+    else if (looksLikeFlag(arg)) {
+      throw new Error(`Unknown option: ${arg}\n${taskListUsage()}`);
+    } else throw new Error(taskListUsage());
+  }
+
+  if (project !== undefined && allProjects) throw new Error(taskListUsage());
+  return { project, allProjects, archived, json };
+}
+
 export function taskUpdateUsage(): string {
   return "Usage: eqnx task update <ref> [--title <text>] [--description <text>]";
 }
@@ -537,10 +571,6 @@ export function parseExportArgs(args: string[]): {
   return { ...(ref.length > 0 ? { ref } : {}), out, includeTranscripts };
 }
 
-export function recallCandidatesUsage(): string {
-  return "Usage: eqnx skill recall-candidates [--project <slug|dir>]";
-}
-
 export function parseSkillWorkOnTaskArgs(
   args: string[],
   env: Env,
@@ -610,25 +640,6 @@ export function parseSkillWorkOnTaskArgs(
     description,
     project,
   };
-}
-
-export function parseRecallCandidatesArgs(args: string[]): string | undefined {
-  let project: string | undefined;
-
-  let index = 0;
-  while (index < args.length) {
-    const flag = args[index];
-    if (flag === "--project") {
-      const value = args[index + 1];
-      if (!value) throw new Error(recallCandidatesUsage());
-      project = value;
-      index += 2;
-    } else {
-      throw new Error(`Unknown option: ${flag}`);
-    }
-  }
-
-  return project;
 }
 
 export function parseSkillDocsDirArgs(args: string[]): {

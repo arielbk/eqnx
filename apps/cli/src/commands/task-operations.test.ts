@@ -97,6 +97,115 @@ test("task list prints task summaries, most recently active first", () => {
   });
 });
 
+function withTwoProjects(
+  run: (ctx: { env: Env; cwd: string; stdin: string }, other: string) => void,
+): void {
+  withTempContext(({ env, cwd }) => {
+    const [here, other] = ["here", "other"].map((name) => {
+      const root = join(cwd, name);
+      mkdirSync(join(root, ".git"), { recursive: true });
+      return root;
+    }) as [string, string];
+    const ctx = { env, cwd: here, stdin: "" };
+    taskCreateOperation(["Open here", "--description", "Still going"], ctx);
+    taskCreateOperation(["Done here"], ctx);
+    taskCreateOperation(["Open there"], { ...ctx, cwd: other });
+    const store = openTraceStore(env.TRACE_DB as string);
+    try {
+      store.archiveTask("done-here");
+    } finally {
+      store.close();
+    }
+    run(ctx, other);
+  });
+}
+
+test("task list shows only the current project's open tasks", () => {
+  withTwoProjects((ctx) => {
+    expect(taskListOperation([], ctx).stdout).toBe("open-here\tOpen here\n");
+  });
+});
+
+test("task list --project accepts a slug or a directory", () => {
+  withTwoProjects((ctx, other) => {
+    for (const ref of ["other", other]) {
+      expect(taskListOperation(["--project", ref], ctx).stdout).toBe(
+        "open-there\tOpen there\n",
+      );
+    }
+    expect(taskListOperation(["--project", "missing"], ctx).exitCode).not.toBe(0);
+  });
+});
+
+test("task list --all-projects names each project and --archived marks archived tasks", () => {
+  withTwoProjects((ctx) => {
+    const open = taskListOperation(["--all-projects"], ctx).stdout;
+    expect(open.trim().split("\n").sort()).toEqual([
+      "open-here\tOpen here\there",
+      "open-there\tOpen there\tother",
+    ]);
+    expect(taskListOperation(["--archived"], ctx).stdout).toContain(
+      "done-here\tDone here\tarchived\n",
+    );
+  });
+});
+
+test("task list --json includes the project, description, and archived date", () => {
+  withTwoProjects((ctx) => {
+    const rows = JSON.parse(taskListOperation(["--json", "--archived"], ctx).stdout);
+    expect(rows).toHaveLength(2);
+    expect(rows).toContainEqual({
+      slug: "open-here",
+      title: "Open here",
+      description: "Still going",
+      project: "here",
+      archivedAt: null,
+    });
+    expect(rows).toContainEqual(
+      expect.objectContaining({ slug: "done-here", archivedAt: expect.any(String) }),
+    );
+  });
+});
+
+test("task list rejects unknown and conflicting options", () => {
+  withTwoProjects((ctx) => {
+    for (const args of [
+      ["--open"],
+      ["other"],
+      ["--project"],
+      ["--project", "other", "--all-projects"],
+    ]) {
+      const result = taskListOperation(args, ctx);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr).toContain("Usage: eqnx task list");
+    }
+  });
+});
+
+test("task list from an untracked directory reports it without registering a project", () => {
+  withTwoProjects((ctx) => {
+    const untracked = join(ctx.cwd, "..", "untracked");
+    mkdirSync(join(untracked, ".git"), { recursive: true });
+    const result = taskListOperation(["--json"], { ...ctx, cwd: untracked });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "[]\n" });
+    expect(result.stderr).toContain("No EQNX project found");
+
+    const store = openTraceStore(ctx.env.TRACE_DB as string);
+    try {
+      expect(store.getProjectBySlug("untracked")).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test("task show reports when a task is archived", () => {
+  withTwoProjects((ctx) => {
+    expect(taskShowOperation(["done-here"], ctx).stdout).toMatch(/^archivedAt: \d{4}-/m);
+    expect(taskShowOperation(["open-here"], ctx).stdout).not.toContain("archivedAt");
+  });
+});
+
 test("task capture defaults the doc title to the task title", () => {
   withTempContext((ctx) => {
     const docPath = join(ctx.cwd, "notes.md");

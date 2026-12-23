@@ -3,7 +3,6 @@ import {
   addDocUsage,
   exportUsage,
   moveDocUsage,
-  recallCandidatesUsage,
   sessionActiveTaskUsage,
   sessionRefreshTokensUsage,
   sessionSetParentUsage,
@@ -12,6 +11,7 @@ import {
   skillWorkOnTaskUsage,
   taskCaptureUsage,
   taskCreateUsage,
+  taskListUsage,
   taskUpdateUsage,
   updateDocUsage,
 } from "./parsers.ts";
@@ -54,7 +54,7 @@ const COMMAND_USAGE: Record<string, string> = {
   "task update": taskUpdateUsage(),
   "task capture": taskCaptureUsage(),
   "task show": "Usage: eqnx task show <ref>",
-  "task list": "Usage: eqnx task list",
+  "task list": `${taskListUsage()}\n\nLists the current project's open tasks, most recently active first.\n\n  --project <slug|dir>  Use another project\n  --all-projects        List every project's tasks\n  --archived            Include archived tasks, marked as archived\n  --json                Print JSON with descriptions`,
   "task timeline": "Usage: eqnx task timeline <task-id> --json",
   "task add-doc": addDocUsage(),
   "task update-doc": updateDocUsage(),
@@ -78,7 +78,6 @@ const COMMAND_USAGE: Record<string, string> = {
   "state check": "Usage: eqnx state check <task>",
   "state reflect": "Usage: eqnx state reflect <task>",
   "skill work-on-task": skillWorkOnTaskUsage(),
-  "skill recall-candidates": recallCandidatesUsage(),
   "skill re-enter": skillReEnterUsage(),
   "skill docs-dir": skillDocsDirUsage(),
 };

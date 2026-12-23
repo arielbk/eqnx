@@ -9,7 +9,6 @@ import { bindSessionToTask, liveSession } from "./bind.ts";
 import { inferCliSessionIdentity } from "./identity.ts";
 import { requestAutomaticSync } from "./sync.ts";
 import {
-  parseRecallCandidatesArgs,
   parseSkillDocsDirArgs,
   parseSkillWorkOnTaskArgs,
   skillDocsDirUsage,
@@ -97,23 +96,6 @@ export function skillWorkOnTaskOperation(
   });
   if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
   return result;
-}
-
-export function skillRecallCandidatesOperation(
-  rawArgs: string[],
-  ctx: CommandContext,
-): CommandResult {
-  const projectAttempt = attempt(() => parseRecallCandidatesArgs(rawArgs));
-  if (!projectAttempt.ok) return projectAttempt.result;
-  const project = projectAttempt.value;
-
-  return withStore(ctx.env, (store) => {
-    const projectRootAttempt = resolveProjectRoot(project, ctx.cwd, store);
-    if (!projectRootAttempt.ok) return projectRootAttempt.result;
-    const projectRoot = projectRootAttempt.value;
-    const candidates = store.recallCandidates(projectRoot);
-    return success(`${JSON.stringify(candidates)}\n`);
-  });
 }
 
 export function skillReEnterOperation(

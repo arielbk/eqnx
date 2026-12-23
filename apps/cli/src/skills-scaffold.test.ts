@@ -171,7 +171,7 @@ describe("skills scaffold", () => {
 
     // It fetches the candidate pool from the persistent CLI, never invents matches.
     assert.equal(source.includes(bareTraceCommand()), true);
-    assert.equal(source.includes("skill recall-candidates"), true);
+    assert.equal(source.includes("task list --json"), true);
 
     // Confident match delegates to the eqnx-reenter skill via skill re-enter,
     // which fetches the manifest AND binds atomically — recall no longer issues

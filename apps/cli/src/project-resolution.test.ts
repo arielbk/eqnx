@@ -47,7 +47,7 @@ test("work-on-task declares project creation then links a sibling worktree", () 
     );
     const recalledFromWorktree = execFileSync(
       process.execPath,
-      [traceBin, "skill", "recall-candidates"],
+      [traceBin, "task", "list", "--json"],
       { cwd: worktreeRoot, encoding: "utf8", env },
     );
     const linked = execFileSync(
@@ -69,7 +69,7 @@ test("work-on-task declares project creation then links a sibling worktree", () 
 
     expect(created).toContain("created new project trace\n");
     expect(JSON.parse(recalledFromWorktree)).toEqual([
-      { title: "Main task", slug: "main-task" },
+      expect.objectContaining({ title: "Main task", slug: "main-task" }),
     ]);
     expect(linked).toContain("linked to existing project trace\n");
 

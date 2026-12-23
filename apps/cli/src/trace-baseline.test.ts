@@ -312,7 +312,7 @@ test("task list exits 0, empty when no tasks", () => {
   try {
     const r = runTraceCli(["task", "list"], makeEnv(home), sandbox);
     expect(r.exitCode).toBe(0);
-    expect(r.stderr).toBe("");
+    expect(r.stderr).toContain("No EQNX project found");
     expect(r.stdout).toBe("");
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -893,27 +893,6 @@ test("skill work-on-task without session id exits non-zero", () => {
       sandbox,
     );
     expect(r.exitCode).not.toBe(0);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(sandbox, { recursive: true, force: true });
-  }
-});
-
-// ─── skill recall-candidates ──────────────────────────────────────────────────
-
-test("skill recall-candidates exits 0 and outputs a JSON array", () => {
-  const home = tmp("skill-recall");
-  const sandbox = tmp("sandbox");
-  try {
-    const r = runTraceCli(
-      ["skill", "recall-candidates"],
-      makeEnv(home),
-      sandbox,
-    );
-    expect(r.exitCode).toBe(0);
-    expect(r.stderr).toBe("");
-    const parsed = JSON.parse(r.stdout) as unknown;
-    expect(Array.isArray(parsed)).toBe(true);
   } finally {
     rmSync(home, { recursive: true, force: true });
     rmSync(sandbox, { recursive: true, force: true });
