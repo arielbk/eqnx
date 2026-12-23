@@ -228,6 +228,14 @@ If every copy of the key is lost, generate a fresh key during login and re-uploa
 from a machine that still has the plaintext task documents. Existing encrypted
 cloud copies cannot be recovered without the old key.
 
+### Kept conversations
+
+Agents delete old transcripts (Claude Code does after 30 days by default), so
+EQNX keeps its own copy of the conversation in each session bound to a task, and
+re-entry reads that when the original is gone. The copy holds only what you and
+the agent wrote, not tool calls or their output. It lives in
+`~/.trace/transcripts/`, never syncs, and stays until you delete it.
+
 ## What it looks like
 
 Open a task and the first thing you see is where you left off: a short summary,

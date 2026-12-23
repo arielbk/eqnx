@@ -2,8 +2,7 @@ import {
   discoverClaudeCodeSubagentSessions,
   discoverCodexSubagentSessions,
   discoverCursorSubagentSessions,
-  getTranscriptAdapter,
-  hasReadableTranscript,
+  readSessionTail,
   scanClaudeCodeSessions,
   scanCodexSessions,
 } from "@trace/core";
@@ -119,7 +118,7 @@ export function sessionTailOperation(
   if (!limitAttempt.ok) return limitAttempt.result;
   const limit = limitAttempt.value;
 
-  return withStore(ctx.env, (store) => {
+  return withStore(ctx.env, (store, databasePath) => {
     const session = store.getSession(sessionId);
     if (!session) return failure(`Session not found: ${sessionId}`, 1);
     // The session row synced; the transcript it points at did not. An empty
@@ -128,22 +127,16 @@ export function sessionTailOperation(
     // Nothing here knows which machine recorded the session, and a transcript
     // pruned by the tool that wrote it looks exactly like one that never
     // arrived.
-    if (
-      !hasReadableTranscript({
-        transcriptPath: session.transcriptPath,
-        tool: session.tool,
-      })
-    ) {
+    // EQNX's own copy stands in when the agent has cleaned up the original.
+    const messages = readSessionTail(databasePath, session, limit);
+    if (messages === null) {
       return failure(
         `Session ${sessionId}'s ${session.tool} transcript is not on this machine (${session.transcriptPath}). It was recorded elsewhere, or has since been removed.`,
         1,
       );
     }
     return success(
-      getTranscriptAdapter(session.tool)
-        .readTail({ transcriptPath: session.transcriptPath, limit })
-        .map((message) => `${message.role}: ${message.text}\n`)
-        .join(""),
+      messages.map((message) => `${message.role}: ${message.text}\n`).join(""),
     );
   });
 }

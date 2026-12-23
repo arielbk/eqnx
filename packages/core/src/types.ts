@@ -370,6 +370,9 @@ export type TaskStore = {
   ): Session | null;
   listUnassignedSessions(): Session[];
   listSessionsForTask(taskId: string): Session[];
+  // Where every task-bound session's transcript was recorded, oldest first.
+  // Reads rows only — unlike the session lists, it never opens a transcript.
+  listBoundTranscripts(): Pick<Session, "id" | "tool" | "transcriptPath">[];
   refreshSessionTokens(options?: {
     tool?: SessionTool;
     dryRun?: boolean;
