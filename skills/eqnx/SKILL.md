@@ -79,6 +79,28 @@ The command prints `taskDocsDir: <path>`. Put task-specific decision docs,
 plans, handoffs, and notes in that directory so future re-entry sees them
 without a separate registration step.
 
+## Handing tasks to subagents
+
+When you hand EQNX tasks to subagents, put this line, on its own, in each
+subagent's prompt, with that task's slug:
+
+```
+EQNX task: fix-mobile-scroll-jank
+```
+
+EQNX reads the line and puts the subagent's session on that task. Without it, a
+subagent lands on whatever task this session is on, or on none.
+
+- **Capture first.** If a piece of work has no task yet, create one with
+  `eqnx task capture "<title>"`, which leaves this session's binding alone.
+- **Leave this session unbound** when it is only coordinating several unrelated
+  tasks. Bind it when the subagents are all parts of one task; they then need no
+  line.
+- **Subagents don't bind themselves.** They can share this session's id, so
+  `work-on-task` or `re-enter` run by a subagent could move this session instead.
+- **Save each task's state yourself** as its subagent reports back, in that
+  task's `state.md`: what changed, where it is, and what is left.
+
 ## Re-enter a task
 
 When the user names an exact task slug or title to resume, hand off to the

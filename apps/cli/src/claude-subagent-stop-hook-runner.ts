@@ -9,7 +9,8 @@ type ClaudeSubagentStopHookInput = {
   session_id?: string;
   transcript_path?: string;
   hook_event_name?: string;
-  subagent_transcript_path?: string;
+  agent_id?: string;
+  agent_transcript_path?: string;
 };
 
 export function runClaudeSubagentStopHook(
@@ -36,6 +37,7 @@ export function runClaudeSubagentStopHook(
       store,
       parentSessionId,
       subagentsDir: subagentsDirFromInput(input),
+      finishedAgentId: input.agent_id?.trim(),
     });
     return { exitCode: 0, stdout: "", stderr: "" };
   } catch (error) {
@@ -48,7 +50,7 @@ export function runClaudeSubagentStopHook(
 function subagentsDirFromInput(
   input: ClaudeSubagentStopHookInput,
 ): string | undefined {
-  const transcriptPath = input.subagent_transcript_path?.trim();
+  const transcriptPath = input.agent_transcript_path?.trim();
   return transcriptPath ? dirname(transcriptPath) : undefined;
 }
 

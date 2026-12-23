@@ -6,6 +6,7 @@ import {
   readAgentTranscriptMessages,
   readComposerSubagentInfo,
 } from "@trace/cursor-reader";
+import { bindSubagentToTask } from "./subagent-task.ts";
 import {
   composerIdFromLocator,
   cursorLocatorFlavor,
@@ -81,9 +82,12 @@ export function discoverCursorSubagentSessions(
             agentId: chatId,
           });
 
-      return parent.taskId
-        ? input.store.assignSession(registered.id, parent.taskId)
-        : registered;
+      return bindSubagentToTask(
+        input.store,
+        registered,
+        parent,
+        firstUserQuery(transcriptPath),
+      );
     });
 }
 
@@ -190,10 +194,13 @@ function promptMatchedType(
   childTranscriptPath: string,
 ): string | null {
   if (spawns.length === 0) return null;
-  const firstUser = readAgentTranscriptMessages(childTranscriptPath).find(
+  const query = firstUserQuery(childTranscriptPath);
+  return spawns.find((spawn) => spawn.prompt === query)?.subagentType ?? null;
+}
+
+function firstUserQuery(transcriptPath: string): string | null {
+  const firstUser = readAgentTranscriptMessages(transcriptPath).find(
     (message) => message.kind === "user",
   );
-  if (!firstUser || firstUser.kind !== "user") return null;
-  const query = firstUser.text.trim();
-  return spawns.find((spawn) => spawn.prompt === query)?.subagentType ?? null;
+  return firstUser?.kind === "user" ? firstUser.text.trim() : null;
 }

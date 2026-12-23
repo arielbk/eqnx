@@ -8,6 +8,12 @@
   yes in `eqnx setup`, or run `eqnx setup --tool claude --label --yes`. Take it
   out again with `--no-label`.
 - Include the task's board link in `eqnx session active-task`.
+- Put each subagent on the task it was given. When one session hands several
+  tasks to subagents, an `EQNX task: <slug>` line in a subagent's prompt decides
+  its task, even if the main session has none. The EQNX skill tells agents to
+  add it.
+- Keep a subagent on the task you assigned it to. The next subagent to finish
+  used to move it back to the main session's task.
 
 ## @eqnx/cli 0.25.1
 

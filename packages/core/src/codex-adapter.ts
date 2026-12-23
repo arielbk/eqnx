@@ -27,6 +27,8 @@ export type CodexSubagentSpawn = {
   threadId: string;
   role: string | null;
   nickname: string | null;
+  // What the child was asked to do, when the record carries it.
+  prompt?: string | null;
 };
 
 // Child-side self-description: a subagent rollout's own `session_meta` names
@@ -119,6 +121,7 @@ type CodexJsonlEvent = {
     // collab_agent_spawn_end: the parent-side record of a spawned subagent
     new_thread_id?: string;
     new_agent_role?: string;
+    prompt?: string;
     new_agent_nickname?: string;
     // response_item function calls: Codex Desktop records spawns as a
     // spawn_agent call/output pair correlated by call_id; arguments and
@@ -169,8 +172,8 @@ export function parseCodexTranscript(
       subagentSpawns.push(spawn);
     }
   };
-  // spawn_agent calls whose output hasn't streamed yet, call_id → role
-  const pendingSpawnRoles = new Map<string, string | null>();
+  // spawn_agent calls whose output hasn't streamed yet, by call_id
+  const pendingSpawns = new Map<string, SpawnAgentCall>();
   let subagentSource: CodexSubagentSource | null = null;
 
   for (const line of input.transcript.split(/\r?\n/)) {
@@ -230,6 +233,7 @@ export function parseCodexTranscript(
         threadId: event.payload.new_thread_id,
         role: event.payload.new_agent_role ?? null,
         nickname: event.payload.new_agent_nickname ?? null,
+        prompt: event.payload.prompt ?? null,
       });
     }
 
@@ -243,21 +247,21 @@ export function parseCodexTranscript(
         event.payload.name === "spawn_agent" &&
         event.payload.call_id
       ) {
-        pendingSpawnRoles.set(
+        pendingSpawns.set(
           event.payload.call_id,
-          spawnAgentRole(event.payload.arguments),
+          spawnAgentCall(event.payload.arguments),
         );
       }
       if (
         event.payload?.type === "function_call_output" &&
         event.payload.call_id &&
-        pendingSpawnRoles.has(event.payload.call_id)
+        pendingSpawns.has(event.payload.call_id)
       ) {
-        const role = pendingSpawnRoles.get(event.payload.call_id) ?? null;
-        pendingSpawnRoles.delete(event.payload.call_id);
+        const call = pendingSpawns.get(event.payload.call_id) ?? NO_SPAWN_CALL;
+        pendingSpawns.delete(event.payload.call_id);
         const spawned = spawnedAgentFromOutput(event.payload.output);
         if (spawned) {
-          addSpawn({ ...spawned, role });
+          addSpawn({ ...spawned, ...call });
         }
       }
     }
@@ -272,11 +276,12 @@ export function parseCodexTranscript(
       event.payload.agent_thread_id
     ) {
       const eventId = event.payload.event_id;
-      const role = eventId ? (pendingSpawnRoles.get(eventId) ?? null) : null;
-      if (eventId) pendingSpawnRoles.delete(eventId);
+      const call =
+        (eventId ? pendingSpawns.get(eventId) : undefined) ?? NO_SPAWN_CALL;
+      if (eventId) pendingSpawns.delete(eventId);
       addSpawn({
         threadId: event.payload.agent_thread_id,
-        role,
+        ...call,
         nickname: nicknameFromAgentPath(event.payload.agent_path),
       });
     }
@@ -446,13 +451,23 @@ function nicknameFromAgentPath(agentPath: string | undefined): string | null {
   return segments.at(-1) ?? null;
 }
 
-function spawnAgentRole(rawArguments: string | undefined): string | null {
-  if (!rawArguments) return null;
+type SpawnAgentCall = Required<Pick<CodexSubagentSpawn, "role" | "prompt">>;
+
+const NO_SPAWN_CALL: SpawnAgentCall = { role: null, prompt: null };
+
+function spawnAgentCall(rawArguments: string | undefined): SpawnAgentCall {
+  if (!rawArguments) return NO_SPAWN_CALL;
   try {
-    const parsed = JSON.parse(rawArguments) as { agent_type?: string };
-    return parsed.agent_type ?? null;
+    const parsed = JSON.parse(rawArguments) as {
+      agent_type?: string;
+      message?: unknown;
+    };
+    return {
+      role: parsed.agent_type ?? null,
+      prompt: typeof parsed.message === "string" ? parsed.message : null,
+    };
   } catch {
-    return null;
+    return NO_SPAWN_CALL;
   }
 }
 

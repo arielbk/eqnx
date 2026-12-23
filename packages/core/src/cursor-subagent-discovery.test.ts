@@ -252,3 +252,32 @@ test("returns nothing when the parent has no subagents dir", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Cursor subagent lands on the task its prompt names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-cursor-subagents-"));
+  try {
+    const { parentTranscriptPath } = writeCursorFixture(join(dir, "projects"));
+    const store = openTraceStore(join(dir, "trace.sqlite"));
+    const parentTask = store.createTask("Parent task");
+    const named = store.createTask("Named task");
+    readAgentTranscriptMessages.mockImplementation((transcriptPath) =>
+      transcriptPath.includes(CHILD_WITH_RECORD)
+        ? [{ kind: "user", text: `Go\nEQNX task: ${named.slug}` }]
+        : [],
+    );
+    store.registerSession({
+      id: PARENT_CHAT,
+      transcriptPath: parentTranscriptPath,
+      tool: "cursor",
+    });
+    store.assignSession(PARENT_CHAT, parentTask.id);
+
+    discoverCursorSubagentSessions({ store, parentSessionId: PARENT_CHAT });
+
+    expect(store.getSession(CHILD_WITH_RECORD)?.taskId).toBe(named.id);
+    expect(store.getSession(CHILD_WITHOUT_RECORD)?.taskId).toBe(parentTask.id);
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
