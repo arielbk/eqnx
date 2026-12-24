@@ -17,3 +17,9 @@ is written in `site/links.ts` and in the head of `site/index.html`.
 
 Old board links on the apex (`/task/…`, `/tasks`, `/archived`) forward to
 `app.eqnx.ai` through `site/public/_redirects`.
+
+`/` sends a browser with the cookie `eqnx_app=1` to the app; `/home` always
+shows the page. The redirect is `site/edge/worker.ts`, which the site build
+writes to `dist-site/_worker.js`; `site/public/_routes.json` limits it to `/`.
+Don't add an `apps/web/functions` folder: the board deploys from the same
+directory and would ship it.
