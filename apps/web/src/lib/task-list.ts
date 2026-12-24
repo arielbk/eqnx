@@ -74,6 +74,21 @@ export function partitionPinned(tasks: TaskSummary[]): {
   return { pinned, rest };
 }
 
+/**
+ * The newest tasks, in order of activity. The open task keeps its place, so that
+ * switching never moves the rows. Too old for the list, it takes the last row.
+ */
+export function recentTasks(
+  sorted: TaskSummary[],
+  currentId: string | undefined,
+  limit: number,
+): TaskSummary[] {
+  const at = sorted.findIndex((task) => task.id === currentId);
+  return at < limit
+    ? sorted.slice(0, limit)
+    : [...sorted.slice(0, limit - 1), sorted[at]!];
+}
+
 /** Touched within the past week: such tasks get full rows, older ones compact. */
 export function isWithinWeek(task: TaskSummary, now: Date): boolean {
   return calendarDaysAgo(task.lastActivityAt, now) < 7;

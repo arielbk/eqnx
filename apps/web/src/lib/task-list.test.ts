@@ -8,6 +8,7 @@ import {
   groupByProject,
   groupByRecency,
   partitionPinned,
+  recentTasks,
   visibleTasks,
 } from "./task-list.ts";
 
@@ -339,5 +340,20 @@ describe("partitionPinned", () => {
     const { pinned, rest } = partitionPinned(tasks);
     expect(pinned).toEqual([]);
     expect(rest.map((t) => t.id)).toEqual(["archived-pinned"]);
+  });
+});
+
+describe("recentTasks", () => {
+  const sorted = ["a", "b", "c", "d"].map((id) => summary({ id }));
+  const ids = (currentId?: string) =>
+    recentTasks(sorted, currentId, 3).map((task) => task.id);
+
+  test("switching between listed tasks never moves the rows", () => {
+    for (const id of ["a", "b", "c", undefined, "pinned elsewhere"])
+      expect(ids(id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("an open task too old for the list takes the last row", () => {
+    expect(ids("d")).toEqual(["a", "b", "d"]);
   });
 });

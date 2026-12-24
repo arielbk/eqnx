@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { TaskSummary } from "@trace/core/browser";
 import { formatLaneTime } from "../format.ts";
 import { usePinTask, useUnpinTask } from "../lib/api.ts";
-import { partitionPinned, visibleTasks } from "../lib/task-list.ts";
+import { partitionPinned, recentTasks, visibleTasks } from "../lib/task-list.ts";
 import type { usePanel } from "../lib/motion.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { SIDEBAR_ID, type SidebarState } from "../lib/use-sidebar.ts";
@@ -79,14 +79,7 @@ export function Sidebar({
 
   const active = visibleTasks(tasks);
   const { pinned, rest } = partitionPinned(active);
-  // The task on screen leads the recent list, right below the pins.
-  const recent =
-    current && !pinned.some((task) => task.id === current.id) ? [current] : [];
-  recent.push(
-    ...rest
-      .filter((task) => task.id !== current?.id)
-      .slice(0, recentLimit - recent.length),
-  );
+  const recent = recentTasks(rest, current?.id, recentLimit);
 
   function row(task: TaskSummary) {
     const isPinned = task.pinnedAt !== null;
