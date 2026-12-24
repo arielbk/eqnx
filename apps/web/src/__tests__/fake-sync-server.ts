@@ -55,6 +55,10 @@ export class FakeSyncServer {
       scopes: ["tasks:read", "tasks:write"],
     },
   ];
+  /** Laid over every task's timeline. */
+  timeline: Partial<TaskTimeline> = {};
+  /** Off for a server that doesn't say whose answer it is. */
+  namesAccount = true;
   /** Paths whose answers wait until released. */
   readonly held = new Map<string, Promise<void>>();
 
@@ -62,7 +66,12 @@ export class FakeSyncServer {
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = new URL(String(input));
       const account = this.account;
-      const answer = this.#answer(url, init, account);
+      const answer = this.#answer(url, init, account).then((response) => {
+        if (this.namesAccount && account && response.ok) {
+          response.headers.set("X-Eqnx-Account", account);
+        }
+        return response;
+      });
       const held = this.held.get(url.pathname);
       if (held) {
         await Promise.race([
@@ -153,6 +162,7 @@ export class FakeSyncServer {
         ],
         tokenTotals,
         lastActivityAt: task.lastActivityAt,
+        ...this.timeline,
       };
       return Response.json(timeline);
     }

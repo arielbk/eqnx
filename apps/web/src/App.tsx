@@ -19,6 +19,7 @@ import {
 import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
+import { byActivityDesc, visibleTasks } from "./lib/task-list.ts";
 import { usePanel, usePanelPace } from "./lib/motion.ts";
 import {
   useDesktopRail,
@@ -28,6 +29,7 @@ import {
 import { useDocList, useSidebar } from "./lib/use-sidebar.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import "./components/panels.css";
+import { TaskShelf } from "./components/TaskShelf.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import { CloudGate } from "./components/CloudGate.tsx";
 import { ConnectedAppsPage } from "./pages/ConnectedAppsPage.tsx";
@@ -82,15 +84,21 @@ function Board() {
 
   if (pathname === "/") {
     // Existing bookmarks like /?project=web still open the filtered directory.
-    const savedId = taskDetails && !search ? readPreference(storageKey) : null;
-    if (savedId && tasksQuery.isPending) {
+    const resumes = taskDetails && !search;
+    const savedId = resumes ? readPreference(storageKey) : null;
+    // A phone always opens on a task, with the list a swipe away.
+    const phone = resumes && !desktop;
+    if ((savedId || phone) && tasksQuery.isPending) {
       return (
         <p role="status" className="p-6 text-text-muted">
           Loading tasks…
         </p>
       );
     }
-    const saved = tasks.find((task) => task.id === savedId && !task.archivedAt);
+    const openTasks = visibleTasks(tasks);
+    const saved =
+      openTasks.find((task) => task.id === savedId) ??
+      (phone ? openTasks.sort(byActivityDesc)[0] : undefined);
     return (
       <Navigate
         to={
@@ -153,6 +161,9 @@ function Board() {
             <Route path="*" element={<Navigate to="/tasks" replace />} />
           </Routes>
         </div>
+        {!desktop && taskDetails && taskRef && tasks.length > 0 && (
+          <TaskShelf tasks={tasks} currentId={current?.id} />
+        )}
       </div>
     </>
   );

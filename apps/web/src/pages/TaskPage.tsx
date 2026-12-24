@@ -5,7 +5,7 @@ import {
   useState,
   type MouseEvent,
 } from "react";
-import { ArrowLeft, Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Drawer } from "vaul";
 import type { ParsedStateMd } from "@trace/core";
@@ -20,6 +20,8 @@ import {
   type TokenTotals,
 } from "@trace/core/browser";
 import { AppHeader } from "../components/AppHeader.tsx";
+import { ConflictNote } from "../components/ConflictNote.tsx";
+import { PhoneTask } from "../components/PhoneTask.tsx";
 import {
   LatestDocs,
   countNewerDocs,
@@ -32,7 +34,12 @@ import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
 import { DocViewer } from "../components/DocViewer.tsx";
 import { DocList } from "../components/DocList.tsx";
-import { layoutHeight, useExit, usePanel, useSlideOnShift } from "../lib/motion.ts";
+import {
+  layoutHeight,
+  useExit,
+  usePanel,
+  useSlideOnShift,
+} from "../lib/motion.ts";
 import {
   useDesktopRail,
   useDocLayout,
@@ -63,14 +70,12 @@ import {
   useTaskTimeline,
   useUnarchiveTask,
   useDismissArchiveSuggestion,
+  usePinTask,
+  useUnpinTask,
 } from "../lib/api.ts";
 import { resolveTaskDocLink } from "../lib/doc-link-resolver.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
-import {
-  foldedListHeight,
-  unfoldFade,
-  useUnfold,
-} from "../lib/use-unfold.ts";
+import { foldedListHeight, unfoldFade, useUnfold } from "../lib/use-unfold.ts";
 
 export function TaskPage({
   docListOpen = true,
@@ -85,6 +90,17 @@ export function TaskPage({
   const archiveMutation = useArchiveTask();
   const unarchiveMutation = useUnarchiveTask();
   const dismissSuggestionMutation = useDismissArchiveSuggestion();
+  const pinMutation = usePinTask();
+  const unpinMutation = useUnpinTask();
+  const changes = [
+    archiveMutation,
+    unarchiveMutation,
+    pinMutation,
+    unpinMutation,
+  ];
+  const latestChange = changes.reduce((latest, change) =>
+    change.submittedAt > latest.submittedAt ? change : latest,
+  );
 
   const reveal = useSkeletonReveal(!query.isLoading);
 
@@ -112,6 +128,12 @@ export function TaskPage({
           }
           onArchive={() => archiveMutation.mutate(id)}
           onUnarchive={() => unarchiveMutation.mutate(id)}
+          onTogglePin={() =>
+            (data.task.pinnedAt === null ? pinMutation : unpinMutation).mutate(
+              id,
+            )
+          }
+          changeFailed={latestChange.isError}
           onDismissArchiveSuggestion={() =>
             dismissSuggestionMutation.mutate(id)
           }
@@ -269,6 +291,8 @@ export function TaskTimelineView({
   onCloseDoc,
   onArchive,
   onUnarchive,
+  onTogglePin,
+  changeFailed = false,
   onDismissArchiveSuggestion,
   docListOpen = true,
   sidebarPinned = false,
@@ -285,6 +309,9 @@ export function TaskTimelineView({
   onCloseDoc?: () => void;
   onArchive?: () => void | Promise<void>;
   onUnarchive?: () => void | Promise<void>;
+  onTogglePin?: () => void;
+  /** The last pin or archive didn’t reach the store. */
+  changeFailed?: boolean;
   onDismissArchiveSuggestion?: () => void | Promise<void>;
 }) {
   const source = useTraceDataSource();
@@ -307,7 +334,8 @@ export function TaskTimelineView({
   useEffect(() => {
     if (selectedDocPath !== null) {
       closedDocRef.current = selectedDocPath;
-      if (layout !== "split" && !compact) document.documentElement.scrollTop = 0;
+      if (layout !== "split" && !compact)
+        document.documentElement.scrollTop = 0;
       return;
     }
     // The drawer holds focus until it is gone, so it does this itself.
@@ -394,11 +422,7 @@ export function TaskTimelineView({
   const readingColumn = useRef<HTMLDivElement>(null);
   const docPane = useRef<HTMLDivElement>(null);
   const wide = useWideSidebar();
-  useSlideOnShift(
-    taskColumn,
-    `${split},${sidebarPinned}`,
-    `${layout},${wide}`,
-  );
+  useSlideOnShift(taskColumn, `${split},${sidebarPinned}`, `${layout},${wide}`);
   useSlideOnShift(readingColumn, `${showList}`, layout);
   // Each doc starts at the top of the pane.
   useLayoutEffect(() => {
@@ -447,23 +471,38 @@ export function TaskTimelineView({
       ref={taskColumn}
       className="@container mx-auto w-full max-w-[972px] min-w-0 self-start"
     >
-        <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
-          <div className="md:hidden">
-            <AppHeader
-              project={timeline.task.projectSlug}
-              projectHref={projectHref}
-              context={timeline.task.slug}
-              bordered={false}
+      <div className="flex flex-col gap-8 px-5 pb-32 md:gap-10 md:pb-18 md:px-14 md:pt-12">
+        <div className="-mb-4 md:hidden">
+          <AppHeader
+            project={timeline.task.projectSlug}
+            projectHref={projectHref}
+            bordered={false}
+            freshnessOnFailure
+          />
+        </div>
+        <div>
+          {compact ? (
+            <PhoneTask
+              timeline={timeline}
+              now={now}
+              menu={
+                source.capabilities.taskMutations && (
+                  <TaskActionsMenu
+                    taskRef={timeline.task.slug}
+                    timeline={timeline}
+                    isArchived={isArchived}
+                    onArchive={onArchive}
+                    onUnarchive={onUnarchive}
+                    pinned={timeline.task.pinnedAt !== null}
+                    onTogglePin={onTogglePin}
+                    className="-my-[11px] -mr-3 size-11 shrink-0 border-transparent bg-transparent"
+                  />
+                )
+              }
+              note={<ConflictNote timeline={timeline} />}
+              onDocLinkClick={navigateStateDocLink}
             />
-            <Link
-              to={projectsRoute}
-              className="inline-flex items-center gap-1.5 font-mono text-crumb text-text-muted no-underline hover:text-accent"
-            >
-              <ArrowLeft size={13} aria-hidden="true" />
-              {isArchived ? "Archived" : "All tasks"}
-            </Link>
-          </div>
-          <div>
+          ) : (
             <TaskHeader
               timeline={timeline}
               now={now}
@@ -471,26 +510,33 @@ export function TaskTimelineView({
               onArchive={onArchive}
               onUnarchive={onUnarchive}
             />
-            {source.capabilities.archiveSuggestions &&
-            onArchive &&
-            onDismissArchiveSuggestion ? (
-              <Fold
-                open={Boolean(timeline.archiveSuggested) && !isArchived}
-                leaveOnly
-              >
-                <ArchiveSuggestionCallout
-                  onArchive={() =>
-                    void Promise.resolve(onArchive()).catch(() => {})
-                  }
-                  onDismiss={() =>
-                    void Promise.resolve(onDismissArchiveSuggestion()).catch(
-                      () => {},
-                    )
-                  }
-                />
-              </Fold>
-            ) : null}
-          </div>
+          )}
+          {changeFailed && (
+            <p role="alert" className="m-0 mt-4 text-[13px]/5 text-danger">
+              Couldn’t save that change. Try again.
+            </p>
+          )}
+          {source.capabilities.archiveSuggestions &&
+          onArchive &&
+          onDismissArchiveSuggestion ? (
+            <Fold
+              open={Boolean(timeline.archiveSuggested) && !isArchived}
+              leaveOnly
+            >
+              <ArchiveSuggestionCallout
+                onArchive={() =>
+                  void Promise.resolve(onArchive()).catch(() => {})
+                }
+                onDismiss={() =>
+                  void Promise.resolve(onDismissArchiveSuggestion()).catch(
+                    () => {},
+                  )
+                }
+              />
+            </Fold>
+          ) : null}
+        </div>
+        {!compact && (
           <LeftOffPanel
             task={timeline.task}
             sessionCount={sessionCount}
@@ -503,15 +549,17 @@ export function TaskTimelineView({
             now={now}
             onDocLinkClick={navigateStateDocLink}
           />
-          <LatestDocs
-            timeline={timeline}
-            now={now}
-            selectedPath={selectedDocPath}
-            onOpenDoc={(_, path) => openDoc(path)}
-          />
-          {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
-          <TaskUsage timeline={timeline} />
-        </div>
+        )}
+        {!compact && <ConflictNote timeline={timeline} />}
+        <LatestDocs
+          timeline={timeline}
+          now={now}
+          selectedPath={selectedDocPath}
+          onOpenDoc={(_, path) => openDoc(path)}
+        />
+        {sessionCount > 0 && <SessionsSection sessions={sessions} now={now} />}
+        <TaskUsage timeline={timeline} />
+      </div>
     </div>
   );
 
@@ -733,8 +781,10 @@ function SessionRow({
       ? resumeCommand(session)
       : null;
   const costUsd = sessionCostUsd(session);
-  const { cacheReadInputTokens: cacheRead, cacheCreationInputTokens: cacheWritten } =
-    session.tokenTotals;
+  const {
+    cacheReadInputTokens: cacheRead,
+    cacheCreationInputTokens: cacheWritten,
+  } = session.tokenTotals;
 
   return (
     <li
@@ -867,7 +917,12 @@ function SessionRow({
                       ? [["Subagents", fanOutLabel(children)] as const]
                       : []),
                     ...(cacheRead > 0
-                      ? [["Cache read", formatTokensCompact(cacheRead)] as const]
+                      ? [
+                          [
+                            "Cache read",
+                            formatTokensCompact(cacheRead),
+                          ] as const,
+                        ]
                       : []),
                     ...(cacheWritten > 0
                       ? [

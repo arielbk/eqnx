@@ -350,6 +350,7 @@ export function TaskList({
   onDismissArchiveSuggestion,
   readOnly = false,
   linkToDetail = true,
+  currentId,
   className,
 }: {
   tasks: TaskSummary[];
@@ -363,6 +364,8 @@ export function TaskList({
   onDismissArchiveSuggestion?: (task: TaskSummary) => void | Promise<void>;
   readOnly?: boolean;
   linkToDetail?: boolean;
+  /** The task already open behind the list. */
+  currentId?: string;
   className?: string;
 }) {
   const now = new Date();
@@ -393,6 +396,7 @@ export function TaskList({
           readOnly ? undefined : onDismissArchiveSuggestion
         }
         linkToDetail={linkToDetail}
+        current={task.id === currentId}
         {...layout}
       />
     );
@@ -423,12 +427,15 @@ export function TaskList({
                 </span>
               </div>
               <span
-                className="task-list-project-tokens w-lane-tokens flex-shrink-0 text-right font-mono text-meta tabular-nums text-subtle"
+                className="task-list-project-tokens max-md:hidden w-lane-tokens flex-shrink-0 text-right font-mono text-meta tabular-nums text-subtle"
                 title="Total tokens (input + output)"
               >
                 {formatLaneTokens(group.freshTokens)}
               </span>
-              <span className="w-lane-time flex-shrink-0" aria-hidden="true" />
+              <span
+                className="w-lane-time flex-shrink-0 max-md:hidden"
+                aria-hidden="true"
+              />
             </div>
           </GroupHead>
           <ul className="flex flex-col m-0 p-0 list-none">

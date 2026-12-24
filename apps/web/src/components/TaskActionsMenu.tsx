@@ -11,9 +11,11 @@ import {
   ArchiveIcon,
   DownloadIcon,
   MoreIcon,
+  PinIcon,
   SuccessCheckIcon,
   TranscriptIcon,
   UnarchiveIcon,
+  UnpinIcon,
 } from "./icons.tsx";
 import { ConfirmationDialog } from "./ui/ConfirmationDialog.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
@@ -49,6 +51,8 @@ export function TaskActionsMenu({
   isArchived,
   onArchive,
   onUnarchive,
+  pinned = false,
+  onTogglePin,
   className,
 }: {
   taskRef: string;
@@ -56,6 +60,9 @@ export function TaskActionsMenu({
   isArchived: boolean;
   onArchive?: () => void | Promise<void>;
   onUnarchive?: () => void | Promise<void>;
+  pinned?: boolean;
+  /** Given where the task list has no room for the control itself. */
+  onTogglePin?: () => void;
   className?: string;
 }) {
   const source = useTraceDataSource();
@@ -204,17 +211,41 @@ export function TaskActionsMenu({
                   </button>
                 </>
               ) : null}
+              {canExport && (archiveAction || onTogglePin) ? (
+                <div
+                  className="my-1.5 h-px bg-border-subtle"
+                  role="separator"
+                />
+              ) : null}
+              {onTogglePin && !isArchived ? (
+                <button
+                  type="button"
+                  className={cn(
+                    MENU_ITEM,
+                    "items-center py-1.5 max-md:min-h-11",
+                  )}
+                  aria-label={pinned ? "Unpin task" : "Pin task"}
+                  onClick={() => {
+                    onTogglePin();
+                    close();
+                  }}
+                >
+                  <span className="inline-flex size-4 shrink-0 items-center justify-center text-text-muted">
+                    {pinned ? <UnpinIcon size={13} /> : <PinIcon size={13} />}
+                  </span>
+                  <span className="text-sm font-semibold">
+                    {pinned ? "Unpin" : "Pin"}
+                  </span>
+                </button>
+              ) : null}
               {archiveAction ? (
                 <>
-                  {canExport ? (
-                    <div
-                      className="my-1.5 h-px bg-border-subtle"
-                      role="separator"
-                    />
-                  ) : null}
                   <button
                     type="button"
-                    className={cn(MENU_ITEM, "items-center py-1.5")}
+                    className={cn(
+                      MENU_ITEM,
+                      "items-center py-1.5 max-md:min-h-11",
+                    )}
                     aria-label={isArchived ? "Unarchive task" : "Archive task"}
                     onClick={() => {
                       void Promise.resolve(archiveAction());
@@ -241,7 +272,9 @@ export function TaskActionsMenu({
 
       <ConfirmationDialog
         open={confirmation.open}
-        onOpenChange={(open) => setConfirmation((value) => ({ ...value, open }))}
+        onOpenChange={(open) =>
+          setConfirmation((value) => ({ ...value, open }))
+        }
         title={
           hasMissingDocs
             ? `Export ${docs.length - missingDocs.length} of ${docs.length} listed docs?`
@@ -273,7 +306,9 @@ export function TaskActionsMenu({
             ) : null}
             {confirmingTranscripts ? (
               <span>
-                {hasMissingDocs ? "This export includes unredacted transcripts. " : ""}
+                {hasMissingDocs
+                  ? "This export includes unredacted transcripts. "
+                  : ""}
                 {TRANSCRIPT_EXPORT_WARNING}
               </span>
             ) : null}

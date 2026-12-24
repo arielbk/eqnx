@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { countNewerDocs, LatestDocs } from "./LatestDocs.tsx";
 
 type DocItem = Extract<TaskTimelineItem, { type: "doc" }>;
@@ -58,7 +58,19 @@ function timeline(items: TaskTimelineItem[]): TaskTimeline {
   };
 }
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("min-width"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 test("Latest docs uses file updates for recency and freshness, keeping older responses compatible", async () => {
   const updated = documentItem(

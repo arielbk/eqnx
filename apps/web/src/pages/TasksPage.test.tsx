@@ -26,6 +26,11 @@ import {
   ARCHIVE_SUCCESS_HOLD_MS,
 } from "../components/TaskRow.tsx";
 
+let phone = false;
+afterEach(() => {
+  phone = false;
+});
+
 beforeAll(() => {
   Object.defineProperty(navigator, "clipboard", {
     value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -35,7 +40,8 @@ beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
+      // A desktop too narrow for the sidebar or a second pane.
+      matches: !phone && query.includes("min-width: 768px"),
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -426,6 +432,7 @@ describe("TasksPage", () => {
   });
 
   test("carries the global account control in its header", async () => {
+    phone = true;
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((url: string) =>

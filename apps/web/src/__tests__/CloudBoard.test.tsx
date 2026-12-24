@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App.tsx";
@@ -89,8 +90,14 @@ test("signed out, it offers to sign in and come back to the same page", async ()
 test("an account without access is told that local use still works", async () => {
   server.open = false;
   openBoard();
-  expect(await screen.findByText("Not open yet")).toBeVisible();
+  expect(
+    await screen.findByRole("heading", { name: "EQNX Cloud isn’t open yet" }),
+  ).toBeVisible();
   expect(screen.getByText(/still works on your computer/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Use another account" }),
+  ).toBeVisible();
+  expect(screen.queryByText(/npm install/)).toBeNull();
   expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
 });
 
@@ -185,7 +192,7 @@ test("another account replaces the first without a trace of it", async () => {
 
   expect(await screen.findByText("Bob task")).toBeVisible();
   expect(screen.queryByText("Ada task")).toBeNull();
-  expect(window.location.pathname).toBe("/tasks");
+  expect(window.location.pathname).toBe("/task/bob-task");
   expect(signedIn(session).source.key).not.toBe(ada.source.key);
   expect(ada.queryClient.getQueryCache().getAll()).toEqual([]);
   expect(savedKeys().filter((key) => key.endsWith(":ada"))).toEqual([]);
@@ -274,17 +281,21 @@ test("it offers archive and pin, but nothing that needs this machine", async () 
   const { session } = openBoard();
   await screen.findByText("Ada task");
   expect(screen.queryByText("Looks done")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Pin Ada task" }));
-  expect(
-    await screen.findByRole("button", { name: "Unpin Ada task" }),
-  ).toBeVisible();
-
   fireEvent.click(screen.getByRole("link", { name: "Ada task" }));
-  fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+  const openActions = async () =>
+    fireEvent.click(
+      await screen.findByRole("button", { name: "More actions" }),
+    );
+  await openActions();
+  fireEvent.click(await screen.findByRole("button", { name: "Pin task" }));
+  await waitFor(() => expect(server.tasks.ada![0]!.pinnedAt).not.toBeNull());
+  await openActions();
   expect(
-    await screen.findByRole("button", { name: "Archive task" }),
+    await screen.findByRole("button", { name: "Unpin task" }),
   ).toBeVisible();
   expect(screen.queryByText("Export task")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Archive task" }));
+  expect(await screen.findByText(/^Archived/)).toBeVisible();
 
   const { source } = signedIn(session);
   for (const path of [
@@ -363,4 +374,137 @@ test("connected apps are listed in plain words and can be disconnected", async (
   fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
   expect(await screen.findByText("No apps are connected.")).toBeVisible();
   expect(server.calls("/api/connected-apps/app-1/disconnect")).toBe(1);
+});
+
+test("an answer named for another account is dropped, even before the session is asked", async () => {
+  const { session } = openBoard();
+  await screen.findByText("Ada task");
+  const { source } = signedIn(session);
+  const asked = server.calls("/api/me");
+  await source.request("/api/tasks");
+  expect(server.calls("/api/me")).toBe(asked);
+
+  // Answered as Bob, though the session is Ada's again by the time it is asked.
+  server.account = "bob";
+  const release = server.hold("/api/tasks");
+  const answer = expect(source.request("/api/tasks")).rejects.toThrow(
+    "The signed-in account changed",
+  );
+  server.account = "ada";
+  release();
+  await answer;
+  expect(signedIn(session).user.id).toBe("ada");
+});
+
+test("a server that names no account is still checked against the session", async () => {
+  server.namesAccount = false;
+  const { session } = openBoard();
+  await screen.findByText("Ada task");
+  const { source } = signedIn(session);
+  server.account = "bob";
+  await expect(source.request("/api/tasks")).rejects.toThrow(
+    "The signed-in account changed",
+  );
+});
+
+test.each([
+  ["the last task", "id-older", "/task/older"],
+  [
+    "the most recent open task once the last is archived",
+    "id-done",
+    "/task/newer",
+  ],
+  ["the most recent open task once the last is gone", "id-gone", "/task/newer"],
+])("on a phone the app opens on %s", async (_, saved, path) => {
+  server.tasks.ada = [
+    cloudTask("Older"),
+    cloudTask("Newer", { lastActivityAt: "2026-12-03T00:00:00.000Z" }),
+    cloudTask("Done", {
+      lastActivityAt: "2026-12-04T00:00:00.000Z",
+      archivedAt: "2026-12-04T00:00:00.000Z",
+    }),
+  ];
+  localStorage.setItem(`eqnx.lastTask:cloud:${ORIGIN}:ada`, saved);
+  openBoard("/");
+  await waitFor(() => expect(window.location.pathname).toBe(path));
+});
+
+test("with no tasks a phone opens on the empty list", async () => {
+  server.tasks.ada = [];
+  openBoard("/");
+  expect(await screen.findByText("No tasks yet")).toBeVisible();
+  expect(window.location.pathname).toBe("/tasks");
+});
+
+test("a phone leads with the state, then the next step, then docs", async () => {
+  server.timeline = {
+    state: {
+      summary: "Downloads stop when the phone locks.",
+      currentState: ["<p>Detail</p>"],
+      nextStep: "<p>Pick a limit</p>",
+      decisions: [],
+      openQuestions: [],
+    },
+    stateUpdatedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+    stateAuthor: { tool: "claude" },
+  };
+  openBoard("/task/ada-task");
+  const state = await screen.findByRole("heading", {
+    name: "Downloads stop when the phone locks.",
+  });
+  expect(screen.getByText("Saved from Claude 4 minutes ago")).toBeVisible();
+  const next = screen.getByText("Pick a limit");
+  const docs = screen.getByRole("heading", { name: "Docs" });
+  const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(state.compareDocumentPosition(next) & follows).toBeTruthy();
+  expect(next.compareDocumentPosition(docs) & follows).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /re-enter/i })).toBeNull();
+});
+
+test("a phone lists the other tasks in a sheet, and choosing one closes it", async () => {
+  server.tasks.ada = [cloudTask("Ada task"), cloudTask("Second task")];
+  openBoard("/task/ada-task");
+  fireEvent.click(await screen.findByRole("button", { name: /All tasks/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Tasks" }));
+  expect(sheet.getByText("You’re here")).toBeVisible();
+  expect(
+    sheet.queryByRole("button", { name: /pin|archive|re-enter/i }),
+  ).toBeNull();
+
+  fireEvent.click(sheet.getByRole("link", { name: "Second task" }));
+  expect(window.location.pathname).toBe("/task/second-task");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Tasks" })).toBeNull(),
+  );
+});
+
+test("a doc with two versions is marked, with a prompt to combine them", async () => {
+  const doc = (path: string, conflictedAt: string | null) => ({
+    type: "doc" as const,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    doc: {
+      taskId: "id-ada-task",
+      path,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      conflictedAt,
+    },
+    sizeBytes: 12,
+  });
+  server.timeline = {
+    items: [doc("limits.md", "2026-12-02T00:00:00.000Z"), doc("plan.md", null)],
+  };
+  openBoard("/task/ada-task");
+  expect(await screen.findByText("limits.md has two versions.")).toBeVisible();
+  expect(screen.getAllByText("2 versions")).toHaveLength(1);
+  expect(
+    screen.getByRole("button", { name: "Copy a prompt for your agent" }),
+  ).toHaveAttribute("title", expect.stringContaining("limits.md"));
+});
+
+test("an archive that didn't reach the server says so", async () => {
+  openBoard("/task/ada-task");
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+  server.failure = "broken";
+  fireEvent.click(await screen.findByRole("button", { name: "Archive task" }));
+  expect(await screen.findByText(/Couldn’t save that change/)).toBeVisible();
 });

@@ -51,11 +51,17 @@ function routedFetch(
   });
 }
 
+let phone = false;
+afterEach(() => {
+  phone = false;
+});
+
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
+      // A desktop too narrow for the sidebar or a second pane.
+      matches: !phone && query.includes("min-width: 768px"),
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -1546,16 +1552,6 @@ test("TaskTimelineView header shows breadcrumb with task slug, not raw title", (
   expect(html).toContain("usable-v1");
 });
 
-test("TaskTimelineView header shows All tasks back link", () => {
-  const timeline = baseTimeline();
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <TaskTimelineView timeline={timeline} />
-    </MemoryRouter>,
-  );
-  expect(html).toContain("All tasks");
-});
-
 test("TaskTimelineView header shows Last active timestamp", () => {
   const now = new Date("2026-05-29T00:10:00.000Z");
   const timeline = baseTimeline();
@@ -2228,7 +2224,7 @@ test("closing the doc returns focus to the timeline row", async () => {
   fireEvent.click(screen.getByRole("button", { name: "View plan.md" }));
   await screen.findByRole("heading", { name: "Plan" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "View plan.md" })).toHaveFocus(),
@@ -2357,6 +2353,7 @@ describe("TaskPage", () => {
   });
 
   test("carries the same global account control as the task list", async () => {
+    phone = true;
     const timeline = makeTimeline("my-task");
     vi.stubGlobal(
       "fetch",
@@ -2440,7 +2437,7 @@ describe("TaskPage", () => {
     );
 
     expect(
-      await screen.findByRole("button", { name: "Close" }),
+      await screen.findByRole("button", { name: "Back to task" }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: "Plan" }),
@@ -2498,7 +2495,7 @@ describe("TaskPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Task not found.")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to task" }));
 
     await waitFor(() => {
       expect(

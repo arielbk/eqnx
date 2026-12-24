@@ -12,6 +12,7 @@ import {
 } from "./icons.tsx";
 import "./TaskRow.css";
 import { motionMs, useExit } from "../lib/motion.ts";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { cn } from "../lib/utils.ts";
 import {
   formatExactTime,
@@ -30,6 +31,106 @@ export const ARCHIVE_EXIT_MS = 350;
 export const ARCHIVE_SUCCESS_HOLD_MS = ARCHIVE_SETTLE_MS - ARCHIVE_EXIT_MS;
 
 export function TaskRow({
+  current,
+  ...props
+}: Parameters<typeof DesktopTaskRow>[0] & {
+  /** It is the task already open behind the list. */
+  current?: boolean;
+}) {
+  return useDesktopRail() ? (
+    <DesktopTaskRow {...props} />
+  ) : (
+    <PhoneTaskRow {...props} current={current} />
+  );
+}
+
+/**
+ * A phone has no hover to tuck actions behind, so the row is only a way in;
+ * pinning and archiving wait in the task's own menu.
+ */
+function PhoneTaskRow({
+  task,
+  linkToDetail = true,
+  compact = false,
+  showProject = true,
+  showPinnedTag = false,
+  current = false,
+}: Pick<
+  Parameters<typeof DesktopTaskRow>[0],
+  "task" | "linkToDetail" | "compact" | "showProject" | "showPinnedTag"
+> & { current?: boolean }) {
+  const untitled = isUntitled(task.title);
+  const title = untitled ? "Untitled task" : task.title;
+  const shownAt = task.archivedAt ?? task.lastActivityAt;
+  const subtitle = current
+    ? "You’re here"
+    : compact || untitled
+      ? null
+      : task.nextStep?.trim() || task.description;
+  // Grouped by project, only the merged group leaves a row's project unsaid.
+  const project = showPinnedTag && showProject ? task.projectSlug : null;
+  const titleClass = cn(
+    "line-clamp-3 wrap-anywhere no-underline",
+    untitled && "font-normal text-text-muted italic",
+  );
+  return (
+    <li
+      className="task-row relative flex items-start gap-4 border-t border-line py-3"
+      data-shift-key={task.id}
+      aria-current={current ? "page" : undefined}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span
+          className={cn(
+            "text-[16px]/[22px]",
+            current
+              ? "font-semibold text-heading"
+              : compact
+                ? "text-secondary"
+                : "font-medium text-text",
+          )}
+        >
+          {linkToDetail ? (
+            // The whole row is the target.
+            <Link
+              to={`/task/${encodeURIComponent(task.slug)}`}
+              className={cn(
+                titleClass,
+                "text-inherit after:absolute after:-inset-x-3 after:inset-y-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent",
+              )}
+            >
+              {title}
+            </Link>
+          ) : (
+            <span className={titleClass}>{title}</span>
+          )}
+        </span>
+        {subtitle ? (
+          <span className="truncate text-[14px]/5 text-text-muted">
+            {subtitle}
+          </span>
+        ) : null}
+        {project || (showPinnedTag && task.pinnedAt !== null) ? (
+          <span className="flex min-w-0 gap-2 font-mono text-[12px]/5 text-text-muted">
+            {project ? <span className="truncate">{project}</span> : null}
+            {showPinnedTag && task.pinnedAt !== null ? (
+              <span className="shrink-0 text-highlight">pinned</span>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+      <time
+        dateTime={shownAt}
+        title={`${task.archivedAt ? "Archived" : "Last active"} ${formatExactTime(shownAt)}`}
+        className="shrink-0 font-mono text-[12px]/[22px] text-text-muted"
+      >
+        {formatLaneTime(shownAt)}
+      </time>
+    </li>
+  );
+}
+
+function DesktopTaskRow({
   task,
   onArchive,
   onUnarchive,

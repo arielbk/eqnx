@@ -5,19 +5,21 @@ import {
   ActionRow,
   ConnectIntro,
   ConnectShell,
-  TerminalBlock,
   TextAction,
 } from "./ConnectViews.tsx";
 import { StepFade } from "./ui/StepFade.tsx";
 
 const QUIET_LINK =
-  "inline-flex min-h-11 items-center text-[13px]/4 text-text-muted no-underline hover:text-heading hover:underline";
+  "inline-flex min-h-11 items-center text-[13px]/4 no-underline hover:underline";
 
 function AboutLink() {
   return (
-    <a className={QUIET_LINK} href={ABOUT_URL}>
-      About EQNX
-    </a>
+    // Links take the colour around them.
+    <span className="text-text-muted">
+      <a className={QUIET_LINK} href={ABOUT_URL}>
+        About EQNX
+      </a>
+    </span>
   );
 }
 
@@ -74,12 +76,8 @@ function NotOpen({ session }: { session: CloudSession }) {
   return (
     <>
       <ConnectIntro
-        eyebrow="Not open yet"
-        title="Your account doesn’t have access yet."
-        description="Nothing is broken: signing in worked, but this site isn’t open to everyone. EQNX still works on your computer without an account, and your tasks stay there."
-      />
-      <TerminalBlock
-        commands={["npm install -g @eqnx/cli", "eqnx setup", "eqnx board"]}
+        title="EQNX Cloud isn’t open yet"
+        description="Your account isn’t on the list. EQNX still works on your computer without an account."
       />
       <ActionRow>
         <TextAction

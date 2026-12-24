@@ -25,7 +25,12 @@ function readFreshness(client: QueryClient): string {
 }
 
 /** How long ago the page was read from the sync server. Nothing on a local board. */
-export function CloudFreshness() {
+export function CloudFreshness({
+  failuresOnly = false,
+}: {
+  /** Where the page already says how old what it shows is. */
+  failuresOnly?: boolean;
+}) {
   const account = useCloudAccount();
   const client = useQueryClient();
   const subscribe = useCallback(
@@ -44,6 +49,7 @@ export function CloudFreshness() {
   }, []);
 
   if (!account || (updatedAt === "0" && !failed)) return null;
+  if (failuresOnly && !failed) return null;
   const iso = new Date(Number(updatedAt)).toISOString();
   return (
     <p

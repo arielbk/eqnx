@@ -10,6 +10,7 @@ export function AppHeader({
   context,
   bordered = true,
   aside,
+  freshnessOnFailure = false,
 }: {
   project?: string;
   projectHref?: string;
@@ -17,6 +18,8 @@ export function AppHeader({
   bordered?: boolean;
   /** Optional content pinned to the right of the header. */
   aside?: ReactNode;
+  /** Mention the last refresh only once one has failed. */
+  freshnessOnFailure?: boolean;
 }) {
   // The desktop rail owns navigation and account controls at wider sizes.
   if (useDesktopRail()) return null;
@@ -42,12 +45,14 @@ export function AppHeader({
               {projectHref ? (
                 <Link
                   to={projectHref}
-                  className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted no-underline hover:text-accent"
+                  className={`min-w-0 ${context ? "max-w-[40%]" : ""} truncate font-mono text-crumb text-text-muted no-underline hover:text-accent`}
                 >
                   {project}
                 </Link>
               ) : (
-                <span className="min-w-0 max-w-[40%] truncate font-mono text-crumb text-text-muted">
+                <span
+                  className={`min-w-0 ${context ? "max-w-[40%]" : ""} truncate font-mono text-crumb text-text-muted`}
+                >
                   {project}
                 </span>
               )}
@@ -72,7 +77,7 @@ export function AppHeader({
         </div>
       </header>
       <div className="pb-3 empty:hidden">
-        <CloudFreshness />
+        <CloudFreshness failuresOnly={freshnessOnFailure} />
       </div>
     </>
   );

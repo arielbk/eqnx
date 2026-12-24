@@ -3,16 +3,14 @@ import { useId, useState } from "react";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
 import {
   formatBytes,
+  formatLaneTime,
   formatRelativeTime,
   resolveDocDisplayTitle,
   truncatePath,
 } from "../format.ts";
-import {
-  foldedListHeight,
-  unfoldFade,
-  useUnfold,
-} from "../lib/use-unfold.ts";
+import { foldedListHeight, unfoldFade, useUnfold } from "../lib/use-unfold.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { cn } from "../lib/utils.ts";
 import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
@@ -26,6 +24,7 @@ type DocsProps = {
 };
 
 const LATEST_DOC_LIMIT = 5;
+const PHONE_DOC_LIMIT = 3;
 const DOC_DATE = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -43,6 +42,14 @@ export function isDocNewer(item: DocItem, stateUpdatedAt?: string): boolean {
     !isDocUnavailable(item) &&
     Date.parse(item.modifiedAt) > Date.parse(stateUpdatedAt),
   );
+}
+
+/**
+ * Two versions of it are being kept, because it changed in two places at once.
+ * Only the sync server says so.
+ */
+export function isDocConflicted({ doc }: DocItem): boolean {
+  return Boolean((doc as { conflictedAt?: string | null }).conflictedAt);
 }
 
 export function countNewerDocs(timeline: TaskTimeline): number {
@@ -76,13 +83,15 @@ export function LatestDocs({
     foldedListHeight,
   );
   const { remote } = useTraceDataSource();
+  const desktop = useDesktopRail();
   const docs = sortDocs(timeline);
   if (docs.length === 0) return null;
 
   const missing = remote ? 0 : docs.filter(isDocUnavailable).length;
   const newer = countNewerDocs(timeline);
+  const limit = desktop ? LATEST_DOC_LIMIT : PHONE_DOC_LIMIT;
   const isExtra = (item: DocItem, i: number) =>
-    i >= LATEST_DOC_LIMIT && item.doc.path !== selectedPath;
+    i >= limit && !isDocConflicted(item) && item.doc.path !== selectedPath;
   return (
     <TaskSection
       title="Docs"
@@ -107,7 +116,7 @@ export function LatestDocs({
         </>
       }
       action={
-        docs.length > LATEST_DOC_LIMIT
+        docs.some(isExtra)
           ? {
               label: showAll ? "Show fewer" : `All ${docs.length}`,
               expanded: showAll,
@@ -129,6 +138,7 @@ export function LatestDocs({
               key={item.doc.path}
               item={item}
               now={now}
+              phone={!desktop}
               newer={isDocNewer(item, timeline.stateUpdatedAt)}
               selected={item.doc.path === selectedPath}
               extra={extra}
@@ -154,6 +164,7 @@ function TaskDocRow({
   item,
   now,
   newer = false,
+  phone = false,
   selected = false,
   extra = false,
   leaving = false,
@@ -161,6 +172,8 @@ function TaskDocRow({
 }: Pick<DocsProps, "now" | "onOpenDoc"> & {
   item: DocItem;
   newer?: boolean;
+  /** One line at a finger's height: the name, and when it changed. */
+  phone?: boolean;
   selected?: boolean;
   /** Listed only while the whole list is shown. */
   extra?: boolean;
@@ -168,17 +181,23 @@ function TaskDocRow({
 }) {
   const statusId = useId();
   const freshnessId = useId();
+  const conflictId = useId();
   const { copied, copy } = useClipboardCopy();
   const { doc, sizeBytes } = item;
   const promoted = doc.promoted;
   const { remote } = useTraceDataSource();
   const missing = isDocUnavailable(item) && !remote;
+  const conflicted = isDocConflicted(item);
   const otherCheckout = promoted?.otherCheckout;
   const name = truncatePath(doc.path);
   const displayTitle = docListTitle(item);
   const date = docDate(item);
   const dateMs = Date.parse(date);
-  const dateLabel = Number.isFinite(dateMs) ? DOC_DATE.format(dateMs) : "";
+  const dateLabel = !Number.isFinite(dateMs)
+    ? ""
+    : phone
+      ? formatLaneTime(date, now)
+      : DOC_DATE.format(dateMs);
 
   let status: string | undefined;
   let statusTitle: string | undefined;
@@ -208,15 +227,25 @@ function TaskDocRow({
         data-doc-path={doc.path}
         aria-current={selected ? "page" : undefined}
         aria-label={`${missing ? "Locate" : "View"} ${name}`}
-        aria-describedby={cn(status && statusId, newer && freshnessId) || undefined}
+        aria-describedby={
+          cn(
+            status && statusId,
+            conflicted && conflictId,
+            newer && freshnessId,
+          ) || undefined
+        }
         onClick={(event) => onOpenDoc(event.currentTarget, doc.path)}
-        className="-mx-3 flex w-[calc(100%+1.5rem)] min-w-0 cursor-pointer items-baseline gap-3 rounded-sm px-3 py-2 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5"
+        className={cn(
+          phone ? "min-h-11 items-center py-1.5" : "items-baseline py-2",
+          "-mx-3 flex w-[calc(100%+1.5rem)] min-w-0 cursor-pointer gap-3 rounded-sm px-3 text-left hover:bg-state focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @min-[680px]:gap-5",
+        )}
       >
         <span className="flex min-w-0 flex-1 flex-col @min-[680px]:flex-row @min-[680px]:gap-5">
           <span
             title={doc.path}
             className={cn(
-              "truncate font-mono text-[13px] leading-5 @min-[680px]:w-[clamp(250px,38%,380px)] @min-[680px]:shrink-0",
+              phone ? "text-[14px]" : "text-[13px]",
+              "truncate font-mono leading-5 @min-[680px]:w-[clamp(250px,38%,380px)] @min-[680px]:shrink-0",
               missing
                 ? "text-secondary line-through"
                 : selected
@@ -238,7 +267,7 @@ function TaskDocRow({
               {status}
             </span>
           ) : null}
-          {doc.description ? (
+          {doc.description && !phone ? (
             <span
               title={doc.description}
               className={cn(
@@ -250,21 +279,35 @@ function TaskDocRow({
             </span>
           ) : null}
         </span>
-        <span
-          className={cn(
-            "shrink-0 text-right font-mono text-[11px] leading-5",
-            missing
-              ? "text-danger"
-              : "text-subtle opacity-0 transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
-          )}
-        >
-          {missing ? "Locate" : sizeBytes === null ? "" : formatBytes(sizeBytes)}
-        </span>
+        {conflicted && (
+          <span
+            id={conflictId}
+            className="shrink-0 font-mono text-[11px] leading-5 text-amber max-md:text-[12px]"
+          >
+            2 versions
+          </span>
+        )}
+        {!phone && !conflicted && (
+          <span
+            className={cn(
+              "shrink-0 text-right font-mono text-[11px] leading-5",
+              missing
+                ? "text-danger"
+                : "text-subtle opacity-0 transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+            )}
+          >
+            {missing
+              ? "Locate"
+              : sizeBytes === null
+                ? ""
+                : formatBytes(sizeBytes)}
+          </span>
+        )}
         <span
           title={newer ? "Newer than state" : undefined}
           className={cn(
             "size-1.5 shrink-0 self-center rounded-full",
-            newer && "bg-amber",
+            newer ? "bg-amber" : phone && "hidden",
           )}
         >
           {newer ? (
@@ -275,37 +318,47 @@ function TaskDocRow({
         </span>
         <span
           title={dateLabel ? formatRelativeTime(date, now) : undefined}
-          className="w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-0 group-hover:opacity-0"
+          className={cn(
+            "shrink-0 whitespace-nowrap text-right font-mono leading-5 text-text-muted",
+            phone
+              ? conflicted
+                ? "sr-only"
+                : "min-w-7 text-[12px]"
+              : "w-[52px] text-[11px] transition-opacity duration-(--dur-hover) ease-out group-has-focus-visible:opacity-0 group-hover:opacity-0",
+          )}
         >
           {dateLabel}
         </span>
       </button>
-      {/* The fade sits on a wrapper so the button keeps its own press motion. */}
-      <span className="pointer-events-none absolute top-1/2 -right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-(--dur-hover) ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
-        <button
-          type="button"
-          title={doc.path}
-          aria-label={`Copy ${doc.path}`}
-          onClick={() => void copy(doc.path)}
-          className="t-control inline-flex size-8 cursor-pointer items-center justify-center rounded-control text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <span
-            className="t-icon-swap place-items-center"
-            data-state={copied ? "b" : "a"}
-            aria-hidden="true"
+      {/* On a phone the doc's own menu copies its path. The fade sits on a
+          wrapper so the button keeps its own press motion. */}
+      {!phone && (
+        <span className="pointer-events-none absolute top-1/2 -right-2 inline-flex -translate-y-1/2 opacity-0 transition-opacity duration-(--dur-hover) ease-out group-hover:pointer-events-auto group-hover:opacity-100 group-has-focus-visible:pointer-events-auto group-has-focus-visible:opacity-100">
+          <button
+            type="button"
+            title={doc.path}
+            aria-label={`Copy ${doc.path}`}
+            onClick={() => void copy(doc.path)}
+            className="t-control inline-flex size-8 cursor-pointer items-center justify-center rounded-control text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <span className="t-icon inline-flex" data-icon="a">
-              <Copy size={14} />
+            <span
+              className="t-icon-swap place-items-center"
+              data-state={copied ? "b" : "a"}
+              aria-hidden="true"
+            >
+              <span className="t-icon inline-flex" data-icon="a">
+                <Copy size={14} />
+              </span>
+              <span className="t-icon inline-flex" data-icon="b">
+                <Check size={14} className="text-highlight" />
+              </span>
             </span>
-            <span className="t-icon inline-flex" data-icon="b">
-              <Check size={14} className="text-highlight" />
+            <span className="sr-only" aria-live="polite">
+              {copied ? "Copied" : ""}
             </span>
-          </span>
-          <span className="sr-only" aria-live="polite">
-            {copied ? "Copied" : ""}
-          </span>
-        </button>
-      </span>
+          </button>
+        </span>
+      )}
     </li>
   );
 }
