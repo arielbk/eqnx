@@ -22,6 +22,15 @@ export function resolveTaskDocLink({
   if (!hrefPath || !isMarkdownPath(hrefPath)) return null;
 
   const knownPaths = new Set(knownDocPaths.map(normalizeDocPath));
+  if (knownPaths.size > 0 && ![...knownPaths].some((p) => p.startsWith("/"))) {
+    const path = resolveInDocsFolder(hrefPath, baseDocPath);
+    if (path === null) return null;
+    const task = `/task/${encodeURIComponent(taskRef)}`;
+    if (knownPaths.has(path)) return `${task}/docs/${encodeURIComponent(path)}`;
+    // The state isn't listed among the docs: the task page shows it.
+    return path === "state.md" ? task : null;
+  }
+
   const docsRoot = taskDocsRoot(baseDocPath, [...knownPaths]);
   const candidate = normalizeDocPath(
     hrefPath.startsWith("/")
@@ -32,6 +41,25 @@ export function resolveTaskDocLink({
   if (!knownPaths.has(candidate)) return null;
 
   return `/task/${encodeURIComponent(taskRef)}/docs/${encodeURIComponent(candidate)}`;
+}
+
+/**
+ * Where a link points when paths are given relative to the task's docs folder,
+ * as a server gives them. Null when it leaves the folder.
+ */
+function resolveInDocsFolder(
+  hrefPath: string,
+  baseDocPath: string,
+): string | null {
+  const resolved = hrefPath.startsWith("/")
+    ? []
+    : baseDocPath.split("/").slice(0, -1);
+  for (const part of hrefPath.split("/")) {
+    if (!part || part === ".") continue;
+    if (part !== "..") resolved.push(part);
+    else if (resolved.pop() === undefined) return null;
+  }
+  return resolved.join("/");
 }
 
 function decodeHrefPath(hrefPath: string): string {
