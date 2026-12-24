@@ -7,9 +7,9 @@
 }
 .footer-horizon {
   padding-inline: var(--site-gutter);
-  /* 381 of the letters' 920, as in Footer.tsx. */
+  /* 363 of the letters' 920, as in Footer.tsx. */
   background: linear-gradient(
-    var(--site-bg) calc(100% * 381 / 920),
+    var(--site-bg) calc(100% * 363 / 920),
     var(--site-stage) 0
   );
   @media (width >= 768px) {

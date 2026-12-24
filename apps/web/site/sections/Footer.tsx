@@ -32,8 +32,8 @@ export function Footer() {
   );
 }
 
-/** Where the horizon cuts the letters. The band in footer.css starts there too. */
-const HORIZON = 381;
+/** Where the X crosses itself. The band in footer.css starts there too. */
+const HORIZON = 363;
 
 /** E, Q, N and X. */
 const LETTERS = [
