@@ -61,6 +61,10 @@ export function sessionAssignOperation(
     // context, so `lastWorkedOn` is populated the same way the skill seams
     // populate it.
     const assigned = store.assignSession(sessionId, taskId);
+    const projectRoot = resolveProjectRoot(undefined, ctx.cwd, store);
+    if (projectRoot.ok && assigned.taskId) {
+      store.attachTaskToProject(assigned.taskId, projectRoot.value);
+    }
     const session = recordSessionWorkContext(store, assigned.id, ctx.cwd);
     return success(formatSessionSummary(session ?? assigned));
   });

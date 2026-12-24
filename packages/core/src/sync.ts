@@ -1,11 +1,30 @@
 import type { SessionTool } from "./types.ts";
 
+/** The parts of a task that merge on their own clock. `project` covers the
+ * root path, remote URL and root commit together. */
+export type SyncTaskField =
+  | "title"
+  | "description"
+  | "archivedAt"
+  | "pinnedAt"
+  | "project";
+
+export const SYNC_TASK_FIELDS: readonly SyncTaskField[] = [
+  "title",
+  "description",
+  "archivedAt",
+  "pinnedAt",
+  "project",
+];
+
 export type SyncTaskRow = {
   id: string;
   title: string;
   slug: string;
   createdAt: string;
-  projectRoot: string;
+  // Null for a task that belongs to no project yet, such as one started in
+  // chat. It takes a project when a coding session picks it up.
+  projectRoot: string | null;
   // Optional on the wire: the project's git identity, used on merge to attach
   // the task to an existing local project even when projectRoot is a path
   // from another machine. Rows from older clients omit them and fall back to
@@ -19,7 +38,63 @@ export type SyncTaskRow = {
   pinnedAt?: string | null;
   updatedAt: string;
   machineId: string;
+  // When each field last changed, as ISO times. A missing entry falls back to
+  // `updatedAt`, which is always the newest of them.
+  fieldUpdatedAt?: Partial<Record<SyncTaskField, string>>;
 };
+
+/** Who last changed a synced doc. */
+export type SyncDocAuthor = {
+  kind: "machine" | "chat" | "board";
+  label: string;
+};
+
+export type SyncDoc = {
+  taskId: string;
+  /** Relative to the task's docs folder, with `/` separators. */
+  path: string;
+  title: string | null;
+  description: string | null;
+  mediaType: string;
+  /** `base64` only for content that is not text. */
+  encoding: "utf8" | "base64";
+  /** Empty when the doc was removed. */
+  content: string;
+  /** Assigned by the server: 1 on first write, +1 per accepted write. */
+  revision: number;
+  removed: boolean;
+  changedBy: SyncDocAuthor;
+  /** Server time. */
+  updatedAt: string;
+};
+
+export type SyncDocWrite = Pick<
+  SyncDoc,
+  | "taskId"
+  | "path"
+  | "title"
+  | "description"
+  | "mediaType"
+  | "encoding"
+  | "content"
+  | "removed"
+> & {
+  /** The revision this write started from; null means "I believe this path is new". */
+  baseRevision: number | null;
+};
+
+export type SyncDocWriteResult =
+  | { taskId: string; path: string; status: "saved"; revision: number }
+  | { taskId: string; path: string; status: "conflict"; current: SyncDoc }
+  | {
+      taskId: string;
+      path: string;
+      status: "rejected";
+      reason: "invalid-path" | "too-large" | "unknown-task" | "invalid-content";
+      message: string;
+    };
+
+export type SyncDocsPage = { docs: SyncDoc[]; cursor: string; more: boolean };
 
 export type SyncSessionRow = {
   id: string;
@@ -130,6 +205,56 @@ export function compareSyncRows(
 ): number {
   const timestamp = left.updatedAt.localeCompare(right.updatedAt);
   return timestamp || left.machineId.localeCompare(right.machineId);
+}
+
+/** When `field` last changed on `row`. */
+export function syncFieldTime(row: SyncTaskRow, field: SyncTaskField): string {
+  return row.fieldUpdatedAt?.[field] ?? row.updatedAt;
+}
+
+/**
+ * Combine two copies of one task, field by field: the newer time wins and
+ * `machineId` breaks ties, so a rename here never undoes a pin made elsewhere.
+ * A missing project never replaces a known one. `stored` supplies what does not
+ * merge (its slug and creation date) and wins an exact tie.
+ */
+export function mergeSyncTaskRows(
+  stored: SyncTaskRow,
+  incoming: SyncTaskRow,
+): SyncTaskRow {
+  const winner = (field: SyncTaskField): SyncTaskRow => {
+    if (field === "project" && !stored.projectRoot !== !incoming.projectRoot) {
+      return stored.projectRoot ? stored : incoming;
+    }
+    const comparison = compareSyncRows(
+      {
+        updatedAt: syncFieldTime(incoming, field),
+        machineId: incoming.machineId,
+      },
+      { updatedAt: syncFieldTime(stored, field), machineId: stored.machineId },
+    );
+    return comparison > 0 ? incoming : stored;
+  };
+  const newest = compareSyncRows(incoming, stored) > 0 ? incoming : stored;
+  const project = winner("project");
+  return {
+    ...stored,
+    title: winner("title").title,
+    description: winner("description").description,
+    archivedAt: winner("archivedAt").archivedAt,
+    pinnedAt: winner("pinnedAt").pinnedAt ?? null,
+    projectRoot: project.projectRoot || null,
+    projectRemoteUrl: project.projectRemoteUrl ?? null,
+    projectRootCommit: project.projectRootCommit ?? null,
+    updatedAt: newest.updatedAt,
+    machineId: newest.machineId,
+    fieldUpdatedAt: Object.fromEntries(
+      SYNC_TASK_FIELDS.map((field) => [
+        field,
+        syncFieldTime(winner(field), field),
+      ]),
+    ),
+  };
 }
 
 export async function synchronize(

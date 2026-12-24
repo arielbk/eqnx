@@ -3,11 +3,13 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, test } from "vitest";
+import { getDatabaseSync } from "./node-sqlite.ts";
 import { openTraceStore } from "./store.ts";
 import { readProjectFingerprints } from "./project-fingerprint.ts";
 import type { Task } from "./types.ts";
 import {
   compareSyncRows,
+  mergeSyncTaskRows,
   synchronize,
   type SyncBlob,
   type SyncDocManifest,
@@ -15,6 +17,7 @@ import {
   type SyncDocumentStore,
   type SyncPayload,
   type SyncStore,
+  type SyncTaskRow,
   type SyncTransport,
   type SyncWrappedKey,
 } from "./sync.ts";
@@ -34,6 +37,11 @@ class MemoryTransport implements SyncTransport {
         if (index < 0) {
           (this.payload[kind] as typeof row[]).push(row);
           accepted += 1;
+        } else if (kind === "tasks") {
+          const stored = this.payload.tasks[index]!;
+          const merged = mergeSyncTaskRows(stored, row as SyncTaskRow);
+          if (JSON.stringify(merged) !== JSON.stringify(stored)) accepted += 1;
+          this.payload.tasks[index] = merged;
         } else if (compareSyncRows(row, this.payload[kind][index]!) > 0) {
           (this.payload[kind] as typeof row[])[index] = row;
           accepted += 1;
@@ -373,7 +381,7 @@ describe("row synchronization", () => {
       projectRootCommit: fingerprints.rootCommit,
     });
     // A project without a git identity rides as nulls, not a crash.
-    expect(rows.find((row) => row.projectRoot === "")).toMatchObject({
+    expect(rows.find((row) => row.projectRoot === null)).toMatchObject({
       projectRemoteUrl: null,
       projectRootCommit: null,
     });
@@ -502,7 +510,7 @@ describe("row synchronization", () => {
     store.close();
   });
 
-  test("last write wins, including archive versus edit conflicts", async () => {
+  test("edits to different fields on two machines both survive", async () => {
     const server = new MemoryTransport();
     const first = openTraceStore(database("first"));
     const second = openTraceStore(database("second"));
@@ -510,18 +518,153 @@ describe("row synchronization", () => {
     await synchronize(first, server);
     await synchronize(second, server);
 
-    first.archiveTask(task.id);
+    first.pinTask(task.id);
     await new Promise((resolve) => setTimeout(resolve, 2));
-    second.updateTaskDescription(task.id, "remote edit");
+    second.updateTaskTitle(task.id, "Renamed later");
     await synchronize(second, server);
     await synchronize(first, server);
+    await synchronize(second, server);
 
-    expect(first.getTask(task.id)).toMatchObject({
-      description: "remote edit",
-      archivedAt: null,
-    });
+    // The rename is newer, but it says nothing about the pin.
+    for (const store of [first, second]) {
+      expect(store.getTask(task.id)).toMatchObject({
+        title: "Renamed later",
+        pinnedAt: expect.any(String),
+      });
+    }
+    expect(first.syncSnapshot().tasks).toEqual(second.syncSnapshot().tasks);
     first.close();
     second.close();
+  });
+
+  test("the later edit to one field wins", async () => {
+    const server = new MemoryTransport();
+    const first = openTraceStore(database("first"));
+    const second = openTraceStore(database("second"));
+    const task = first.createTask("Original");
+    await synchronize(first, server);
+    await synchronize(second, server);
+    first.updateTaskTitle(task.id, "Earlier");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    second.updateTaskTitle(task.id, "Later");
+    await synchronize(second, server);
+    await synchronize(first, server);
+    await synchronize(second, server);
+    expect(first.getTask(task.id)?.title).toBe("Later");
+    expect(second.getTask(task.id)?.title).toBe("Later");
+    first.close();
+    second.close();
+  });
+
+  test("a store from before field times keeps its data and dates every field to the row", () => {
+    const path = database("migrated");
+    const before = openTraceStore(path);
+    const task = before.createTask("Already here", "/project", "kept");
+    before.pinTask(task.id);
+    const [row] = before.syncSnapshot().tasks;
+    before.close();
+    const db = new (getDatabaseSync())(path);
+    db.exec("ALTER TABLE tasks DROP COLUMN field_updated_at");
+    db.exec(
+      `DELETE FROM "__drizzle_migrations" WHERE created_at >= 1798200000000`,
+    );
+    db.exec("DROP TABLE IF EXISTS doc_sync");
+    db.close();
+
+    const after = openTraceStore(path);
+    expect(after.syncSnapshot().tasks).toEqual([
+      {
+        ...row,
+        fieldUpdatedAt: {
+          title: row!.updatedAt,
+          description: row!.updatedAt,
+          archivedAt: row!.updatedAt,
+          pinnedAt: row!.updatedAt,
+          project: row!.updatedAt,
+        },
+      },
+    ]);
+    after.close();
+  });
+
+  describe("a task with no project", () => {
+    const chatTask: SyncTaskRow = {
+      id: "chat-task",
+      title: "Started in chat",
+      slug: "started-in-chat",
+      createdAt: "2026-07-18T00:00:00.000Z",
+      projectRoot: null,
+      archivedAt: null,
+      description: null,
+      updatedAt: "2026-07-18T00:00:00.000Z",
+      machineId: "chat",
+    };
+
+    test("is accepted and lists like any other", () => {
+      const store = openTraceStore(database("chat"));
+      store.mergeSyncPayload({ tasks: [chatTask], sessions: [] });
+      expect(store.getTask("chat-task")?.projectRoot).toBe("");
+      expect(store.listTaskSummaries()).toMatchObject([
+        { id: "chat-task", projectSlug: "no-project" },
+      ]);
+      expect(store.syncSnapshot().tasks[0]?.projectRoot).toBeNull();
+      store.close();
+    });
+
+    test("takes a project once, and an older empty one never clears it", () => {
+      const dir = mkdtempSync(join(tmpdir(), "trace-sync-"));
+      const root = join(dir, "checkout");
+      createRepository(root, "git@github.com:trace/checkout.git");
+      const store = openTraceStore(join(dir, "trace.db"));
+      store.mergeSyncPayload({ tasks: [chatTask], sessions: [] });
+
+      expect(store.attachTaskToProject("chat-task", root).projectRoot).toBe(root);
+      expect(store.attachTaskToProject("chat-task", "/other").projectRoot).toBe(
+        root,
+      );
+      expect(store.syncSnapshot().tasks[0]).toMatchObject({
+        projectRoot: root,
+        projectRemoteUrl: "github.com/trace/checkout",
+      });
+
+      store.mergeSyncPayload({
+        tasks: [
+          {
+            ...chatTask,
+            title: "Renamed in chat",
+            updatedAt: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+        sessions: [],
+      });
+      expect(store.getTask("chat-task")).toMatchObject({
+        title: "Renamed in chat",
+        projectRoot: root,
+      });
+      store.close();
+    });
+  });
+
+  test("a pulled slug can never name a directory outside the store", () => {
+    const store = openTraceStore(database("slug"));
+    store.mergeSyncPayload({
+      tasks: [
+        {
+          id: "0f0f0f0f-0000-4000-8000-000000000000",
+          title: "Escape",
+          slug: "../../../escape",
+          createdAt: "2026-07-18T00:00:00.000Z",
+          projectRoot: null,
+          archivedAt: null,
+          description: null,
+          updatedAt: "2026-07-18T00:00:00.000Z",
+          machineId: "chat",
+        },
+      ],
+      sessions: [],
+    });
+    expect(store.listTasks()[0]?.slug).toBe("escape");
+    store.close();
   });
 });
 

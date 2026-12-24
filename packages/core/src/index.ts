@@ -4,7 +4,12 @@ export {
   isDocPointerPath,
   parseDocPointer,
 } from "./doc-pointer.ts";
-export { compareSyncRows, synchronize } from "./sync.ts";
+export {
+  compareSyncRows,
+  mergeSyncTaskRows,
+  SYNC_TASK_FIELDS,
+  synchronize,
+} from "./sync.ts";
 export {
   createKeyWrapper,
   createTaskDocCrypto,
@@ -37,10 +42,16 @@ export type {
   SyncPayload,
   SyncBlob,
   SyncCursorScope,
+  SyncDoc,
+  SyncDocAuthor,
   SyncDocManifest,
+  SyncDocsPage,
+  SyncDocWrite,
+  SyncDocWriteResult,
   SyncDocumentStore,
   SyncSessionRow,
   SyncStore,
+  SyncTaskField,
   SyncTaskRow,
   SyncTransport,
   SyncWrappedKey,

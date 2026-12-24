@@ -347,6 +347,11 @@ export type TaskStore = {
   // Record that the user declined the "looks done — archive?" suggestion.
   // Never archives; machine-local, so it does not touch the sync clock.
   dismissArchiveSuggestion(ref: string): Task;
+  /**
+   * Give a task that belongs to no project the one a session is working in. A
+   * task that already has a project is returned unchanged.
+   */
+  attachTaskToProject(ref: string, projectRoot: string): Task;
   pinTask(ref: string): Task;
   unpinTask(ref: string): Task;
   registerSession(input: RegisterSessionInput): Session;

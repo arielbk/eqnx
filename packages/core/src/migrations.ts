@@ -85,6 +85,11 @@ export const migrationJournal = {
       tag: "0016_task_archive_suggestion_dismissal",
       breakpoints: false,
     },
+    {
+      when: 1798200000000,
+      tag: "0017_task_field_times",
+      breakpoints: true,
+    },
   ],
 } as const;
 
@@ -127,4 +132,9 @@ export const migrationSqlByTag: Record<string, string> = {
   // moves the row's last-write-wins clock nor travels to other machines.
   "0016_task_archive_suggestion_dismissal":
     "ALTER TABLE `tasks` ADD `archive_suggestion_dismissed_at` text;\n",
+  // When each mergeable task field last changed, as a JSON object. Every
+  // existing field takes the row's own time, so nothing already stored looks
+  // newer or older than it did before.
+  "0017_task_field_times":
+    "ALTER TABLE `tasks` ADD `field_updated_at` text DEFAULT '{}' NOT NULL;\n--> statement-breakpoint\nUPDATE `tasks` SET `field_updated_at` = json_object('title', `updated_at`, 'description', `updated_at`, 'archivedAt', `updated_at`, 'pinnedAt', `updated_at`, 'project', `updated_at`);\n",
 };

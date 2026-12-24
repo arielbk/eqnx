@@ -353,12 +353,17 @@ export function taskListOperation(
       if (!found) {
         note = `No EQNX project found for ${project ?? ctx.cwd}. Use --project <slug|dir> or --all-projects.\n`;
       }
-      tasks = found ? tasks.filter((task) => task.projectId === found.id) : [];
+      // A task started away from any checkout belongs to no project yet, so no
+      // project's list would show it. Every one does, until a session takes it.
+      tasks = tasks.filter(
+        (task) => !task.projectRoot || task.projectId === found?.id,
+      );
     }
     if (!archived) tasks = tasks.filter((task) => !task.archivedAt);
 
     const projectSlugs = new Map<string, string | null>();
     const rows = tasks.map((task) => {
+      if (!task.projectRoot) return { task, project: null };
       let slug = projectSlugs.get(task.projectId);
       if (slug === undefined) {
         slug = store.getProject(task.projectId)?.slug ?? null;
@@ -379,7 +384,14 @@ export function taskListOperation(
         )}\n`
       : rows
           .map(({ task, project: projectSlug }) =>
-            formatTaskSummary(task, allProjects ? projectSlug : undefined),
+            formatTaskSummary(
+              task,
+              !task.projectRoot
+                ? "no project"
+                : allProjects
+                  ? projectSlug
+                  : undefined,
+            ),
           )
           .join("");
     return { exitCode: 0, stdout, stderr: note };

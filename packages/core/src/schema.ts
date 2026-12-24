@@ -40,6 +40,7 @@ export const tasks = sqliteTable("tasks", {
   archiveSuggestionDismissedAt: text("archive_suggestion_dismissed_at"),
   updatedAt: text("updated_at").notNull(),
   machineId: text("machine_id").notNull(),
+  fieldUpdatedAt: text("field_updated_at").notNull().default("{}"),
 });
 
 export const projectRoots = sqliteTable("project_roots", {
