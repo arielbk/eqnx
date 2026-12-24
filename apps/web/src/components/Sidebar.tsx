@@ -106,7 +106,7 @@ export function Sidebar({
             ) : (
               // Every row keeps two lines so titles and dates line up.
               <span className="sidebar-next" data-empty="">
-                {task.projectSlug} · no state yet
+                {task.projectSlug ? `${task.projectSlug} · ` : ""}no state yet
               </span>
             )}
           </span>

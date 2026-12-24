@@ -21,7 +21,6 @@ import { ProjectMenu } from "../components/ProjectMenu.tsx";
 import { FirstTask } from "../components/FirstTask.tsx";
 import { TaskRow } from "../components/TaskRow.tsx";
 import { CheckIcon } from "../components/icons.tsx";
-import { LocalConnectionBadge } from "../components/LocalTraceConnection.tsx";
 import {
   SkeletonReveal,
   useSkeletonReveal,
@@ -62,7 +61,6 @@ export function TasksView({
 }) {
   const source = useTraceDataSource();
   const readOnly = !source.capabilities.taskMutations;
-  const showAccount = source.capabilities.account;
   const desktop = useDesktopRail();
   const archiveMutation = useArchiveTask();
   const unarchiveMutation = useUnarchiveTask();
@@ -148,18 +146,14 @@ export function TasksView({
       project={archived ? "archived" : undefined}
       bordered={false}
       aside={
-        <>
-          {showAccount ? null : <LocalConnectionBadge />}
-          {/* Phones only: desktops get TopBar, and the project menu sits
-              beside the view toggle. */}
-          <ProjectFilter
-            projects={projects}
-            selectedProjectSlug={selectedProjectSlug}
-            onProjectChange={(slug) => setParam("project", slug)}
-          />
-        </>
+        /* Phones only: desktops get TopBar, and the project menu sits beside
+           the view toggle. */
+        <ProjectFilter
+          projects={projects}
+          selectedProjectSlug={selectedProjectSlug}
+          onProjectChange={(slug) => setParam("project", slug)}
+        />
       }
-      showAccount={showAccount}
     />
   );
 
@@ -259,7 +253,9 @@ export function TasksView({
             onPin={readOnly ? undefined : handlePin}
             onUnpin={readOnly ? undefined : handleUnpin}
             onDismissArchiveSuggestion={
-              readOnly ? undefined : handleDismissArchiveSuggestion
+              readOnly || !source.capabilities.archiveSuggestions
+                ? undefined
+                : handleDismissArchiveSuggestion
             }
             readOnly={readOnly}
             linkToDetail={source.capabilities.taskDetails}
@@ -418,7 +414,9 @@ export function TaskList({
                     !merged && "font-mono",
                   )}
                 >
-                  {merged ? "One-task projects" : group.projectSlug}
+                  {merged
+                    ? "One-task projects"
+                    : group.projectSlug || "No project"}
                 </h2>
                 <span className="flex-shrink-0 text-lane text-subtle">
                   {count} {count === 1 ? noun : `${noun}s`}

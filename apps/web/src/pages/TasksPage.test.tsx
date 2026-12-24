@@ -25,10 +25,6 @@ import {
   ARCHIVE_EXIT_MS,
   ARCHIVE_SUCCESS_HOLD_MS,
 } from "../components/TaskRow.tsx";
-import {
-  LocalTraceSource,
-  TraceDataSourceProvider,
-} from "../lib/trace-data-source.ts";
 
 beforeAll(() => {
   Object.defineProperty(navigator, "clipboard", {
@@ -243,86 +239,7 @@ describe("TasksPage", () => {
     expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
   });
 
-  test("a paired hosted board archives and pins over the bridge without an account menu", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
-    const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
-    const fetchMock = vi.fn().mockImplementation(async (input: unknown) => {
-      const url = String(input);
-      const body = url.includes("/api/tasks/") ? task : [task];
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(
-      <TraceDataSourceProvider source={new LocalTraceSource(origin)}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Pin CLI work" }),
-    );
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url]) =>
-          String(url).endsWith("/api/tasks/cli-work/pin"),
-        ),
-      ).toBe(true),
-    );
-
-    expect(
-      screen.getByRole("button", { name: "Archive CLI work" }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "Account" }),
-    ).not.toBeInTheDocument();
-  });
-
-  test("a hosted board whose runtime grants the account offers signing in", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
-    const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(async (input: unknown) => {
-        const url = String(input);
-        if (url.endsWith("/api/connection")) {
-          return Response.json({
-            service: "trace",
-            protocolVersion: 1,
-            capabilities: ["taskDetails", "taskMutations", "account", "sync"],
-          });
-        }
-        if (url.includes("/api/sync/status")) {
-          return Response.json({ state: "logged-out", serverConfigured: true });
-        }
-        return Response.json(url.includes("/api/tasks/") ? task : [task]);
-      }),
-    );
-
-    const source = new LocalTraceSource(origin);
-    await source.connect();
-
-    render(
-      <TraceDataSourceProvider source={source}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
-
-    expect(
-      await screen.findByRole("button", { name: "Account" }),
-    ).toBeVisible();
-  });
-
-  test("a hosted pin refreshes the cached task list on success and leaves it intact on failure", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
+  test("a pin refreshes the cached task list on success and leaves it intact on failure", async () => {
     const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
     let pinOk = true;
     const fetchMock = vi.fn().mockImplementation(async (input: unknown) => {
@@ -348,12 +265,7 @@ describe("TasksPage", () => {
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/pin"))
         .length;
 
-    render(
-      <TraceDataSourceProvider source={new LocalTraceSource(origin)}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
+    render(<TasksPage />, { wrapper: makeQueryWrapper() });
 
     const listsBeforeSuccess = listCalls();
     fireEvent.click(

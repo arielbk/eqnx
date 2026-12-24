@@ -106,7 +106,6 @@ function open(path: string, { details = true, mutations = true } = {}) {
     <App
       source={{
         ...base,
-        connect: base.connect.bind(base),
         capabilities: {
           ...base.capabilities,
           taskDetails: details,
@@ -236,12 +235,6 @@ test("the bar is the same on the list and a task; only the sidebar button comes 
   const bar = screen.getByTestId("top-bar");
   expect(queryNavigation()).toBeNull();
   expect(screen.queryByRole("button", { name: "Toggle sidebar" })).toBeNull();
-  // Without an account menu, the connection menu carries the theme switch.
-  await userEvent.click(
-    within(bar).getByRole("button", { name: /^Connection/ }),
-  );
-  expect(await screen.findByRole("radio", { name: "Light" })).toBeVisible();
-  await userEvent.keyboard("{Escape}");
 
   fireEvent.click(screen.getByRole("link", { name: current.title }));
   await findNavigation();
@@ -311,7 +304,6 @@ test("an empty board renders no sidebar or sidebar button", async () => {
     <App
       source={{
         ...base,
-        connect: base.connect.bind(base),
         capabilities: { ...base.capabilities, sync: false, account: false },
         request,
       }}

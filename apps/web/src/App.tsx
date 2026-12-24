@@ -10,6 +10,12 @@ import {
 } from "react-router";
 import { TasksView } from "./pages/TasksPage.tsx";
 import { TaskPage } from "./pages/TaskPage.tsx";
+import { traceApiOrigin } from "./lib/api-origin.ts";
+import {
+  CloudAccountContext,
+  CloudSession,
+  useCloudSessionState,
+} from "./lib/cloud-session.ts";
 import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
@@ -23,8 +29,8 @@ import { useDocList, useSidebar } from "./lib/use-sidebar.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import "./components/panels.css";
 import { TopBar } from "./components/TopBar.tsx";
-import { ConnectionRecovery } from "./components/ConnectionRecovery.tsx";
-import { LocalTraceConnection } from "./components/LocalTraceConnection.tsx";
+import { CloudGate } from "./components/CloudGate.tsx";
+import { ConnectedAppsPage } from "./pages/ConnectedAppsPage.tsx";
 import {
   defaultTraceDataSource,
   TraceDataSourceProvider,
@@ -100,15 +106,10 @@ function Board() {
       {/* The same bar on every screen; phones keep their own header. */}
       {desktop && (
         <TopBar
-          sidebar={
-            showsDocList ? docList : hasSidebar ? sidebar : undefined
-          }
+          sidebar={showsDocList ? docList : hasSidebar ? sidebar : undefined}
         />
       )}
-      <div
-        className="flex"
-        style={{ "--panel-dur": pace } as CSSProperties}
-      >
+      <div className="flex" style={{ "--panel-dur": pace } as CSSProperties}>
         {showsSidebar && sidebarPanel.mounted && (
           <Sidebar
             state={sidebar}
@@ -146,6 +147,9 @@ function Board() {
                 />
               </>
             ) : null}
+            {source.capabilities.connectedApps ? (
+              <Route path="/connected-apps" element={<ConnectedAppsPage />} />
+            ) : null}
             <Route path="*" element={<Navigate to="/tasks" replace />} />
           </Routes>
         </div>
@@ -154,31 +158,45 @@ function Board() {
   );
 }
 
-function AppRoutes() {
-  const source = useTraceDataSource();
-  // Mount Board only after the local handshake so its routes and controls use
-  // the capabilities this particular runtime granted.
-  return source.capabilities.requiresConnection ? (
-    <LocalTraceConnection>
-      <ConnectionRecovery>
-        <Board />
-      </ConnectionRecovery>
-    </LocalTraceConnection>
-  ) : (
-    <Board />
+/** A hosted build shows one account at a time, and nothing before it knows whose. */
+function CloudApp({ session }: { session: CloudSession }) {
+  useEffect(() => session.start(), [session]);
+  const state = useCloudSessionState(session);
+  if (state.status !== "signed-in") {
+    return <CloudGate session={session} state={state} />;
+  }
+  return (
+    // Another account starts from nothing: its own cache, router and page state.
+    <CloudAccountContext
+      key={state.source.key}
+      value={{ session, user: state.user }}
+    >
+      <QueryClientProvider client={state.queryClient}>
+        <TraceDataSourceProvider source={state.source}>
+          <BrowserRouter>
+            <Board />
+          </BrowserRouter>
+        </TraceDataSourceProvider>
+      </QueryClientProvider>
+    </CloudAccountContext>
   );
 }
 
+const hostedSession = traceApiOrigin ? new CloudSession(traceApiOrigin) : null;
+
 export function App({
   source = defaultTraceDataSource,
+  session = hostedSession,
 }: {
   source?: TraceDataSource;
+  session?: CloudSession | null;
 }) {
+  if (session) return <CloudApp session={session} />;
   return (
     <QueryClientProvider client={queryClient}>
       <TraceDataSourceProvider source={source}>
         <BrowserRouter>
-          <AppRoutes />
+          <Board />
         </BrowserRouter>
       </TraceDataSourceProvider>
     </QueryClientProvider>

@@ -1,9 +1,8 @@
 import { PanelLeft } from "lucide-react";
 import { Link } from "react-router";
-import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { SIDEBAR_ID, type SidebarState } from "../lib/use-sidebar.ts";
-import { AccountMenu } from "./AccountMenu.tsx";
-import { LocalConnectionBadge } from "./LocalTraceConnection.tsx";
+import { AccountControl } from "./AccountControl.tsx";
+import { CloudFreshness } from "./CloudFreshness.tsx";
 import { TopBarShell } from "./TopBarShell.tsx";
 
 /**
@@ -13,7 +12,6 @@ import { TopBarShell } from "./TopBarShell.tsx";
  * and a task never shifts it.
  */
 export function TopBar({ sidebar }: { sidebar?: SidebarState }) {
-  const { capabilities } = useTraceDataSource();
   return (
     <TopBarShell
       wordmark={
@@ -38,11 +36,10 @@ export function TopBar({ sidebar }: { sidebar?: SidebarState }) {
         )
       }
       account={
-        capabilities.account ? (
-          <AccountMenu variant="bare" />
-        ) : (
-          <LocalConnectionBadge />
-        )
+        <>
+          <CloudFreshness />
+          <AccountControl variant="bare" />
+        </>
       }
     />
   );
