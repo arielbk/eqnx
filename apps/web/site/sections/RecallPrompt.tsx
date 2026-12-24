@@ -3,8 +3,16 @@ import { cn } from "../../src/lib/utils.ts";
 
 export const DEFAULT_PROMPT = "let’s get back to that checkout thing";
 
-/** Other ways to ask, one for each of the other tasks. */
-const PHRASES = ["webhook retries", "that offline bug", "the 429s"];
+/**
+ * One way to ask for each task. Each is a whole sentence of two lines, like the
+ * first, so the prompt keeps its shape whichever is picked.
+ */
+export const PHRASES = [
+  { label: "the checkout", says: DEFAULT_PROMPT },
+  { label: "webhook retries", says: "what’s left on the webhook retries?" },
+  { label: "that offline bug", says: "where were we with that offline bug?" },
+  { label: "the 429s", says: "did we ever fix those 429 errors?" },
+] as const;
 
 /**
  * The prompt, as a real field. A hidden copy of the text gives the field its
@@ -100,15 +108,15 @@ export function RecallPhrases({
       aria-label="Other ways to ask"
     >
       <span aria-hidden="true">Or try</span>
-      {PHRASES.map((phrase) => (
+      {PHRASES.map(({ label, says }) => (
         <button
-          key={phrase}
+          key={label}
           type="button"
-          aria-pressed={value === phrase}
-          className={cn("recall-phrase t-control", value === phrase && "is-current")}
-          onClick={() => onPick(phrase)}
+          aria-pressed={value === says}
+          className={cn("recall-phrase t-control", value === says && "is-current")}
+          onClick={() => onPick(says)}
         >
-          {phrase}
+          {label}
         </button>
       ))}
     </div>

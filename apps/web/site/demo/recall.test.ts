@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { PHRASES } from "../sections/RecallPrompt.tsx";
 import { matchTask, RECALL_TASKS } from "./recall.ts";
 
 describe("matchTask", () => {
@@ -46,4 +47,10 @@ test("titles are the demo workspace's own", () => {
     "utf8",
   );
   for (const { title } of RECALL_TASKS) expect(seed).toContain(`"${title}"`);
+});
+
+test("there is one phrase for each task, and it finds that task", () => {
+  expect(PHRASES.map(({ says }) => matchTask(says)?.id)).toEqual(
+    RECALL_TASKS.map(({ id }) => id),
+  );
 });
