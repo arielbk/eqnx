@@ -12,6 +12,7 @@ import {
   unfoldFade,
   useUnfold,
 } from "../lib/use-unfold.ts";
+import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
 import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
@@ -74,10 +75,11 @@ export function LatestDocs({
     showAll,
     foldedListHeight,
   );
+  const { remote } = useTraceDataSource();
   const docs = sortDocs(timeline);
   if (docs.length === 0) return null;
 
-  const missing = docs.filter(isDocUnavailable).length;
+  const missing = remote ? 0 : docs.filter(isDocUnavailable).length;
   const newer = countNewerDocs(timeline);
   const isExtra = (item: DocItem, i: number) =>
     i >= LATEST_DOC_LIMIT && item.doc.path !== selectedPath;
@@ -169,7 +171,8 @@ function TaskDocRow({
   const { copied, copy } = useClipboardCopy();
   const { doc, sizeBytes } = item;
   const promoted = doc.promoted;
-  const missing = isDocUnavailable(item);
+  const { remote } = useTraceDataSource();
+  const missing = isDocUnavailable(item) && !remote;
   const otherCheckout = promoted?.otherCheckout;
   const name = truncatePath(doc.path);
   const displayTitle = docListTitle(item);

@@ -7,6 +7,7 @@ import {
 } from "react";
 import { ArrowLeft, Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
+import { Drawer } from "vaul";
 import type { ParsedStateMd } from "@trace/core";
 import {
   costFromSessions,
@@ -41,7 +42,6 @@ import { ReEnterButton } from "../components/ReEnterButton.tsx";
 import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { TaskActionsMenu } from "../components/TaskActionsMenu.tsx";
 import { ArchiveSuggestionCallout } from "../components/ArchiveSuggestion.tsx";
-import { LocalConnectionBadge } from "../components/LocalTraceConnection.tsx";
 import {
   SkeletonReveal,
   useSkeletonReveal,
@@ -55,6 +55,7 @@ import {
   formatTokenBreakdown,
   formatTokensCompact,
   formatUsd,
+  truncatePath,
 } from "../format.ts";
 import {
   HttpError,
@@ -300,23 +301,18 @@ export function TaskTimelineView({
   const compact = !useDesktopRail();
   const closedDocRef = useRef<string | null>(null);
 
-  // A doc that takes the task's place starts at its top. Beside the task it has
-  // its own pane, and the task stays where it was scrolled. Closing a doc
+  // A doc that takes the task's place starts at its top. Beside or over the task
+  // it has its own pane, and the task stays where it was scrolled. Closing a doc
   // returns focus to the row it came from.
   useEffect(() => {
     if (selectedDocPath !== null) {
       closedDocRef.current = selectedDocPath;
-      if (layout !== "split") document.documentElement.scrollTop = 0;
+      if (layout !== "split" && !compact) document.documentElement.scrollTop = 0;
       return;
     }
-    const path = closedDocRef.current;
-    closedDocRef.current = null;
-    if (path === null) return;
-    const rows = document.querySelectorAll<HTMLElement>("[data-doc-path]");
-    Array.from(rows)
-      .find((row) => row.dataset.docPath === path)
-      ?.focus();
-  }, [selectedDocPath, layout]);
+    // The drawer holds focus until it is gone, so it does this itself.
+    if (!compact) focusClosedDocRow(closedDocRef);
+  }, [selectedDocPath, layout, compact]);
 
   function openDoc(path: string) {
     if (onOpenDoc) {
@@ -381,15 +377,17 @@ export function TaskTimelineView({
   const showList = docOpen && layout === "list" && docListOpen;
   const pane = usePanel(split, layout);
   const list = usePanel(showList, `${layout},${docOpen}`);
-  // Without a split, the doc and the task take each other's place.
-  const swap = usePanel(docOpen && layout !== "split", layout);
-  const returned = usePanel(!docOpen || layout === "split", layout);
+  // Without a split, the doc and the task take each other's place, except on a
+  // phone, where the doc opens in a drawer over the task.
+  const swaps = !compact && layout !== "split";
+  const swap = usePanel(docOpen && swaps, layout);
+  const returned = usePanel(!docOpen || !swaps, layout);
   // A closing pane still shows the doc it had.
   const [lastDocPath, setLastDocPath] = useState(selectedDocPath);
   if (docOpen && lastDocPath !== selectedDocPath)
     setLastDocPath(selectedDocPath);
   const shownDocPath =
-    selectedDocPath ?? (pane.closing ? lastDocPath : null);
+    selectedDocPath ?? (pane.closing || compact ? lastDocPath : null);
   const beside = split || pane.closing;
 
   const taskColumn = useRef<HTMLDivElement>(null);
@@ -418,7 +416,8 @@ export function TaskTimelineView({
       knownDocPaths={knownDocPaths}
       split={beside}
       compact={compact}
-      showBack={!beside && !showList}
+      showBack={!beside && !showList && !compact}
+      drawer={compact}
       closing={pane.closing}
       meta={
         item?.type === "doc"
@@ -441,8 +440,9 @@ export function TaskTimelineView({
   );
 
   // Wide windows keep the whole task and open the doc in a pane beside it.
-  // Narrower ones have room for one of the two, so the doc takes its place.
-  const taskPage = (!docOpen || split) && (
+  // Narrower ones have room for one of the two, so the doc takes its place. On a
+  // phone it lies over the task.
+  const taskPage = (!docOpen || split || compact) && (
     <div
       ref={taskColumn}
       className="@container mx-auto w-full max-w-[972px] min-w-0 self-start"
@@ -454,10 +454,6 @@ export function TaskTimelineView({
               projectHref={projectHref}
               context={timeline.task.slug}
               bordered={false}
-              aside={
-                source.capabilities.account ? undefined : <LocalConnectionBadge />
-              }
-              showAccount={source.capabilities.account}
             />
             <Link
               to={projectsRoute}
@@ -475,7 +471,7 @@ export function TaskTimelineView({
               onArchive={onArchive}
               onUnarchive={onUnarchive}
             />
-            {source.capabilities.taskMutations &&
+            {source.capabilities.archiveSuggestions &&
             onArchive &&
             onDismissArchiveSuggestion ? (
               <Fold
@@ -543,7 +539,35 @@ export function TaskTimelineView({
           onOpenDoc={openDoc}
         />
       )}
-      {shownDocPath !== null && (
+      {compact && (
+        <Drawer.Root
+          open={docOpen}
+          onOpenChange={(open) => {
+            if (!open) closeDoc();
+          }}
+        >
+          <Drawer.Portal>
+            <Drawer.Overlay className="task-doc-drawer-overlay" />
+            <Drawer.Content
+              className="task-doc-drawer"
+              aria-describedby={undefined}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                focusClosedDocRow(closedDocRef, { preventScroll: true });
+              }}
+            >
+              <Drawer.Handle className="task-doc-drawer-handle" />
+              <Drawer.Title className="sr-only">
+                {shownDocPath && truncatePath(shownDocPath)}
+              </Drawer.Title>
+              <div ref={docPane} className="task-doc-drawer-text wrap-anywhere">
+                {viewer}
+              </div>
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
+      )}
+      {shownDocPath !== null && !compact && (
         <div
           key="doc"
           ref={docPane}
@@ -558,9 +582,7 @@ export function TaskTimelineView({
               ? // Runs up behind the top bar, so the doc scrolls under it as the
                 // task does. The padding clears the bar's controls at rest.
                 "top-0 h-dvh scroll-pt-[var(--top-bar-height)] self-start overflow-y-auto border-l border-line bg-bg px-14 pt-[calc(var(--top-bar-height)+48px)]"
-              : compact
-                ? "px-5 pt-2"
-                : "px-8 pt-12",
+              : "px-8 pt-12",
             // Leaving, it keeps its place without taking any, so the task can
             // already move into it.
             pane.closing ? "fixed right-0 w-[53%]" : "flex-1",
@@ -574,6 +596,19 @@ export function TaskTimelineView({
       )}
     </main>
   );
+}
+
+function focusClosedDocRow(
+  closedDoc: { current: string | null },
+  options?: FocusOptions,
+) {
+  const path = closedDoc.current;
+  closedDoc.current = null;
+  if (path === null) return;
+  const rows = document.querySelectorAll<HTMLElement>("[data-doc-path]");
+  Array.from(rows)
+    .find((row) => row.dataset.docPath === path)
+    ?.focus(options);
 }
 
 export type SessionRoot = Extract<TimelineRoot, { kind: "session" }>;
@@ -678,6 +713,7 @@ function SessionRow({
 }) {
   const { item, children } = root;
   const { session } = item;
+  const { remote } = useTraceDataSource();
   const [open, setOpen] = useState(false);
   const { ref, shown, closing } = useUnfold<HTMLDivElement>(
     open,
@@ -693,7 +729,7 @@ function SessionRow({
   const originBadge = item.sessionName && sessionOriginBadge(session);
   const tokens = groupTokens(root);
   const command =
-    session.origin === "root" && !item.fromAnotherMachine
+    session.origin === "root" && !item.fromAnotherMachine && !remote
       ? resumeCommand(session)
       : null;
   const costUsd = sessionCostUsd(session);
@@ -752,7 +788,7 @@ function SessionRow({
               )}
             >
               {title}
-              {item.fromAnotherMachine && (
+              {item.fromAnotherMachine && !remote && (
                 <span
                   className="ml-2.5 text-[12px] text-subtle"
                   title="The transcript is on another machine"
@@ -967,14 +1003,16 @@ export function TaskHeader({
             {timeline.task.description}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
-          <Link
-            to={projectHref}
-            className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
-          >
-            {timeline.task.projectSlug}
-          </Link>
-        </div>
+        {timeline.task.projectSlug ? (
+          <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 pt-1 font-mono text-[12px] leading-4 text-secondary">
+            <Link
+              to={projectHref}
+              className="inline-flex min-w-0 items-center gap-1.5 no-underline hover:text-highlight"
+            >
+              {timeline.task.projectSlug}
+            </Link>
+          </div>
+        ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <ReEnterButton

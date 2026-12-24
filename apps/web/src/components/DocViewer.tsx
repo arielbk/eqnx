@@ -53,6 +53,7 @@ export function DocViewer({
   split = false,
   compact = false,
   showBack = false,
+  drawer = false,
   closing = false,
   takesFocus = true,
   meta,
@@ -71,6 +72,8 @@ export function DocViewer({
   compact?: boolean;
   /** Nothing beside the doc leads back to the task, so the header must. */
   showBack?: boolean;
+  /** In a phone's drawer, over the task: it closes instead of going back. */
+  drawer?: boolean;
   /** On its way out: still on screen, but already closed. */
   closing?: boolean;
   /** Off where the doc is part of a page rather than what was just opened. */
@@ -215,7 +218,19 @@ export function DocViewer({
           </div>
         ) : (
           <>
-            {title}
+            {drawer ? (
+              <div className="flex items-start justify-between gap-4">
+                {title}
+                <div className="-my-2.5 flex shrink-0 items-center gap-1 [&_button]:min-h-11 [&_button]:px-2">
+                  {menu}
+                  <button type="button" className={QUIET} onClick={onClose}>
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              title
+            )}
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-4 text-subtle">
                 {Number.isFinite(updated) && (
@@ -394,6 +409,7 @@ function DocViewerBody({
   promoted?: { repoPath: string; missing: boolean };
 }) {
   const proseRef = useRef<HTMLDivElement>(null);
+  const { remote } = useTraceDataSource();
   const html = query.data?.contentType.startsWith("text/html")
     ? query.data.body
     : null;
@@ -420,13 +436,16 @@ function DocViewerBody({
       <div role="alert" className="doc-body flex flex-col items-start gap-2.5">
         <p className="m-0 text-[15px] leading-[25px] text-chip-text">
           {notHereYet
-            ? "This file isn’t on this machine yet."
+            ? remote
+              ? "This document lives in the project repository."
+              : "This file isn’t on this machine yet."
             : docErrorMessage(query.error)}
         </p>
         {notHereYet ? (
           <p className="m-0 text-[13px] leading-5 text-subtle">
-            It lives in the project repository. Pull, or switch to the branch
-            that has it.
+            {remote
+              ? "Only its location is synced. Open it on a computer with the repository."
+              : "It lives in the project repository. Pull, or switch to the branch that has it."}
           </p>
         ) : (
           <button

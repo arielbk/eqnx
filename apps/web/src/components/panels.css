@@ -61,3 +61,55 @@
     --panel-from: 0px;
   }
 }
+
+/* A doc on a phone, over the task it belongs to. */
+.task-doc-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 45%);
+}
+
+.task-doc-drawer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 32px);
+  border-radius: 14px 14px 0 0;
+  background: var(--color-bg);
+  outline: none;
+}
+
+.task-doc-drawer-handle[data-vaul-handle] {
+  flex: none;
+  margin-block: 10px 6px;
+  background: var(--color-border-strong);
+}
+
+/* Vaul turns selection off for a mouse; a doc is for reading and copying. */
+.task-doc-drawer-text {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 20px max(48px, env(safe-area-inset-bottom));
+  user-select: text;
+}
+
+/* A wide table scrolls by itself rather than breaking its words apart. */
+.task-doc-drawer-text table {
+  display: block;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-doc-drawer[data-vaul-drawer][data-state="open"] {
+    animation-name: fadeIn;
+  }
+  .task-doc-drawer[data-vaul-drawer][data-state="closed"] {
+    animation-name: fadeOut;
+  }
+}
