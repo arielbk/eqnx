@@ -269,8 +269,8 @@ function cliInvocation(cliPath: string, platform: NodeJS.Platform): string[] {
 function traceHookEntries(
   cliPath: string,
   platform: NodeJS.Platform,
-): Record<string, HookEntry[]> {
-  const entries: Record<string, HookEntry[]> = {};
+): Record<string, HookEntry> {
+  const entries: Record<string, HookEntry> = {};
   const invocation = cliInvocation(cliPath, platform);
   const commandPath =
     platform === "win32" ? windowsCommand(invocation) : bashCommand(invocation);
@@ -279,9 +279,62 @@ function traceHookEntries(
       hooks: [{ type: "command", command: `${commandPath} ${hook.command}` }],
     };
     if ("matcher" in hook && hook.matcher) entry.matcher = hook.matcher;
-    entries[hook.event] = [entry];
+    entries[hook.event] = entry;
   }
   return entries;
+}
+
+/** An unquoted or double-quoted path to a Node binary, on its own. */
+const NODE_BINARY = /^(?:"[^"]*[\\/]node(?:\.exe)?"|\S*node(?:\.exe)?)$/i;
+
+/**
+ * Whether a hook is one EQNX wrote for any of `cliPaths`. Windows hooks run the
+ * CLI through a Node binary that may have moved since, so its path is ignored.
+ */
+function isTraceHook(
+  hook: unknown,
+  subcommand: string,
+  cliPaths: readonly string[],
+): boolean {
+  const command = (hook as { command?: unknown } | null)?.command;
+  if (typeof command !== "string") return false;
+  return cliPaths.some((cliPath) =>
+    [bashCommand([cliPath]), windowsCommand([cliPath])].some((path) => {
+      const invocation = `${path} ${subcommand}`;
+      if (command === invocation) return true;
+      return (
+        command.endsWith(` ${invocation}`) &&
+        NODE_BINARY.test(command.slice(0, -invocation.length - 1))
+      );
+    }),
+  );
+}
+
+/**
+ * Swaps EQNX's hooks in one event's entries for `replacement`, or drops them
+ * when there is none. Hook events are shared, so every other hook stays where
+ * it is, including one that sits in the same entry as EQNX's.
+ */
+function replaceTraceHooks(
+  existing: unknown,
+  isOwned: (hook: unknown) => boolean,
+  replacement?: HookEntry,
+): unknown[] {
+  const result: unknown[] = [];
+  let pending = replacement;
+  for (const entry of Array.isArray(existing) ? existing : []) {
+    const hooks = (entry as { hooks?: unknown } | null)?.hooks;
+    if (!Array.isArray(hooks) || !hooks.some(isOwned)) {
+      result.push(entry);
+      continue;
+    }
+    if (pending) result.push(pending);
+    pending = undefined;
+    const others = hooks.filter((hook) => !isOwned(hook));
+    if (others.length > 0) result.push({ ...entry, hooks: others });
+  }
+  if (pending) result.push(pending);
+  return result;
 }
 
 function installHooks(options: AgentSetupOptions): void {
@@ -291,10 +344,17 @@ function installHooks(options: AgentSetupOptions): void {
     : {};
 
   const hooks = (settings.hooks as Record<string, unknown>) ?? {};
-  settings.hooks = {
-    ...hooks,
-    ...traceHookEntries(options.cliPath, options.platform),
-  };
+  const installed = options.registry.target("claude", options.configRoot);
+  const cliPaths = [options.cliPath, ...(installed ? [installed.cliPath] : [])];
+  const entries = traceHookEntries(options.cliPath, options.platform);
+  for (const { event, command } of TRACE_CLAUDE_HOOKS) {
+    hooks[event] = replaceTraceHooks(
+      hooks[event],
+      (hook) => isTraceHook(hook, command, cliPaths),
+      entries[event],
+    );
+  }
+  settings.hooks = hooks;
 
   writeFileIfChanged(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
 }
@@ -1117,7 +1177,14 @@ function uninstallClaudeConfig(
   const hooks = settings.hooks as Record<string, unknown> | undefined;
   if (!hooks) return;
 
-  for (const event of target.hooks) delete hooks[event];
+  for (const { event, command } of TRACE_CLAUDE_HOOKS) {
+    if (!target.hooks.includes(event) || !(event in hooks)) continue;
+    const remaining = replaceTraceHooks(hooks[event], (hook) =>
+      isTraceHook(hook, command, [target.cliPath]),
+    );
+    if (remaining.length > 0) hooks[event] = remaining;
+    else delete hooks[event];
+  }
   if (Object.keys(hooks).length === 0) delete settings.hooks;
   writeFileIfChanged(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
 }
