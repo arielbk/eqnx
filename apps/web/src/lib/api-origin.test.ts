@@ -1,24 +1,15 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  resolveTraceApiOrigin,
-  traceApiFetch,
-  traceApiUrl,
-} from "./api-origin.ts";
-
-afterEach(() => vi.restoreAllMocks());
+import { describe, expect, test } from "vitest";
+import { resolveTraceApiOrigin } from "./api-origin.ts";
 
 describe("resolveTraceApiOrigin", () => {
-  test("keeps the existing same-origin API when no hosted origin is configured", () => {
+  test("is empty when no origin is configured", () => {
     expect(resolveTraceApiOrigin(undefined)).toBe("");
-    expect(traceApiUrl("/api/tasks", "")).toBe("/api/tasks");
+    expect(resolveTraceApiOrigin("  ")).toBe("");
   });
 
-  test("normalizes a configured local API origin", () => {
-    expect(resolveTraceApiOrigin(" http://127.0.0.1:4317/ ")).toBe(
-      "http://127.0.0.1:4317",
-    );
-    expect(traceApiUrl("/api/tasks", "http://127.0.0.1:4317")).toBe(
-      "http://127.0.0.1:4317/api/tasks",
+  test("normalizes a configured origin", () => {
+    expect(resolveTraceApiOrigin(" https://api.eqnx.ai/ ")).toBe(
+      "https://api.eqnx.ai",
     );
   });
 
@@ -28,26 +19,6 @@ describe("resolveTraceApiOrigin", () => {
     );
     expect(() => resolveTraceApiOrigin("https://trace.test/path")).toThrow(
       "VITE_TRACE_API_ORIGIN must be an HTTP origin",
-    );
-  });
-
-  test("marks hosted API requests as loopback network access", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 200 }));
-
-    await traceApiFetch(
-      "/api/tasks",
-      { method: "GET" },
-      "http://127.0.0.1:4317",
-    );
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/tasks",
-      expect.objectContaining({
-        method: "GET",
-        targetAddressSpace: "loopback",
-      }),
     );
   });
 });

@@ -15,7 +15,7 @@ afterEach(async () => {
   );
 });
 
-test("hosted production build emits a strict CSP for the local EQNX bridge", async () => {
+test("hosted production build emits a strict CSP for the sync server", async () => {
   const outputDirectory = await mkdtemp(
     path.join(tmpdir(), "trace-hosted-build-"),
   );
@@ -55,7 +55,7 @@ test("hosted production build emits a strict CSP for the local EQNX bridge", asy
       `style-src-elem 'self' 'nonce-${styleNonce}'; ` +
       "style-src-attr 'unsafe-inline'; " +
       "img-src 'self'; font-src 'self'; " +
-      "connect-src 'self' http://127.0.0.1:4317",
+      "connect-src 'self' https://api.eqnx.ai",
   );
   const headers = await readFile(path.join(outputDirectory, "_headers"), "utf8");
   expect(headers).toContain(`Content-Security-Policy: ${policy}; frame-ancestors 'none'`);
@@ -75,6 +75,8 @@ test("hosted production build emits a strict CSP for the local EQNX bridge", asy
     "utf8",
   );
   expect(bundle).toContain(styleNonce);
+  // Vaul injects its own, which the build stamps separately.
+  expect(bundle).toContain(`.nonce=\`${styleNonce}\``);
   expect(inlineScripts).toHaveLength(1);
   expect(html).not.toContain("fonts.googleapis.com");
   expect(html).not.toContain("fonts.gstatic.com");
@@ -116,9 +118,9 @@ test("local and hosted builds keep independent output directories", async () => 
 
   expect(localAfterHosted).toEqual(localBeforeHosted);
   expect(localAfterHosted).not.toContain("Content-Security-Policy");
-  expect(localAfterHosted).not.toContain("http://127.0.0.1:4317");
+  expect(localAfterHosted).not.toContain("https://api.eqnx.ai");
   expect(hostedBeforeLocal).toContain("Content-Security-Policy");
-  expect(hostedBeforeLocal).toContain("http://127.0.0.1:4317");
+  expect(hostedBeforeLocal).toContain("https://api.eqnx.ai");
 
   await runBuild("production");
   expect(await readBuildOutput(path.join(isolatedRoot, "dist-hosted"))).toEqual(
