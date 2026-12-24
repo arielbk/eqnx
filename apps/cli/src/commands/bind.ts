@@ -5,7 +5,7 @@ import {
   type Task,
 } from "@trace/core";
 import { inferCliSessionIdentity } from "./identity.ts";
-import { reconcileStateFooter } from "./task-operations.ts";
+import { reconcileStateFooter } from "./state-footer.ts";
 import type { Env, Store } from "./seam.ts";
 
 /**

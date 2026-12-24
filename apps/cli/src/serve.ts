@@ -21,6 +21,7 @@ import {
   type TraceClientScope,
 } from "@trace/core";
 import { readAuthToken } from "./auth-service.ts";
+import type { AutomaticSyncReason } from "./commands/automatic-sync-policy.ts";
 import { requestAutomaticSync } from "./commands/sync.ts";
 import { resolvePackagedVersion } from "./commands/setup-operations.ts";
 import { createLocalAuthService } from "./local-auth.ts";
@@ -51,7 +52,7 @@ export type StartTraceServeOptions = {
   server?: Server;
   /** Injectable background-sync trigger; defaults to the real fire-and-forget
    * spawn. Overridden by tests. */
-  triggerSync?: (env: Record<string, string | undefined>, options?: { reason?: "login" }) => void;
+  triggerSync?: (env: Record<string, string | undefined>, options?: { reason?: AutomaticSyncReason }) => void;
   /** Foreground serve may move to the next free port; the managed connection
    * may not, because the hosted board is configured against one address.
    * Defaults to true. */
@@ -109,6 +110,7 @@ export function createSyncHooks(
   trigger: () => void,
   now: () => number = Date.now,
   onLoginComplete: () => void = trigger,
+  onChange: () => void = trigger,
 ): ServeSyncHooks {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastRequestedAt = -Infinity;
@@ -117,7 +119,7 @@ export function createSyncHooks(
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = undefined;
-        trigger();
+        onChange();
       }, MUTATION_SYNC_DELAY_MS);
       timer.unref?.();
     },
@@ -473,7 +475,6 @@ function isHostedReadPath(path: string): boolean {
     normalized === "/api/tasks" ||
     /^\/api\/tasks\/[^/]+\/(timeline|docs)$/.test(normalized) ||
     normalized === "/api/sync/status" ||
-    normalized === "/api/local-auth/transfers" ||
     isRestoreLoginReadPath(normalized)
   );
 }
@@ -510,24 +511,14 @@ function isRestoreLoginReadPath(normalized: string): boolean {
 }
 
 /**
- * The writes that recover existing work: start a login, offer the account's
- * existing document key, give up on the attempt — and the two halves of being
- * let in by another machine instead of typing that key. The approval half
- * carries only a locator and a comparison code; the sealed envelope and the
- * document key itself never enter a response the board can read.
- *
- * The rest of `/api/local-auth` is deliberately absent, and the prefix is never
- * allowed wholesale. `replacement-key` makes an account's synced documents
- * permanently unreadable; `acknowledge-key` is the one response that carries a
- * plaintext document key, which must not cross to a remote origin. Sign-out is
+ * Starting a login and giving one up. The rest of `/api/local-auth` is
+ * deliberately absent, and the prefix is never allowed wholesale. Sign-out is
  * granted separately in isHostedActionPath and carries no request body.
  */
 function isRestoreLoginActionPath(normalized: string): boolean {
   return (
     normalized === "/api/local-auth/login" ||
-    /^\/api\/local-auth\/login\/[^/]+\/(existing-key|cancel)$/.test(normalized) ||
-    /^\/api\/local-auth\/login\/[^/]+\/transfer(\/cancel)?$/.test(normalized) ||
-    /^\/api\/local-auth\/transfers\/[^/]+\/(open|approve|deny)$/.test(normalized)
+    /^\/api\/local-auth\/login\/[^/]+\/cancel$/.test(normalized)
   );
 }
 
@@ -915,13 +906,18 @@ export function startTraceServe(
     createTraceServeServer(
       env,
       undefined,
-      createSyncHooks(() => triggerSync(env), Date.now, () => triggerSync(env, { reason: "login" })),
+      createSyncHooks(
+        () => triggerSync(env, { reason: "board" }),
+        Date.now,
+        () => triggerSync(env, { reason: "login" }),
+        () => triggerSync(env, { reason: "command" }),
+      ),
       bridgeAccess,
     );
 
   // Fire-and-forget a sync as the board starts, so a freshly opened board
   // reflects other machines. No-ops instantly when logged out or offline.
-  triggerSync(env);
+  triggerSync(env, { reason: "board" });
 
   // Between mutations, keep an idle-but-open board converging with other
   // machines. unref'd so the timer never holds the process alive on its own.
@@ -930,7 +926,10 @@ export function startTraceServe(
   const periodicSync =
     options.periodicSync === false
       ? undefined
-      : setInterval(() => triggerSync(env), PERIODIC_SYNC_INTERVAL_MS);
+      : setInterval(
+          () => triggerSync(env, { reason: "board" }),
+          PERIODIC_SYNC_INTERVAL_MS,
+        );
   periodicSync?.unref?.();
 
   return new Promise((resolve, reject) => {

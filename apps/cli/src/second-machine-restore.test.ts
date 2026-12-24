@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import {
-  generateTaskKey,
   openTraceStore,
   readSyncIdentity,
   resolveTaskDocsDir,
@@ -32,7 +31,7 @@ import type { Env } from "./commands/seam.ts";
  *
  * Every request in these tests carries the hosted `Origin` and a paired browser
  * credential, so the cross-origin allowlist, the bearer check, the capability
- * handshake, and the account/key checks are all on the exercised path.
+ * handshake, and the account checks are all on the exercised path.
  */
 
 const HOSTED_ORIGIN = "https://board.test";
@@ -55,16 +54,12 @@ function machine(name: string, cloudUrl: string): { home: string; db: string; en
   return { home, db, env: { HOME: home, TRACE_DB: db, TRACE_SERVER_URL: cloudUrl } };
 }
 
-/** Sign a machine in the way an already-established machine is: token and key
- * on disk, no login flow. This is machine A's starting state. */
-function signInDirectly(m: { home: string }, token: string, masterKey: string): void {
+/** Sign a machine in the way an already-established machine is: token on
+ * disk, no login flow. This is machine A's starting state. */
+function signInDirectly(m: { home: string }, token: string): void {
   writeFileSync(
     join(m.home, ".trace", "auth.json"),
     JSON.stringify({ accessToken: token }),
-  );
-  writeFileSync(
-    join(m.home, ".trace", "key.json"),
-    JSON.stringify({ masterKey }),
   );
 }
 
@@ -167,10 +162,9 @@ async function waitForState(
 async function machineAWithSyncedWork(
   cloud: FakeCloud,
   token: string,
-  masterKey: string,
 ): Promise<{ slug: string; taskId: string }> {
   const a = machine("a", cloud.url);
-  signInDirectly(a, token, masterKey);
+  signInDirectly(a, token);
   const store = openTraceStore(a.db);
   const task = store.createTask("Ship the second machine");
   store.close();
@@ -184,12 +178,11 @@ async function machineAWithSyncedWork(
 }
 
 test("a second machine signs in from the hosted board and reads machine A's work", async () => {
-  const masterKey = generateTaskKey();
   const cloud = new FakeCloud({
     token: "cloud-token",
     user: { id: "octocat", name: "The Octocat", email: "octocat@github.com" },
   });
-  const { slug } = await machineAWithSyncedWork(cloud, "cloud-token", masterKey);
+  const { slug } = await machineAWithSyncedWork(cloud, "cloud-token");
 
   const b = machine("b", cloud.url);
   // A recent attempt must not delay recovery after this login.
@@ -213,23 +206,9 @@ test("a second machine signs in from the hosted board and reads machine A's work
   ) as AttemptView;
   cloud.approve();
 
-  // The account holds documents, so B stops for the recovery key rather than
-  // signing in half-way.
-  await waitForState(board, started.attemptId, "waiting-for-existing-key");
-
-  const settled = JSON.parse(
-    (
-      await board.request(
-        "POST",
-        `/api/local-auth/login/${started.attemptId}/existing-key`,
-        JSON.stringify({ key: masterKey }),
-      )
-    ).body,
-  ) as AttemptView;
-  expect(settled.state).toBe("complete");
+  const settled = await waitForState(board, started.attemptId, "complete");
   expect(settled.identity).toBe("The Octocat <octocat@github.com>");
-  // The key the user typed never comes back out of the local service.
-  expect(JSON.stringify(settled)).not.toContain(masterKey);
+  expect(JSON.stringify(settled)).not.toContain("cloud-token");
 
   // The login-complete trigger is what brings the work over.
   await Promise.all(board.syncs);
@@ -250,86 +229,14 @@ test("a second machine signs in from the hosted board and reads machine A's work
   });
 });
 
-test("a wrong recovery key leaves the second machine exactly as it was", async () => {
-  const masterKey = generateTaskKey();
-  const cloud = new FakeCloud({
-    token: "cloud-token",
-    user: { id: "octocat", email: "octocat@github.com" },
-  });
-  await machineAWithSyncedWork(cloud, "cloud-token", masterKey);
-
-  const b = machine("b", cloud.url);
-  const board = hostedBoard(b, cloud);
-  const started = JSON.parse(
-    (await board.request("POST", "/api/local-auth/login", JSON.stringify({}))).body,
-  ) as AttemptView;
-  cloud.approve();
-  await waitForState(board, started.attemptId, "waiting-for-existing-key");
-
-  const refused = JSON.parse(
-    (
-      await board.request(
-        "POST",
-        `/api/local-auth/login/${started.attemptId}/existing-key`,
-        JSON.stringify({ key: generateTaskKey() }),
-      )
-    ).body,
-  ) as AttemptView;
-
-  expect(refused.state).toBe("waiting-for-existing-key");
-  expect(refused.error).toMatch(/could not decrypt/i);
-  expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(false);
-  expect(readSyncIdentity(b.db)).toBeNull();
-  expect(board.syncs).toHaveLength(0);
-  expect(JSON.parse((await board.request("GET", "/api/tasks")).body)).toEqual([]);
-});
-
-test("a cancelled sign-in on the second machine stores nothing and syncs nothing", async () => {
-  const masterKey = generateTaskKey();
-  const cloud = new FakeCloud({
-    token: "cloud-token",
-    user: { id: "octocat", email: "octocat@github.com" },
-  });
-  await machineAWithSyncedWork(cloud, "cloud-token", masterKey);
-
-  const b = machine("b", cloud.url);
-  const board = hostedBoard(b, cloud);
-  const started = JSON.parse(
-    (await board.request("POST", "/api/local-auth/login", JSON.stringify({}))).body,
-  ) as AttemptView;
-  cloud.approve();
-  await waitForState(board, started.attemptId, "waiting-for-existing-key");
-
-  const cancelled = JSON.parse(
-    (await board.request("POST", `/api/local-auth/login/${started.attemptId}/cancel`))
-      .body,
-  ) as AttemptView;
-
-  expect(cancelled.state).toBe("cancelled");
-  // Even the right key is refused once the attempt is settled.
-  const afterwards = JSON.parse(
-    (
-      await board.request(
-        "POST",
-        `/api/local-auth/login/${started.attemptId}/existing-key`,
-        JSON.stringify({ key: masterKey }),
-      )
-    ).body,
-  ) as AttemptView;
-  expect(afterwards.state).toBe("cancelled");
-  expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(board.syncs).toHaveLength(0);
-});
-
-test("the hosted board cannot reach the second machine's key replacement or local management", async () => {
+test("the hosted board cannot reach the second machine's local management", async () => {
   const cloud = new FakeCloud({ token: "cloud-token", user: { id: "octocat" } });
   const b = machine("b", cloud.url);
   const board = hostedBoard(b, cloud);
 
   for (const path of [
-    "/api/local-auth/login/any/replacement-key",
-    "/api/local-auth/login/any/acknowledge-key",
+    "/api/local-auth/login/any/existing-key",
+    "/api/local-auth/login/any/transfer",
     "/api/management/pairings",
   ]) {
     expect([path, (await board.request("POST", path, "{}")).status]).toEqual([
@@ -372,33 +279,6 @@ test("an unpaired browser on the hosted origin cannot start a sign-in at all", a
   });
 
   expect(status).toBe(401);
-});
-
-test("a cloud that answers with nonsense leaves the second machine untouched", async () => {
-  const cloud = new FakeCloud({
-    token: "cloud-token",
-    user: { id: "octocat", email: "octocat@github.com" },
-  });
-  const b = machine("b", cloud.url);
-  // Everything the account flow needs answers normally except the one call that
-  // says what the account holds, which comes back as something else entirely.
-  const garbled = ((input: string | URL | Request, init?: RequestInit) =>
-    String(input).endsWith("/api/sync/docs/manifests")
-      ? Promise.resolve(Response.json({ manifests: "everything" }))
-      : cloud.fetch(input, init)) as typeof globalThis.fetch;
-  const board = hostedBoard(b, { ...cloud, fetch: garbled } as unknown as FakeCloud);
-
-  const started = JSON.parse(
-    (await board.request("POST", "/api/local-auth/login", JSON.stringify({}))).body,
-  ) as AttemptView;
-  cloud.approve();
-  const attempt = await waitForState(board, started.attemptId, "failed");
-
-  expect(attempt.error).toMatch(/invalid document manifest/i);
-  expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(false);
-  expect(readSyncIdentity(b.db)).toBeNull();
-  expect(board.syncs).toHaveLength(0);
 });
 
 test("only the paired hosted origin may drive the restore routes", async () => {
@@ -464,18 +344,17 @@ test("a revoked browser loses the restore routes on its very next request", asyn
 });
 
 test("a cloud that will not say who signed in signs nobody in", async () => {
-  // The dangerous shape: this store already belongs to one account and holds
-  // its key, and the machine is signed into another whose session read fails.
+  // The dangerous shape: this store already belongs to one account and the
+  // machine is signed into another whose session read fails.
   // Treating "no answer" as "no account to compare" would let the two meet.
-  const masterKey = generateTaskKey();
   const cloud = new FakeCloud({
     token: "cloud-token",
     user: { id: "octocat", email: "octocat@github.com" },
   });
-  await machineAWithSyncedWork(cloud, "cloud-token", masterKey);
+  await machineAWithSyncedWork(cloud, "cloud-token");
 
   const b = machine("b", cloud.url);
-  signInDirectly(b, "stale-token", masterKey);
+  signInDirectly(b, "stale-token");
   writeFileSync(
     join(root, "b", "sync-identity.json"),
     JSON.stringify({ serverUrl: cloud.url, accountId: "octocat" }),
@@ -523,17 +402,15 @@ test("a cloud that names the account only by something it can change is refused"
 
   expect(attempt.error).toMatch(/could not confirm which account/i);
   expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(false);
   expect(board.syncs).toHaveLength(0);
 });
 
 test("a store whose account record cannot be read refuses to sign in", async () => {
-  const masterKey = generateTaskKey();
   const cloud = new FakeCloud({
     token: "cloud-token",
     user: { id: "octocat", email: "octocat@github.com" },
   });
-  await machineAWithSyncedWork(cloud, "cloud-token", masterKey);
+  await machineAWithSyncedWork(cloud, "cloud-token");
 
   const b = machine("b", cloud.url);
   // Present but unreadable is not the same as absent: absent is a fresh
@@ -552,7 +429,7 @@ test("a store whose account record cannot be read refuses to sign in", async () 
   expect(board.syncs).toHaveLength(0);
 });
 
-test("a binding that cannot be written stores no credentials and no key", async () => {
+test("a binding that cannot be written stores no credentials", async () => {
   const cloud = new FakeCloud({
     token: "cloud-token",
     user: { id: "octocat", email: "octocat@github.com" },
@@ -572,11 +449,10 @@ test("a binding that cannot be written stores no credentials and no key", async 
 
   expect(attempt.error).toMatch(/account record/i);
   expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(false);
   expect(board.syncs).toHaveLength(0);
 });
 
-test("a credential write failure restores the previous key and account binding", async () => {
+test("a credential write failure restores the previous account binding", async () => {
   const cloud = new FakeCloud({ token: "cloud-token", user: { id: "octocat" } });
   const b = machine("b", cloud.url);
   mkdirSync(join(b.home, ".trace", `auth.json.${process.pid}.tmp`), { recursive: true });
@@ -584,17 +460,15 @@ test("a credential write failure restores the previous key and account binding",
   const started = JSON.parse((await board.request("POST", "/api/local-auth/login", JSON.stringify({}))).body) as AttemptView;
   cloud.approve();
   await waitForState(board, started.attemptId, "failed");
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(false);
   expect(readSyncIdentity(b.db)).toBeNull();
   expect(board.syncs).toHaveLength(0);
 });
 
 test("restore reports metadata then documents and cannot be ready before the document is readable", async () => {
-  const key = generateTaskKey();
   const cloud = new FakeCloud({ token: "token", user: { id: "account" } });
-  const { slug } = await machineAWithSyncedWork(cloud, "token", key);
+  const { slug } = await machineAWithSyncedWork(cloud, "token");
   const b = machine("progress", cloud.url);
-  signInDirectly(b, "token", key);
+  signInDirectly(b, "token");
   const board = hostedBoard(b, cloud);
   const status = async () => JSON.parse((await board.request("GET", "/api/sync/status")).body);
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -603,7 +477,7 @@ test("restore reports metadata then documents and cannot be ready before the doc
       expect(await status()).toMatchObject({ state: "syncing", restore: { phase: "metadata" } });
       expect(existsSync(join(resolveTaskDocsDir(b.db, slug), "state.md"))).toBe(false);
     }
-    if (url.includes("/api/sync/blobs/") && !url.endsWith("missing")) {
+    if (url.includes("/api/sync/docs") && init?.method !== "POST") {
       expect(await status()).toMatchObject({ state: "syncing", restore: { phase: "documents" } });
       expect(JSON.parse((await board.request("GET", "/api/tasks")).body)).toHaveLength(1);
       expect(existsSync(join(resolveTaskDocsDir(b.db, slug), "state.md"))).toBe(false);
@@ -616,22 +490,15 @@ test("restore reports metadata then documents and cannot be ready before the doc
 });
 
 test("failed document download keeps tasks visible and a later retry completes recovery", async () => {
-  const key = generateTaskKey();
   const cloud = new FakeCloud({ token: "token", user: { id: "account" } });
-  await machineAWithSyncedWork(cloud, "token", key);
+  await machineAWithSyncedWork(cloud, "token");
   const b = machine("failed-progress", cloud.url);
-  signInDirectly(b, "token", key);
+  signInDirectly(b, "token");
   const board = hostedBoard(b, cloud);
   const fetch: typeof globalThis.fetch = async (input, init) =>
-    String(input).includes("/api/sync/blobs/") && !String(input).endsWith("missing")
+    String(input).includes("/api/sync/docs")
       ? new Response("offline", { status: 503 }) : cloud.fetch(input, init);
-  // A blob this machine cannot fetch defers the manifest rather than failing the
-  // run: the rows it pulled stay, the board says documents are pending, and the
-  // next sync is the retry.
-  const interrupted = await runSyncCommand(b.env, { fetch });
-  expect(interrupted.exitCode).toBe(0);
-  expect(interrupted.stdout).toContain("not on this machine yet");
-  expect(JSON.parse((await board.request("GET", "/api/sync/status")).body)).toMatchObject({ state: "synced", restore: { phase: "partial" } });
+  expect((await runSyncCommand(b.env, { fetch })).exitCode).toBe(1);
   expect(JSON.parse((await board.request("GET", "/api/tasks")).body)).toHaveLength(1);
   expect((await runSyncCommand(b.env, { fetch: cloud.fetch })).exitCode).toBe(0);
   expect(JSON.parse((await board.request("GET", "/api/sync/status")).body)).toMatchObject({ state: "synced", restore: { phase: "ready", taskCount: 1 } });
@@ -640,18 +507,17 @@ test("failed document download keeps tasks visible and a later retry completes r
 test("an empty account finishes restore with an observed zero local tasks", async () => {
   const cloud = new FakeCloud({ token: "token", user: { id: "account" } });
   const b = machine("empty-progress", cloud.url);
-  signInDirectly(b, "token", generateTaskKey());
+  signInDirectly(b, "token");
   expect((await runSyncCommand(b.env, { fetch: cloud.fetch })).exitCode).toBe(0);
   const board = hostedBoard(b, cloud);
   expect(JSON.parse((await board.request("GET", "/api/sync/status")).body)).toMatchObject({ state: "synced", restore: { phase: "ready", taskCount: 0 } });
 });
 
 test("an established machine's later sync is not stamped as a restore", async () => {
-  const key = generateTaskKey();
   const cloud = new FakeCloud({ token: "token", user: { id: "account" } });
-  await machineAWithSyncedWork(cloud, "token", key);
+  await machineAWithSyncedWork(cloud, "token");
   const b = machine("settled", cloud.url);
-  signInDirectly(b, "token", key);
+  signInDirectly(b, "token");
   const board = hostedBoard(b, cloud);
   const status = async () =>
     JSON.parse((await board.request("GET", "/api/sync/status")).body) as {
@@ -687,7 +553,7 @@ test("hosted sign-out stops sync while preserving local work and browser pairing
     user: { id: "octocat" },
   });
   const b = machine("logout", cloud.url);
-  signInDirectly(b, "cloud-token", "retained-key");
+  signInDirectly(b, "cloud-token");
   const store = openTraceStore(b.db);
   const task = store.createTask("Keep my local work");
   store.close();
@@ -695,7 +561,6 @@ test("hosted sign-out stops sync while preserving local work and browser pairing
   const response = await board.request("POST", "/api/local-auth/logout");
   expect(response.status).toBe(200);
   expect(existsSync(join(b.home, ".trace", "auth.json"))).toBe(false);
-  expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(true);
   const tasks = await board.request("GET", "/api/tasks");
   expect(tasks.status).toBe(200);
   expect(tasks.body).toContain(task.id);

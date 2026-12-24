@@ -57,7 +57,6 @@ import {
   stateCheckOperation,
   stateReflectOperation,
 } from "./commands/state-operations.ts";
-import { keyShowOperation } from "./commands/key.ts";
 import { setupOperation } from "./commands/setup-operations.ts";
 import { exportOperation } from "./commands/export-operations.ts";
 
@@ -113,18 +112,6 @@ export function buildTraceCittyRoot(
         meta: { description: "Export a task as a zip bundle" },
         run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
           return exportOperation(args, { env, cwd, stdin });
-        },
-      }),
-
-      key: defineCommand({
-        meta: { description: "Manage the document encryption key" },
-        subCommands: {
-          show: defineCommand({
-            meta: { description: "Print the document encryption key" },
-            run(): CommandResult {
-              return keyShowOperation(env);
-            },
-          }),
         },
       }),
 

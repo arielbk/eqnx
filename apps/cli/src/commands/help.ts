@@ -47,7 +47,6 @@ const COMMAND_USAGE: Record<string, string> = {
   whoami: "Usage: eqnx whoami\n\nShows the signed-in account.",
   sync: "Usage: eqnx sync\n\nSyncs local work with your EQNX account.",
   export: exportUsage(),
-  "key show": "Usage: eqnx key show\n\nPrints the document encryption key.",
   "hook session-start": "Usage: eqnx hook session-start < <hook-input.json>",
   "hook subagent-stop": "Usage: eqnx hook subagent-stop < <hook-input.json>",
   "hook stop": "Usage: eqnx hook stop < <hook-input.json>",

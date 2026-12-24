@@ -6,6 +6,7 @@ import {
   compareSyncRows,
   openTraceStore,
   updateConfigFile,
+  type SyncDocWrite,
   type SyncPayload,
   type SyncSessionRow,
   type SyncTaskRow,
@@ -187,10 +188,21 @@ async function startRecordingSyncServer(
       sent.sessions += payload.sessions.length;
       return json(payload);
     }
-    if (path === "/api/sync/docs/push") return json({ accepted: 0, uploaded: 0 });
-    if (path === "/api/sync/docs/manifests")
-      return json({ manifests: [], wrappedKeys: [], ...cursor });
-    if (path === "/api/sync/blobs/missing") return json([]);
+    if (path === "/api/sync/docs" && init?.method === "POST") {
+      const { writes } = JSON.parse(String(init.body)) as {
+        writes: SyncDocWrite[];
+      };
+      return json({
+        results: writes.map(({ taskId, path }) => ({
+          taskId,
+          path,
+          status: "saved",
+          revision: 1,
+        })),
+      });
+    }
+    if (path === "/api/sync/docs")
+      return json({ docs: [], cursor: String(seq), more: false });
     return Response.json({}, { status: 404 });
   }) as typeof globalThis.fetch;
 
@@ -529,10 +541,6 @@ async function withMachine(
     writeFileSync(
       join(dir, ".trace", "auth.json"),
       JSON.stringify({ accessToken: "secret" }),
-    );
-    writeFileSync(
-      join(dir, ".trace", "key.json"),
-      JSON.stringify({ masterKey: "12".repeat(32) }),
     );
     const databasePath = join(dir, "trace.sqlite");
     if (autoSync !== undefined) updateConfigFile(databasePath, { autoSync });

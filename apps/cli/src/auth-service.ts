@@ -9,19 +9,16 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  createKeyWrapper,
   resolveConfiguredServerUrl,
   resolveDatabasePath,
   updateSyncStatusFile,
   writeSyncStatusFile,
-  type SyncDocManifest,
-  type SyncWrappedKey,
 } from "@trace/core";
 import type { Env } from "./commands/seam.ts";
 
 /**
- * The machine-local auth service: the device authorization sequence, document
- * manifest lookup, and credential persistence, with no presentation attached.
+ * The machine-local auth service: the device authorization sequence and
+ * credential persistence, with no presentation attached.
  *
  * Two adapters drive it — the terminal (`eqnx login`, in `commands/auth.ts`)
  * and the board (`local-auth.ts`, behind `eqnx serve`'s `/api/local-auth`
@@ -146,60 +143,6 @@ export async function pollForAccessToken(
   throw new DeviceCodeExpiredError();
 }
 
-/**
- * The `/api/sync/docs/manifests` response: manifests paired with the wrapped
- * DEK for each task (parallel arrays, keyed by `taskId`). Login only needs a
- * wrapped key to validate a master key by unwrapping it — and the manifest
- * count to tell an empty account from one holding synced documents.
- */
-export interface DocManifests {
-  manifests: SyncDocManifest[];
-  wrappedKeys: SyncWrappedKey[];
-}
-
-export async function fetchDocManifests(
-  serverUrl: string,
-  fetch: AuthFetch,
-  accessToken: string,
-): Promise<DocManifests> {
-  const response = await fetch(`${serverUrl}/api/sync/docs/manifests`, {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  const body = await readJson<Partial<DocManifests>>(response);
-  if (!response.ok) throw new Error(errorMessage(body as ErrorResponse));
-  if (!Array.isArray(body.manifests) || !Array.isArray(body.wrappedKeys)) {
-    throw new Error("Sync server returned an invalid document manifest response");
-  }
-  return { manifests: body.manifests, wrappedKeys: body.wrappedKeys };
-}
-
-export const INVALID_DOCUMENT_KEY_MESSAGE =
-  "That document encryption key could not decrypt your synced documents.";
-
-/**
- * Prove a submitted master key against the account's own data, returning the
- * key in its canonical form.
- *
- * The master key is a KEK: it never opens a manifest directly. So the check is
- * to unwrap any one stored wrapped task key — an AEAD tag failure (or a
- * malformed key) means the wrong master key. Both adapters validate *before*
- * writing anything, so a wrong key leaves the machine exactly as it was.
- */
-export function validateDocumentKey(
-  entered: string,
-  wrappedKeys: SyncWrappedKey[],
-): string {
-  const candidate = entered.trim();
-  const [wrapped] = wrappedKeys;
-  try {
-    if (typeof wrapped?.wrappedKey !== "string") throw new Error("missing wrapped key");
-    createKeyWrapper(candidate).unwrapTaskKey(wrapped.wrappedKey);
-  } catch {
-    throw new Error(INVALID_DOCUMENT_KEY_MESSAGE);
-  }
-  return candidate.toLowerCase();
-}
-
 export interface AuthToken {
   accessToken: string;
 }
@@ -230,9 +173,7 @@ export function writeAuthToken(env: Env, token: AuthToken): void {
   chmodSync(path, 0o600);
 }
 
-/** Remove the machine's bearer token and reset the board's sync header. The
- * document encryption key is deliberately kept: logging out is not the same as
- * abandoning the ability to read already-synced documents. */
+/** Remove the machine's bearer token and reset the board's sync header. */
 export function clearStoredCredentials(env: Env): void {
   rmSync(resolveAuthTokenPath(env), { force: true });
   // Clear the board's sync header so it falls back to "not logged in".
@@ -260,6 +201,17 @@ export class AuthenticationRequiredError extends Error {
   }
 }
 
+/** Signed in, but the account has not been let in yet. Signing in again would
+ * not help, so the sign-in is kept. */
+export class AccountNotOpenError extends Error {
+  constructor() {
+    super(
+      "You are signed in, but EQNX Cloud is not open to this account yet. Your work stays on this machine.",
+    );
+    this.name = "AccountNotOpenError";
+  }
+}
+
 export async function fetchSession(
   serverUrl: string,
   fetch: AuthFetch,
@@ -269,6 +221,9 @@ export async function fetchSession(
     headers: { authorization: `Bearer ${accessToken}` },
   });
   const session = await readJson<SessionResponse>(response);
+  if (response.status === 403 && session?.code === "not_open") {
+    throw new AccountNotOpenError();
+  }
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error("Could not check sign-in status. Try again when the sync service is available.");
   return session;
@@ -338,6 +293,7 @@ interface TokenResponse extends ErrorResponse {
 
 export interface ErrorResponse {
   error?: string;
+  code?: string;
   error_description?: string;
 }
 

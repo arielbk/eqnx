@@ -36,6 +36,7 @@ export type {
   StateAuthor,
   Task,
   TaskDoc,
+  TaskDocConflict,
   PromotedDoc,
   TaskStore,
   TaskSummary,
@@ -51,21 +52,19 @@ export {
   DEFAULT_HOSTED_WEB_ORIGIN,
   TRACE_PROTOCOL_VERSION,
 } from "./connection.ts";
-export type {
-  LoginAttemptState,
-  LoginAttemptView,
-  LoginProvider,
-} from "./local-auth-api.ts";
+export type { LoginProvider } from "./local-auth-api.ts";
 export type {
   KeyTransferInspection,
   KeyTransferRequestState,
   KeyTransferRequestView,
+  LoginAttemptState,
+  LoginAttemptView,
   PendingKeyTransfer,
-} from "./key-transfer.ts";
+} from "./legacy-key-setup.ts";
 export {
   REPLACEMENT_KEY_CONFIRMATION,
   REPLACEMENT_KEY_WARNING,
-} from "./local-auth-api.ts";
+} from "./legacy-key-setup.ts";
 export { resumeCommand } from "./resume-command.ts";
 export {
   composerIdFromLocator,

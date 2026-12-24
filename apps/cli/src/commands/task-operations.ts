@@ -1,11 +1,4 @@
-import {
-  partitionStateDocument,
-  reconcileStateDocumentManifest,
-  resolveDocTitle,
-  resolveTaskDocsDir,
-  type ManifestEntry,
-  type Task,
-} from "@trace/core";
+import { resolveTaskDocsDir, type Task } from "@trace/core";
 import {
   copyFileSync,
   existsSync,
@@ -17,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   parseAddDocOptions,
   parseMoveDocOptions,
@@ -38,6 +31,7 @@ import {
   formatTaskDocSummary,
   formatTaskSummary,
 } from "./formatters.ts";
+import { renderTaskDocManifest } from "./state-footer.ts";
 import { requestAutomaticSync } from "./sync.ts";
 import {
   attempt,
@@ -50,7 +44,6 @@ import {
   withStore,
   type CommandResult,
   type Env,
-  type Store,
 } from "./seam.ts";
 
 export type CommandContext = {
@@ -91,66 +84,6 @@ export function linkRepoDocs(projectRoot: string, title: string, docsDir: string
   symlinkSync(docsDir, linkPath);
 }
 
-// Read a doc's body for title resolution, returning null when it can't be read
-// (missing file, external/symlinked path, permissions). A null body simply
-// lets resolveDocTitle fall through to the filename.
-function readDocContent(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-// Re-render the task's machine-owned State Document manifest footer from the
-// docs currently registered for the task. The prose and its stamp are left
-// untouched; the file is created from a scaffold when absent.
-export function renderTaskDocManifest(
-  store: Store,
-  databasePath: string,
-  task: Task,
-): void {
-  reconcileStateDocumentManifest(
-    resolveTaskDocsDir(databasePath, task.slug),
-    task.title,
-    buildManifestEntries(store, databasePath, task),
-  );
-}
-
-// Reconcile the task's state.md footer, but only once the task has at least one
-// non-state doc — an empty task should not sprout a bare manifest (mirroring the
-// guard in `eqnx state check`). Idempotent (write-if-changed in
-// the State Document module), so calling it on every bind is a safe no-op when the
-// footer is already current.
-export function reconcileStateFooter(
-  store: Store,
-  databasePath: string,
-  task: Task,
-): void {
-  const { others } = partitionStateDocument(store.listDocsForTask(task.id));
-  if (others.length > 0) {
-    renderTaskDocManifest(store, databasePath, task);
-  }
-}
-
-// Build the rendered manifest rows for a task's currently-registered non-state
-// docs, resolving each display title through the shared fallback chain (explicit
-// title → first H1 → filename) and reading the file body so the H1 branch can
-// fire. The State Document is excluded from its own manifest.
-export function buildManifestEntries(
-  store: Store,
-  databasePath: string,
-  task: Task,
-): ManifestEntry[] {
-  const docsDir = resolveTaskDocsDir(databasePath, task.slug);
-  return partitionStateDocument(store.listDocsForTask(task.id))
-    .others.map((doc) => ({
-      label: resolveDocTitle(doc, readDocContent(doc.path)),
-      href: relative(docsDir, doc.path) || basename(doc.path),
-      ...(doc.description ? { description: doc.description } : {}),
-    }));
-}
-
 export function taskCreateOperation(
   rawArgs: string[],
   ctx: CommandContext,
@@ -163,7 +96,7 @@ export function taskCreateOperation(
   if (!parsedAttempt.ok) return parsedAttempt.result;
   const parsed = parsedAttempt.value;
 
-  return withStore(ctx.env, (store) => {
+  const result = withStore(ctx.env, (store) => {
     const projectRootAttempt = resolveProjectRoot(parsed.project, ctx.cwd, store);
     if (!projectRootAttempt.ok) return projectRootAttempt.result;
     const projectRoot = projectRootAttempt.value;
@@ -175,6 +108,8 @@ export function taskCreateOperation(
       stderr: formatProjectResolution(resolution),
     };
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 export function taskUpdateOperation(
@@ -187,7 +122,7 @@ export function taskUpdateOperation(
   if (!parsedAttempt.ok) return parsedAttempt.result;
   const parsed = parsedAttempt.value;
 
-  return withStore(ctx.env, (store) => {
+  const result = withStore(ctx.env, (store) => {
     const taskAttempt = attempt(() => {
       // The parser guarantees at least one flag. Title first, so a combined
       // call returns the retitled task from the description update's fresh
@@ -208,6 +143,8 @@ export function taskUpdateOperation(
       formatTask(task, store.listSessionsForTask(task.id), store.listDocsForTask(task.id)),
     );
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 export function taskArchiveOperation(

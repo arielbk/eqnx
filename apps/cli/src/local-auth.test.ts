@@ -5,18 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
-  createKeyWrapper,
-  createTaskDocCrypto,
-  generateTaskKey,
   openTraceStore,
   readSyncStatus,
-  REPLACEMENT_KEY_CONFIRMATION,
 } from "@trace/core";
 import { createLocalAuthService } from "./local-auth.ts";
-import {
-  readStoredDocCryptoKey,
-  writeStoredDocCryptoKey,
-} from "./commands/key.ts";
 import { createServeRequestListener } from "./serve.ts";
 
 let home: string;
@@ -35,8 +27,8 @@ type HostedRequest = { url: string; body?: unknown };
 
 /**
  * A fake hosted auth server: RFC 8628 device code, a token endpoint that stays
- * pending until {@link HostedAuth.approve} is called, the document manifests
- * the account holds, and a session identity.
+ * pending until {@link HostedAuth.approve} is called, and a
+ * session identity.
  */
 type HostedAuth = {
   fetch: typeof globalThis.fetch;
@@ -46,8 +38,6 @@ type HostedAuth = {
 
 function hostedAuth(
   account: {
-    manifests?: unknown[];
-    wrappedKeys?: unknown[];
     /** Device-code lifetime; the default is long enough never to expire mid-test. */
     expiresIn?: number;
     /** Who the bearer token belongs to, as `/api/auth/get-session` reports it. */
@@ -77,12 +67,6 @@ function hostedAuth(
         ? Response.json({ access_token: "bearer-token" })
         : Response.json({ error: "authorization_pending" }, { status: 400 });
     }
-    if (url.endsWith("/docs/manifests")) {
-      return Response.json({
-        manifests: account.manifests ?? [],
-        wrappedKeys: account.wrappedKeys ?? [],
-      });
-    }
     if (url.endsWith("/get-session")) {
       return Response.json({
         user: account.user ?? {
@@ -95,28 +79,6 @@ function hostedAuth(
     return Response.json({ error: "not_found" }, { status: 404 });
   }) as typeof globalThis.fetch;
   return { fetch, requests, approve: () => (approved = true) };
-}
-
-/**
- * An account that already holds one synced task: a manifest sealed under a
- * per-task DEK, plus that DEK wrapped by `masterKey`. The wrapped key is what
- * gates a submitted key — unwrapping it is the only proof the board has that
- * the user typed the right one.
- */
-function existingAccount(masterKey: string): {
-  manifests: unknown[];
-  wrappedKeys: unknown[];
-} {
-  const taskId = "task-1";
-  const taskKey = generateTaskKey();
-  return {
-    manifests: [
-      { taskId, filesCiphertext: createTaskDocCrypto(taskKey).sealFilesList([]) },
-    ],
-    wrappedKeys: [
-      { taskId, wrappedKey: createKeyWrapper(masterKey).wrapTaskKey(taskKey) },
-    ],
-  };
 }
 
 type Listener = (req: IncomingMessage, res: ServerResponse) => void;
@@ -181,7 +143,6 @@ type AttemptView = {
   provider: string;
   verificationUrl: string;
   userCode: string;
-  generatedKey?: string;
   identity?: string;
   error?: string;
 };
@@ -265,12 +226,11 @@ test("a Google login is the same device workflow under a forwarded provider", as
   const approved = await waitForState(
     listener,
     started.attemptId,
-    "showing-generated-key",
+    "complete",
   );
 
   // The provider survives to the settled attempt, so the board's retry keeps it.
   expect(approved.provider).toBe("google");
-  expect(approved.generatedKey).toMatch(/^[0-9a-f]{64}$/);
 });
 
 test("an unapproved attempt keeps reporting that it waits for the browser", async () => {
@@ -288,62 +248,12 @@ test("an unapproved attempt keeps reporting that it waits for the browser", asyn
   ).toBeGreaterThan(0);
 });
 
-test("approving an empty account generates a document key and stores the credentials", async () => {
-  const hosted = hostedAuth();
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-
-  hosted.approve();
-  const attempt = await waitForState(
-    listener,
-    started.attemptId,
-    "showing-generated-key",
-  );
-
-  // The key is shown once so the user can save it — this is the only recovery
-  // material they will ever get.
-  expect(attempt.generatedKey).toMatch(/^[0-9a-f]{64}$/);
-  expect(readStoredDocCryptoKey(env)).toBe(attempt.generatedKey);
-  expect(
-    JSON.parse(readFileSync(join(home, ".trace", "auth.json"), "utf8")),
-  ).toEqual({ accessToken: "bearer-token" });
-  expect(readSyncStatus(join(home, ".trace", "trace.sqlite"))).toEqual({
-    state: "never-synced",
-    restore: { phase: "metadata" },
-    identity: "The Octocat <octocat@github.com>",
-  });
-});
-
-test("acknowledging the generated key completes the login and shows the key no more", async () => {
-  const hosted = hostedAuth();
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-  hosted.approve();
-  await waitForState(listener, started.attemptId, "showing-generated-key");
-
-  const acknowledged = await request(
-    listener,
-    "POST",
-    `/api/local-auth/login/${started.attemptId}/acknowledge-key`,
-  );
-
-  expect(acknowledged.status).toBe(200);
-  const attempt = JSON.parse(acknowledged.body) as AttemptView;
-  expect(attempt.state).toBe("complete");
-  expect(attempt.identity).toBe("The Octocat <octocat@github.com>");
-  expect(attempt.generatedKey).toBeUndefined();
-  // Nor does the key come back on a later poll.
-  expect(
-    (await readAttempt(listener, started.attemptId)).generatedKey,
-  ).toBeUndefined();
-});
-
 test("signing out from the board clears the bearer token and the board's status", async () => {
   const hosted = hostedAuth();
   const listener = makeListener(hosted);
   const started = await startLogin(listener);
   hosted.approve();
-  await waitForState(listener, started.attemptId, "showing-generated-key");
+  await waitForState(listener, started.attemptId, "complete");
 
   const response = await request(listener, "POST", "/api/local-auth/logout");
 
@@ -352,8 +262,6 @@ test("signing out from the board clears the bearer token and the board's status"
   expect(readSyncStatus(join(home, ".trace", "trace.sqlite"))).toEqual({
     state: "logged-out",
   });
-  // Logging out is not abandoning the ability to read already-synced documents.
-  expect(readStoredDocCryptoKey(env)).toMatch(/^[0-9a-f]{64}$/);
 });
 
 test("cancelling an attempt stops the device polling and stores nothing", async () => {
@@ -405,17 +313,8 @@ test("no local-auth response ever carries the bearer token to the browser", asyn
   hosted.approve();
   bodies.push(
     JSON.stringify(
-      await waitForState(listener, started.attemptId, "showing-generated-key"),
+      await waitForState(listener, started.attemptId, "complete"),
     ),
-  );
-  bodies.push(
-    (
-      await request(
-        listener,
-        "POST",
-        `/api/local-auth/login/${started.attemptId}/acknowledge-key`,
-      )
-    ).body,
   );
   bodies.push((await request(listener, "POST", "/api/local-auth/logout")).body);
 
@@ -427,194 +326,6 @@ test("no local-auth response ever carries the bearer token to the browser", asyn
     expect(body).not.toContain("bearer-token");
     expect(body).not.toContain("accessToken");
   }
-});
-
-test("an account holding synced documents stops for its key instead of signing in", async () => {
-  const hosted = hostedAuth({ manifests: [{ taskId: "task-1" }] });
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-
-  hosted.approve();
-  const attempt = await waitForState(
-    listener,
-    started.attemptId,
-    "waiting-for-existing-key",
-  );
-
-  expect(attempt.generatedKey).toBeUndefined();
-  // No key, no credentials: an abandoned key step leaves the machine signed out
-  // rather than half signed in.
-  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
-  expect(readStoredDocCryptoKey(env)).toBeNull();
-});
-
-/** Drive an approved login on an existing account up to the key prompt. */
-async function loginToExistingKeyPrompt(
-  masterKey: string,
-): Promise<{ listener: Listener; attemptId: string }> {
-  const hosted = hostedAuth(existingAccount(masterKey));
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-  hosted.approve();
-  await waitForState(listener, started.attemptId, "waiting-for-existing-key");
-  return { listener, attemptId: started.attemptId };
-}
-
-function submitExistingKey(
-  listener: Listener,
-  attemptId: string,
-  key: string,
-): Promise<CapturedResponse> {
-  return request(
-    listener,
-    "POST",
-    `/api/local-auth/login/${attemptId}/existing-key`,
-    JSON.stringify({ key }),
-  );
-}
-
-test("submitting the account's existing key finishes the login", async () => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const response = await submitExistingKey(listener, attemptId, masterKey);
-
-  expect(response.status).toBe(200);
-  const attempt = JSON.parse(response.body) as AttemptView;
-  expect(attempt.state).toBe("complete");
-  expect(attempt.identity).toBe("The Octocat <octocat@github.com>");
-  // The key the user typed is never echoed back to the browser.
-  expect(response.body).not.toContain(masterKey);
-  expect(readStoredDocCryptoKey(env)).toBe(masterKey);
-  expect(
-    JSON.parse(readFileSync(join(home, ".trace", "auth.json"), "utf8")),
-  ).toEqual({ accessToken: "bearer-token" });
-});
-
-test.each([
-  ["a key belonging to another account", generateTaskKey()],
-  ["a malformed key", "not-a-key"],
-  ["an empty key", ""],
-])("%s is refused without storing credentials", async (_label, wrong) => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const response = await submitExistingKey(listener, attemptId, wrong);
-
-  expect(response.status).toBe(200);
-  const attempt = JSON.parse(response.body) as AttemptView;
-  // Still on the prompt, with the reason — a wrong key is a retry, not a
-  // failed login.
-  expect(attempt.state).toBe("waiting-for-existing-key");
-  expect(attempt.error).toMatch(/could not decrypt/i);
-  expect(readStoredDocCryptoKey(env)).toBeNull();
-  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
-
-  // And the right key still works afterwards.
-  const retried = await submitExistingKey(listener, attemptId, masterKey);
-  const settled = JSON.parse(retried.body) as AttemptView;
-  expect(settled.state).toBe("complete");
-  expect(settled.error).toBeUndefined();
-  expect(readStoredDocCryptoKey(env)).toBe(masterKey);
-});
-
-function requestReplacementKey(
-  listener: Listener,
-  attemptId: string,
-  confirmation: string,
-): Promise<CapturedResponse> {
-  return request(
-    listener,
-    "POST",
-    `/api/local-auth/login/${attemptId}/replacement-key`,
-    JSON.stringify({ confirmation }),
-  );
-}
-
-test("a replacement key is refused until the warning is confirmed verbatim", async () => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const response = await requestReplacementKey(listener, attemptId, "yes");
-
-  const attempt = JSON.parse(response.body) as AttemptView;
-  expect(attempt.state).toBe("waiting-for-existing-key");
-  expect(attempt.error).toContain(REPLACEMENT_KEY_CONFIRMATION);
-  expect(readStoredDocCryptoKey(env)).toBeNull();
-  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
-});
-
-test("a confirmed replacement key abandons the old documents and signs in", async () => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const response = await requestReplacementKey(
-    listener,
-    attemptId,
-    REPLACEMENT_KEY_CONFIRMATION,
-  );
-
-  const attempt = JSON.parse(response.body) as AttemptView;
-  // Same one-time showing as an empty account gets — the user must save this
-  // key too, and it is deliberately not the account's old one.
-  expect(attempt.state).toBe("showing-generated-key");
-  expect(attempt.generatedKey).toMatch(/^[0-9a-f]{64}$/);
-  expect(attempt.generatedKey).not.toBe(masterKey);
-  expect(readStoredDocCryptoKey(env)).toBe(attempt.generatedKey);
-  expect(
-    JSON.parse(readFileSync(join(home, ".trace", "auth.json"), "utf8")),
-  ).toEqual({ accessToken: "bearer-token" });
-
-  const acknowledged = await request(
-    listener,
-    "POST",
-    `/api/local-auth/login/${attemptId}/acknowledge-key`,
-  );
-  expect((JSON.parse(acknowledged.body) as AttemptView).state).toBe("complete");
-});
-
-test("cancelling at the key prompt gives up the approved login entirely", async () => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const cancelled = await request(
-    listener,
-    "POST",
-    `/api/local-auth/login/${attemptId}/cancel`,
-  );
-
-  expect((JSON.parse(cancelled.body) as AttemptView).state).toBe("cancelled");
-  // The device approval already yielded a token; abandoning the key step must
-  // throw it away rather than leave a signable-in-later attempt behind.
-  const late = await submitExistingKey(listener, attemptId, masterKey);
-  expect((JSON.parse(late.body) as AttemptView).state).toBe("cancelled");
-  expect(readStoredDocCryptoKey(env)).toBeNull();
-  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
-});
-
-test("an attempt stopped at the key prompt is the machine's outstanding login", async () => {
-  const hosted = hostedAuth(existingAccount(generateTaskKey()));
-  const service = createLocalAuthService(env, {
-    fetch: hosted.fetch,
-    sleep: async () => undefined,
-  });
-  const started = await service.startLogin("github");
-
-  hosted.approve();
-  for (let poll = 0; poll < 500; poll += 1) {
-    await Promise.resolve();
-    if (service.readLogin(started.attemptId)?.state === "waiting-for-existing-key") {
-      break;
-    }
-  }
-
-  // The board dropped its handle on this attempt when the popover closed; the
-  // serving process is where the attempt actually lives, so it can be found
-  // again at whatever state it has reached.
-  expect(service.readCurrentLogin()).toEqual(
-    service.readLogin(started.attemptId),
-  );
-  expect(service.readCurrentLogin()?.state).toBe("waiting-for-existing-key");
 });
 
 test("a machine with nothing in flight has no outstanding login", async () => {
@@ -631,25 +342,6 @@ test("a machine with nothing in flight has no outstanding login", async () => {
   const started = await service.startLogin("github");
   service.cancelLogin(started.attemptId);
   expect(service.readCurrentLogin()).toBeNull();
-});
-
-test("the board can ask for the outstanding login without holding its id", async () => {
-  const masterKey = generateTaskKey();
-  const { listener, attemptId } = await loginToExistingKeyPrompt(masterKey);
-
-  const found = await request(listener, "GET", "/api/local-auth/login/current");
-  expect(found.status).toBe(200);
-  expect(JSON.parse(found.body) as AttemptView).toMatchObject({
-    attemptId,
-    state: "waiting-for-existing-key",
-  });
-
-  // Nothing outstanding is an answer, not a failure: a board that treated it
-  // as one could not tell "no login in flight" from "these routes are gone".
-  await submitExistingKey(listener, attemptId, masterKey);
-  const none = await request(listener, "GET", "/api/local-auth/login/current");
-  expect(none.status).toBe(200);
-  expect(JSON.parse(none.body)).toBeNull();
 });
 
 type Service = ReturnType<typeof createLocalAuthService>;
@@ -688,63 +380,6 @@ async function waitForServiceState(
   }
   throw new Error(`login attempt never reached ${state}`);
 }
-
-test("accepting the account's existing key syncs the documents it just unlocked", async () => {
-  const masterKey = generateTaskKey();
-  const hosted = hostedAuth(existingAccount(masterKey));
-  const { service, requestSync } = serviceWithSyncTrigger(hosted);
-  const started = await service.startLogin("github");
-  hosted.approve();
-  await waitForServiceState(service, started.attemptId, "waiting-for-existing-key");
-
-  // Nothing to sync yet: no credentials are stored until the key is accepted.
-  expect(requestSync).not.toHaveBeenCalled();
-
-  const settled = await service.submitExistingKey(started.attemptId, masterKey);
-
-  expect(settled?.state).toBe("complete");
-  // This is the whole point of the slice: the machine that just signed in does
-  // not wait out the five-minute periodic interval to see its own documents.
-  expect(requestSync).toHaveBeenCalledOnce();
-});
-
-test("acknowledging the generated key syncs once, and not while the key is shown", async () => {
-  const hosted = hostedAuth();
-  const { service, requestSync } = serviceWithSyncTrigger(hosted);
-  const started = await service.startLogin("github");
-  hosted.approve();
-  await waitForServiceState(service, started.attemptId, "showing-generated-key");
-
-  // `showing-generated-key` holds stored credentials but is not a finished
-  // login — the user is still standing in front of a key they must save.
-  expect(requestSync).not.toHaveBeenCalled();
-
-  service.acknowledgeGeneratedKey(started.attemptId);
-  expect(requestSync).toHaveBeenCalledOnce();
-
-  // A second acknowledgement — a double-click, a replayed request — is not a
-  // second login, so it is not a second sync.
-  service.acknowledgeGeneratedKey(started.attemptId);
-  expect(requestSync).toHaveBeenCalledOnce();
-});
-
-test("a cancelled attempt never syncs, however far it got", async () => {
-  const masterKey = generateTaskKey();
-  const hosted = hostedAuth(existingAccount(masterKey));
-  const { service, requestSync } = serviceWithSyncTrigger(hosted);
-  const started = await service.startLogin("github");
-  hosted.approve();
-  await waitForServiceState(service, started.attemptId, "waiting-for-existing-key");
-
-  service.cancelLogin(started.attemptId);
-
-  // The device approval already yielded a token, so this attempt got further
-  // than most failures do — and a late key submission must not revive it into
-  // a sync either.
-  await service.submitExistingKey(started.attemptId, masterKey);
-  expect(service.readLogin(started.attemptId)?.state).toBe("cancelled");
-  expect(requestSync).not.toHaveBeenCalled();
-});
 
 test("an expired attempt never syncs", async () => {
   // interval 0 is floored to the RFC 8628 minimum of 5s, so a 10s lifetime
@@ -808,109 +443,34 @@ test("a machine with no sync server cannot start a login", async () => {
   expect(response.body).toContain("No sync server configured");
 });
 
-test("a key already on this machine is checked against the account, not just believed", async () => {
-  // A machine that has been signed into some other account still holds that
-  // account's key. Possession proves nothing about who just signed in.
-  writeStoredDocCryptoKey(env, generateTaskKey());
-  const accountKey = generateTaskKey();
-  const hosted = hostedAuth(existingAccount(accountKey));
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-
-  hosted.approve();
-  const attempt = await waitForState(
-    listener,
-    started.attemptId,
-    "waiting-for-existing-key",
-  );
-
-  expect(attempt.state).toBe("waiting-for-existing-key");
-  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
-
-  // Typing this account's own key is what gets the machine in.
-  const settled = JSON.parse(
-    (await submitExistingKey(listener, started.attemptId, accountKey)).body,
-  ) as AttemptView;
-  expect(settled.state).toBe("complete");
-  expect(readStoredDocCryptoKey(env)).toBe(accountKey);
-});
-
-test("a key already on this machine that does open the account signs straight in", async () => {
-  const accountKey = generateTaskKey();
-  writeStoredDocCryptoKey(env, accountKey);
-  const hosted = hostedAuth(existingAccount(accountKey));
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-
-  hosted.approve();
-  const attempt = await waitForState(listener, started.attemptId, "complete");
-
-  expect(attempt.identity).toBe("The Octocat <octocat@github.com>");
-  expect(readStoredDocCryptoKey(env)).toBe(accountKey);
-});
-
-/** Sign this machine fully into `account`, leaving it bound to that account. */
-async function signInTo(
-  account: {
-    manifests: unknown[];
-    wrappedKeys: unknown[];
-    user: { id: string; email: string };
-  },
-  masterKey: string,
-): Promise<void> {
-  const hosted = hostedAuth(account);
+/** Sign this machine fully into an account, leaving it bound to it. */
+async function signInTo(user: { id: string; email: string }): Promise<void> {
+  const hosted = hostedAuth({ user });
   const listener = makeListener(hosted);
   const started = await startLogin(listener);
   hosted.approve();
-  await waitForState(listener, started.attemptId, "waiting-for-existing-key");
-  await submitExistingKey(listener, started.attemptId, masterKey);
   await waitForState(listener, started.attemptId, "complete");
 }
 
 test("a machine bound to one account refuses to sign into another", async () => {
-  const firstKey = generateTaskKey();
-  await signInTo(
-    {
-      ...existingAccount(firstKey),
-      user: { id: "octocat", email: "octocat@github.com" },
-    },
-    firstKey,
-  );
+  await signInTo({ id: "octocat", email: "octocat@github.com" });
   const before = readFileSync(join(home, ".trace", "auth.json"), "utf8");
 
-  const otherKey = generateTaskKey();
-  const hosted = hostedAuth({
-    ...existingAccount(otherKey),
-    user: { id: "hubot", email: "hubot@github.com" },
-  });
+  const hosted = hostedAuth({ user: { id: "hubot", email: "hubot@github.com" } });
   const listener = makeListener(hosted);
   const started = await startLogin(listener);
   hosted.approve();
   const attempt = await waitForState(listener, started.attemptId, "failed");
 
-  // Not a key prompt: typing the other account's key would merge two stores.
   expect(attempt.error).toMatch(/already holds work/i);
   expect(attempt.error).toContain("octocat@github.com");
-  expect(readStoredDocCryptoKey(env)).toBe(firstKey);
   expect(readFileSync(join(home, ".trace", "auth.json"), "utf8")).toBe(before);
 });
 
 test("signing back into the account this machine already belongs to still works", async () => {
-  const key = generateTaskKey();
-  const account = {
-    ...existingAccount(key),
-    user: { id: "octocat", email: "octocat@github.com" },
-  };
-  await signInTo(account, key);
-
-  const hosted = hostedAuth(account);
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-  hosted.approve();
-
-  expect(
-    (await waitForState(listener, started.attemptId, "complete")).state,
-  ).toBe("complete");
+  const user = { id: "octocat", email: "octocat@github.com" };
+  await signInTo(user);
+  await signInTo(user);
 });
 
 /** A store that has synced with some account before this machine recorded which. */
@@ -923,59 +483,60 @@ function storeWithSyncHistory(): void {
   }
 }
 
-test("a store that already synced somewhere will not adopt an unproven account", async () => {
+test("a store that synced with an unknown account is left for the terminal to confirm", async () => {
   storeWithSyncHistory();
-  writeStoredDocCryptoKey(env, generateTaskKey());
-  const hosted = hostedAuth(existingAccount(generateTaskKey()));
+  const hosted = hostedAuth();
   const listener = makeListener(hosted);
   const started = await startLogin(listener);
 
   hosted.approve();
   const attempt = await waitForState(listener, started.attemptId, "failed");
 
-  // Never a key prompt: typing this account's key would push the work already
-  // in this store into an account it did not come from.
-  expect(attempt.error).toMatch(/already holds work/i);
+  expect(attempt.error).toContain("eqnx login");
   expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
 });
 
-test("a store that already synced signs in where its own key proves it belongs", async () => {
-  storeWithSyncHistory();
-  const accountKey = generateTaskKey();
-  writeStoredDocCryptoKey(env, accountKey);
-  const hosted = hostedAuth(existingAccount(accountKey));
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
+test("approving stores the credentials, says who signed in and syncs once", async () => {
+  const hosted = hostedAuth();
+  const { service, requestSync } = serviceWithSyncTrigger(hosted);
+  const started = await service.startLogin("github");
+  expect(service.readCurrentLogin()?.attemptId).toBe(started.attemptId);
+  expect(requestSync).not.toHaveBeenCalled();
 
   hosted.approve();
-  const attempt = await waitForState(listener, started.attemptId, "complete");
+  await waitForServiceState(service, started.attemptId, "complete");
 
-  expect(attempt.state).toBe("complete");
+  expect(service.readCurrentLogin()).toBeNull();
+  expect(requestSync).toHaveBeenCalledOnce();
+  expect(
+    JSON.parse(readFileSync(join(home, ".trace", "auth.json"), "utf8")),
+  ).toEqual({ accessToken: "bearer-token" });
+  expect(readSyncStatus(join(home, ".trace", "trace.sqlite"))).toEqual({
+    state: "never-synced",
+    restore: { phase: "metadata" },
+    identity: "The Octocat <octocat@github.com>",
+  });
 });
 
-test("a fresh machine with no history restores into the account it signs into", async () => {
-  const accountKey = generateTaskKey();
-  const hosted = hostedAuth(existingAccount(accountKey));
-  const listener = makeListener(hosted);
-  const started = await startLogin(listener);
-
+test("starting a second login gives up on the one it supersedes", async () => {
+  const hosted = hostedAuth();
+  const { service, requestSync } = serviceWithSyncTrigger(hosted);
+  const abandoned = await service.startLogin("github");
+  const current = await service.startLogin("github");
   hosted.approve();
-  await waitForState(listener, started.attemptId, "waiting-for-existing-key");
-  const settled = JSON.parse(
-    (await submitExistingKey(listener, started.attemptId, accountKey)).body,
-  ) as AttemptView;
-
-  expect(settled.state).toBe("complete");
+  await waitForServiceState(service, current.attemptId, "complete");
+  expect(service.readLogin(abandoned.attemptId)?.state).toBe("cancelled");
+  expect(requestSync).toHaveBeenCalledOnce();
 });
 
-test("cancelling while manifests are loading cannot persist credentials late", async () => {
+test("cancelling while the account is being read cannot persist credentials late", async () => {
   const hosted = hostedAuth();
   let release!: () => void;
   const delayed = new Promise<void>((resolve) => { release = resolve; });
   let reading = false;
   const service = createLocalAuthService(env, {
     fetch: (async (input, init) => {
-      if (String(input).endsWith("/docs/manifests")) { reading = true; await delayed; }
+      if (String(input).endsWith("/get-session")) { reading = true; await delayed; }
       return hosted.fetch(input, init);
     }) as typeof fetch,
     sleep: async () => {},
@@ -988,31 +549,6 @@ test("cancelling while manifests are loading cannot persist credentials late", a
   release();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(service.readLogin(attempt.attemptId)?.state).toBe("cancelled");
-  expect(readStoredDocCryptoKey(env)).toBeNull();
   expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
 });
 
-test("starting a second login gives up on the one it supersedes", async () => {
-  const accountKey = generateTaskKey();
-  const hosted = hostedAuth(existingAccount(accountKey));
-  const { service, requestSync } = serviceWithSyncTrigger(hosted);
-
-  const abandoned = await service.startLogin("github");
-  hosted.approve();
-  await waitForServiceState(service, abandoned.attemptId, "waiting-for-existing-key");
-
-  // The user gave up and pressed sign in again. Two approved attempts holding
-  // two bearer tokens for the same store is one too many: the one they are
-  // standing in front of is the only one that may still finish.
-  const current = await service.startLogin("github");
-
-  expect(service.readLogin(abandoned.attemptId)?.state).toBe("cancelled");
-  expect(service.readCurrentLogin()?.attemptId).toBe(current.attemptId);
-
-  // The superseded attempt still knows its key setup, so this would have
-  // completed it — and fired a second sync — before it was given up on.
-  const late = await service.submitExistingKey(abandoned.attemptId, accountKey);
-  expect(late?.state).toBe("cancelled");
-  expect(requestSync).not.toHaveBeenCalled();
-  expect(readStoredDocCryptoKey(env)).toBeNull();
-});

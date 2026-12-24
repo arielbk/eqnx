@@ -1,6 +1,6 @@
 import type { ParsedStateMd } from "./state-parser.ts";
 import type { ProjectFingerprints } from "./project-fingerprint.ts";
-import type { SyncCursorScope, SyncPayload } from "./sync.ts";
+import type { SyncCursorScope, SyncDocRecord, SyncPayload } from "./sync.ts";
 
 export type Project = {
   id: string;
@@ -227,6 +227,8 @@ export type TaskTimeline = {
    * task has at least one non-state doc to reflect on.
    */
   stateStale?: boolean;
+  /** Present only when a doc was changed here and in the cloud at once. */
+  conflicts?: TaskDocConflict[];
   /**
    * Present (and true) only when the task looks done and EQNX suggests
    * archiving it — see `suggestsArchive`. Never acted on automatically.
@@ -250,6 +252,16 @@ export type GitWorkContext = {
   branch?: string;
   worktreeLabel?: string;
   localPath?: string;
+};
+
+/** A doc changed here and in the cloud since they last agreed. The local file
+ * is untouched and unsynced until the saved cloud version is deleted. */
+export type TaskDocConflict = {
+  /** Absolute path of the local doc. */
+  path: string;
+  /** Absolute path of the saved cloud version (or a note, when removed). */
+  conflictPath: string;
+  removedInCloud: boolean;
 };
 
 export type LastWorkedOn = {
@@ -294,6 +306,8 @@ export type ReEntryManifest = {
   // and in full, so it needs no title or description to be chosen from a list.
   state?: { path: string };
   docs: ReEntryManifestDoc[];
+  /** Present only when a doc was changed here and in the cloud at once. */
+  conflicts?: TaskDocConflict[];
   lastSession?: ReEntryManifestSession;
   lastWorkedOn?: LastWorkedOn;
   /** Present only when the task looks done; the agent may offer to archive. */
@@ -399,12 +413,36 @@ export type TaskStore = {
   removeTaskDoc(taskId: string, path: string): void;
   syncSnapshot(): SyncPayload;
   /**
-   * A cheap stand-in for {@link syncSnapshot} that changes whenever the rows it
-   * would send do: how many there are and the newest `updatedAt` on each side.
-   * Reading it costs one query instead of every row, which is the point — it
-   * lets a caller ask "is there anything to push?" without building a payload.
+   * A cheap stand-in for {@link syncSnapshot}: tasks (with their docs' titles)
+   * and sessions, each as one string that moves whenever something there does.
    */
-  syncFingerprint(): string;
+  syncFingerprint(): { tasks: string; sessions: string };
+  /** Forget a cursor, so the next pull asks for everything. */
+  clearSyncCursor(scope: SyncCursorScope): void;
+  /** Forget everything learned from a sync server, keeping all local work. */
+  resetSync(): void;
+  listDocSyncRecords(taskId?: string): SyncDocRecord[];
+  saveDocSyncRecord(record: SyncDocRecord): void;
+  deleteDocSyncRecord(taskId: string, path: string): void;
+  /**
+   * Docs of a task whose cloud version is waiting beside the local one. A
+   * deleted conflict file is a resolved conflict, even before the next sync.
+   */
+  listDocConflicts(taskId: string): TaskDocConflict[];
+  /**
+   * Take the right to sync this store, so two processes never send the same
+   * edit at once and mistake each other for another machine. A holder that has
+   * died, or has held it too long to be alive, is replaced.
+   */
+  acquireSyncLock(
+    pid: number,
+    options: {
+      isAlive: (pid: number) => boolean;
+      now: number;
+      maxAgeMs: number;
+    },
+  ): boolean;
+  releaseSyncLock(pid: number): void;
   /**
    * The server-assigned watermark this machine last pulled up to, or null when
    * it has never been given one. Opaque to the client — it is stored and

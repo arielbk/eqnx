@@ -168,7 +168,6 @@ test("eqnx serve exposes a read-only connection handshake", () => {
       "account",
       "accountSignOut",
       "sync",
-      "keyTransfer",
     ],
   });
 });
@@ -201,7 +200,6 @@ test("eqnx serve advertises only the hosted allowlist to the hosted board", () =
       "account",
       "accountSignOut",
       "sync",
-      "keyTransfer",
     ],
   });
 });
@@ -728,7 +726,6 @@ test("what the hosted handshake advertises is exactly what the bridge allows", (
     // The granted slice of `sync` is the status read; commanding a sync run
     // stays local-only, which the restore-routes test pins separately.
     sync: () => hosted("GET", "/api/sync/status"),
-    keyTransfer: () => hosted("GET", "/api/local-auth/transfers"),
   };
 
   const advertised = new Set(
@@ -1292,25 +1289,16 @@ test("the hosted board may drive the restore routes it needs and nothing more", 
     ["GET", "/api/local-auth/login/current"],
     ["GET", "/api/local-auth/login/an-attempt"],
     ["POST", "/api/local-auth/login"],
-    ["POST", "/api/local-auth/login/an-attempt/existing-key"],
     ["POST", "/api/local-auth/login/an-attempt/cancel"],
-    // Being let in by another machine, and letting one in.
-    ["POST", "/api/local-auth/login/an-attempt/transfer"],
-    ["POST", "/api/local-auth/login/an-attempt/transfer/cancel"],
-    ["GET", "/api/local-auth/transfers"],
-    ["POST", "/api/local-auth/transfers/a-request/open"],
-    ["POST", "/api/local-auth/transfers/a-request/approve"],
-    ["POST", "/api/local-auth/transfers/a-request/deny"],
   ] as const;
   for (const [method, path] of granted) {
     expect([path, hosted(method, path).statusCode]).not.toEqual([path, 403]);
   }
 
-  // Replacing a key destroys readable documents, acknowledging one would carry
-  // a plaintext key to a remote origin; explicit sync pushes stay local-only.
+  // Explicit sync pushes stay local-only, and no route handles a key.
   const refused = [
-    ["POST", "/api/local-auth/login/an-attempt/replacement-key"],
-    ["POST", "/api/local-auth/login/an-attempt/acknowledge-key"],
+    ["POST", "/api/local-auth/login/an-attempt/existing-key"],
+    ["GET", "/api/local-auth/transfers"],
     ["POST", "/api/sync"],
   ] as const;
   for (const [method, path] of refused) {
@@ -1334,16 +1322,16 @@ test("a hosted restore POST may preflight a JSON body, and nothing else may", ()
       allowedOrigin,
     );
 
-  const key = preflight(
-    "/api/local-auth/login/an-attempt/existing-key",
+  const login = preflight(
+    "/api/local-auth/login",
     "POST",
     "authorization, content-type",
   );
-  expect(key.statusCode).toBe(204);
-  expect(key.headers["access-control-allow-headers"]).toBe(
+  expect(login.statusCode).toBe(204);
+  expect(login.headers["access-control-allow-headers"]).toBe(
     "authorization, content-type",
   );
-  expect(key.headers["access-control-allow-methods"]).toBe("POST, OPTIONS");
+  expect(login.headers["access-control-allow-methods"]).toBe("POST, OPTIONS");
 
   // A bodyless action need not announce a content type, and is not forced to.
   expect(

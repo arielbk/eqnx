@@ -45,28 +45,26 @@ export const tick = (): Promise<void> =>
   new Promise((resolve) => setImmediate(() => resolve()));
 
 /**
- * Sign a machine in the way an already-established one is: bearer token and
- * master key on disk, no login flow. Machine A starts here; machine B arrives
+ * Sign a machine in the way an already-established one is: its bearer token
+ * on disk, no login flow. Machine A starts here; machine B arrives
  * here the moment its restore finishes, and stays there across restarts.
  */
-export function signInDirectly(m: Machine, token: string, masterKey: string): void {
+export function signInDirectly(m: Machine, token: string): void {
   writeFileSync(join(m.home, ".trace", "auth.json"), JSON.stringify({ accessToken: token }));
-  writeFileSync(join(m.home, ".trace", "key.json"), JSON.stringify({ masterKey }));
 }
 
 /**
  * Machine A: signed in the way an established machine is, with one task and one
- * encrypted document already in the cloud. The journey is about *recovering*
+ * document already in the cloud. The journey is about *recovering*
  * work, so there has to be work to recover.
  */
 export async function machineAWithSyncedWork(
   root: string,
   cloud: FakeCloud,
   token: string,
-  masterKey: string,
 ): Promise<{ a: Machine; slug: string }> {
   const a = machine(root, "a", cloud.url);
-  signInDirectly(a, token, masterKey);
+  signInDirectly(a, token);
   const store = openTraceStore(a.db);
   const task = store.createTask("Ship the second machine");
   store.close();
@@ -237,8 +235,9 @@ export async function startLocalRuntime(
   const running = await startTraceServe(m.env, {
     ...options,
     server: fakeSocket(),
-    triggerSync: (env) =>
+    triggerSync: (env, options) =>
       requestAutomaticSync(env as Env, {
+        ...options,
         executable: "trace",
         spawn: (_command, _args, spawned) => {
           syncs.push(runSyncCommand(spawned.env as Env, { fetch }));

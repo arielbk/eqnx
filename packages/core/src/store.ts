@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -73,6 +73,7 @@ import type {
   SessionTool,
   Task,
   TaskDoc,
+  TaskDocConflict,
   TaskStore,
   TaskSummary,
   TaskTimeline,
@@ -86,6 +87,7 @@ import {
   SYNC_TASK_FIELDS,
   syncFieldTime,
   type SyncCursorScope,
+  type SyncDocRecord,
   type SyncPayload,
   type SyncTaskField,
   type SyncTaskRow,
@@ -1278,6 +1280,7 @@ class NodeSqliteTaskStore implements TaskStore {
     );
     const stateAuthor = resolveStateAuthor(sessionList, stateUpdatedAt);
     const stateStale = freshness.needsProsePass;
+    const conflicts = this.listDocConflicts(task.id);
 
     return {
       task: {
@@ -1295,6 +1298,7 @@ class NodeSqliteTaskStore implements TaskStore {
       ...(lastWorkedOn ? { lastWorkedOn } : {}),
       ...(stateAuthor ? { stateAuthor } : {}),
       ...(stateStale === undefined ? {} : { stateStale }),
+      ...(conflicts.length > 0 ? { conflicts } : {}),
       ...(this.#archiveSuggested(task) ? { archiveSuggested: true } : {}),
     };
   }
@@ -1321,6 +1325,7 @@ class NodeSqliteTaskStore implements TaskStore {
     const { state: stateDoc, others: contentDocs } =
       partitionStateDocument(allDocs);
     const docs = contentDocs.map((doc) => toManifestDoc(doc));
+    const conflicts = this.listDocConflicts(task.id);
 
     return {
       task: {
@@ -1334,6 +1339,7 @@ class NodeSqliteTaskStore implements TaskStore {
       taskDocsDir: resolveTaskDocsDir(this.#databasePath, task.slug),
       ...(stateDoc ? { state: { path: stateDoc.path } } : {}),
       docs,
+      ...(conflicts.length > 0 ? { conflicts } : {}),
       ...(latestSession
         ? {
             lastSession: {
@@ -1649,28 +1655,144 @@ class NodeSqliteTaskStore implements TaskStore {
       .run(syncCursorKey(scope), cursor);
   }
 
-  syncFingerprint(): string {
-    // Row counts as well as MAX(updated_at), so a row appearing or disappearing
-    // moves the fingerprint even when it is older than everything already here.
-    const row = this.#sqlite
+  clearSyncCursor(scope: SyncCursorScope): void {
+    this.#sqlite
+      .prepare("DELETE FROM sync_meta WHERE key = ?")
+      .run(syncCursorKey(scope));
+  }
+
+  resetSync(): void {
+    this.clearSyncCursor("rows");
+    this.clearSyncCursor("documents");
+    this.#sqlite.exec("DELETE FROM doc_sync");
+  }
+
+  listDocSyncRecords(taskId?: string): SyncDocRecord[] {
+    return this.#sqlite
       .prepare(
-        `SELECT (SELECT COUNT(*) FROM tasks) AS taskCount,
-                (SELECT MAX(updated_at) FROM tasks) AS taskUpdatedAt,
-                (SELECT COUNT(*) FROM sessions) AS sessionCount,
-                (SELECT MAX(updated_at) FROM sessions) AS sessionUpdatedAt`,
+        `SELECT task_id AS taskId, path, revision, content_hash AS contentHash,
+                stamp, title, description, removed, sent_hash AS sentHash,
+                conflict_path AS conflictPath, resend,
+                refused_base AS refusedBase
+         FROM doc_sync
+         WHERE ? IS NULL OR task_id = ?
+         ORDER BY task_id, path`,
       )
-      .get() as {
-      taskCount: number;
-      taskUpdatedAt: string | null;
-      sessionCount: number;
-      sessionUpdatedAt: string | null;
+      .all(taskId ?? null, taskId ?? null)
+      .map((row) => ({
+        ...(row as unknown as SyncDocRecord),
+        removed: Boolean(row.removed),
+        resend: Boolean(row.resend),
+      }));
+  }
+
+  saveDocSyncRecord(record: SyncDocRecord): void {
+    this.#sqlite
+      .prepare(
+        `INSERT OR REPLACE INTO doc_sync
+           (task_id, path, revision, content_hash, stamp, title, description,
+            removed, sent_hash, conflict_path, resend, refused_base)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        record.taskId,
+        record.path,
+        record.revision,
+        record.contentHash,
+        record.stamp,
+        record.title,
+        record.description,
+        record.removed ? 1 : 0,
+        record.sentHash,
+        record.conflictPath,
+        record.resend ? 1 : 0,
+        record.refusedBase,
+      );
+  }
+
+  deleteDocSyncRecord(taskId: string, path: string): void {
+    this.#sqlite
+      .prepare("DELETE FROM doc_sync WHERE task_id = ? AND path = ?")
+      .run(taskId, path);
+  }
+
+  listDocConflicts(taskId: string): TaskDocConflict[] {
+    const task = this.getTaskByRef(taskId);
+    if (!task) return [];
+    const docsDir = resolveTaskDocsDir(this.#databasePath, task.slug);
+    return this.listDocSyncRecords(task.id).flatMap((record) => {
+      if (!record.conflictPath) return [];
+      const conflictPath = join(docsDir, record.conflictPath);
+      if (!existsSync(conflictPath)) return [];
+      return [
+        {
+          path: join(docsDir, record.path),
+          conflictPath,
+          removedInCloud: record.removed,
+        },
+      ];
+    });
+  }
+
+  acquireSyncLock(
+    pid: number,
+    options: { isAlive: (pid: number) => boolean; now: number; maxAgeMs: number },
+  ): boolean {
+    this.#sqlite.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.#sqlite
+        .prepare("SELECT value FROM sync_meta WHERE key = 'sync_lock'")
+        .get() as { value: string } | undefined;
+      const [holder, since] = (row?.value ?? "").split("@").map(Number);
+      const age = options.now - (since ?? 0);
+      const held =
+        row !== undefined &&
+        holder !== undefined &&
+        age >= 0 &&
+        age < options.maxAgeMs &&
+        options.isAlive(holder);
+      if (!held) {
+        this.#sqlite
+          .prepare(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('sync_lock', ?)",
+          )
+          .run(`${pid}@${options.now}`);
+      }
+      this.#sqlite.exec("COMMIT");
+      return !held;
+    } catch (error) {
+      this.#sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  releaseSyncLock(pid: number): void {
+    this.#sqlite
+      .prepare(
+        "DELETE FROM sync_meta WHERE key = 'sync_lock' AND value LIKE ? || '@%'",
+      )
+      .run(String(pid));
+  }
+
+  syncFingerprint(): { tasks: string; sessions: string } {
+    const digest = (sql: string): string => {
+      const hash = createHash("sha256");
+      for (const row of this.#sqlite.prepare(sql).iterate()) {
+        hash.update(`${JSON.stringify(Object.values(row))}\n`);
+      }
+      return hash.digest("hex").slice(0, 16);
     };
-    return [
-      row.taskCount,
-      row.taskUpdatedAt ?? "",
-      row.sessionCount,
-      row.sessionUpdatedAt ?? "",
-    ].join("/");
+    return {
+      tasks: [
+        digest("SELECT id, updated_at, machine_id FROM tasks ORDER BY id"),
+        digest(
+          "SELECT task_id, path, title, description FROM task_docs ORDER BY task_id, path",
+        ),
+      ].join("/"),
+      sessions: digest(
+        "SELECT id, updated_at, machine_id FROM sessions ORDER BY id",
+      ),
+    };
   }
 
   mergeSyncPayload(payload: SyncPayload): { pulled: number } {

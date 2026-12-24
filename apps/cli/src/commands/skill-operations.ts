@@ -27,7 +27,7 @@ import {
   computeTaskStateFreshness,
   proseDriftReason,
 } from "./state-operations.ts";
-import { reconcileStateFooter } from "./task-operations.ts";
+import { reconcileStateFooter } from "./state-footer.ts";
 import {
   attempt,
   failure,
@@ -119,7 +119,7 @@ export function skillReEnterOperation(
     return projectRootAttempt.result;
   }
 
-  return withStore(ctx.env, (store, databasePath) => {
+  const result = withStore(ctx.env, (store, databasePath) => {
     const tasks = store.listTasks();
     const resolved = resolveSkillTaskRef(tasks, ref, (id) => store.getTask(id));
     if (!resolved) return failure(taskNotFoundMessage(tasks, ref), 1);
@@ -188,6 +188,8 @@ export function skillReEnterOperation(
       stderr: projectResolution,
     };
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 // Best-effort per parent: a missing or half-written transcript must never

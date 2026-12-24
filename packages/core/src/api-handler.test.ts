@@ -85,7 +85,6 @@ test("GET /api/connection identifies the local EQNX API without opening the data
       "account",
       "accountSignOut",
       "sync",
-      "keyTransfer",
     ],
   });
 });
@@ -109,7 +108,6 @@ test("GET /api/connection narrows the capabilities it advertises to a hosted cli
       "account",
       "accountSignOut",
       "sync",
-      "keyTransfer",
     ],
   });
 });

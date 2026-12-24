@@ -1,5 +1,4 @@
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -36,7 +35,7 @@ import {
  * closed, nobody watching, each machine's own local EQNX left running.
  *
  * The earlier slices proved B can be unlocked and can watch its work arrive.
- * This one starts from where they finish — B signed in, its key on disk — and
+ * This one starts from where they finish — B signed in — and
  * asks whether the arrangement survives ordinary use: work made on either
  * machine reaching the other on the scheduler's own terms, a service restart
  * that costs the user nothing, and a document that could not be downloaded
@@ -49,7 +48,6 @@ import {
  */
 
 const TOKEN = "cloud-token";
-const MASTER_KEY = "77".repeat(32);
 
 /**
  * The bound this arrangement actually promises for a remote change reaching an
@@ -75,12 +73,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** Machine B as the restore leaves it: signed in, key on disk, work pulled. */
+/** Machine B as the restore leaves it: signed in, work pulled. */
 async function establishedB(
   fetch: typeof globalThis.fetch = cloud.fetch,
 ): Promise<Machine> {
   const b = makeMachine(root, "b", cloud.url);
-  signInDirectly(b, TOKEN, MASTER_KEY);
+  signInDirectly(b, TOKEN);
   const restored = await runSyncCommand(b.env, { fetch });
   expect(restored.exitCode).toBe(0);
   return b;
@@ -132,7 +130,6 @@ test("work done on A with every board closed reaches B on B's own schedule", asy
     root,
     cloud,
     TOKEN,
-    MASTER_KEY,
   );
   const b = await establishedB();
   const runtime = await startLocalRuntime(b, cloud.fetch);
@@ -165,7 +162,7 @@ test("work done on A with every board closed reaches B on B's own schedule", asy
 });
 
 test("an idle machine's ticks coalesce into one sync when the quiet window opens", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
+  await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
   const runtime = await startLocalRuntime(b, cloud.fetch);
 
@@ -188,7 +185,7 @@ test("an idle machine's ticks coalesce into one sync when the quiet window opens
 });
 
 test("a change made on B reaches A the same way, with no duplicate task", async () => {
-  const { a } = await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
+  const { a } = await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
   const runtime = await startLocalRuntime(b, cloud.fetch);
 
@@ -232,8 +229,8 @@ test("a change made on B reaches A the same way, with no duplicate task", async 
   }
 });
 
-test("restarting B's service costs no re-pairing, no re-login, and no key entry", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
+test("restarting B's service costs no re-pairing and no re-login", async () => {
+  await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
   const board = hostedBoard(b, cloud);
   const before = await startLocalRuntime(b, cloud.fetch);
@@ -266,14 +263,13 @@ test("restarting B's service costs no re-pairing, no re-login, and no key entry"
 
     const tasks = await reopened.request("GET", "/api/tasks");
     expect(JSON.parse(tasks.body)).toHaveLength(1);
-    expect(existsSync(join(b.home, ".trace", "key.json"))).toBe(true);
   } finally {
     await after.close();
   }
 });
 
 test("a machine with automatic sync off never reaches the network on its own", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
+  await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
   updateConfigFile(b.db, { autoSync: false });
 
@@ -289,7 +285,7 @@ test("a machine with automatic sync off never reaches the network on its own", a
 });
 
 test("a runtime that does not own the periodic interval schedules nothing", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
+  await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
 
   // What `eqnx serve` becomes when the managed connection already owns the
@@ -307,65 +303,26 @@ test("a runtime that does not own the periodic interval schedules nothing", asyn
   }
 });
 
-test("the cloud holds no plaintext document, whichever machine wrote it", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
-  const b = await establishedB();
-  const runtime = await startLocalRuntime(b, cloud.fetch);
+test("docs that will not download leave the task visible and land on the next sync", async () => {
+  const { slug } = await machineAWithSyncedWork(root, cloud, TOKEN);
 
-  try {
-    const store = openTraceStore(b.db);
-    const captured = store.createTask("Written on the second machine");
-    store.close();
-    mkdirSync(resolveTaskDocsDir(b.db, captured.slug), { recursive: true });
-    writeFileSync(
-      join(resolveTaskDocsDir(b.db, captured.slug), "notes.md"),
-      "# Notes\n\nB wrote this secret sentence.\n",
-    );
-    await elapse(runtime, PERIODIC_SYNC_INTERVAL_MS);
-
-    expect(cloud.stored).not.toContain("B wrote this secret sentence");
-    expect(cloud.stored).not.toContain("A wrote this");
-    expect(cloud.stored).not.toContain("notes.md");
-    expect(cloud.stored).not.toContain(MASTER_KEY);
-  } finally {
-    await runtime.close();
-  }
-});
-
-test("a document whose blob will not download leaves the task visible and lands on the next sync", async () => {
-  const { slug } = await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
-
-  // The one thing that fails is fetching a blob's bytes; everything else about
-  // the sync — rows, manifests, the missing-blob probe — still works.
+  // Rows arrive; reading docs does not work.
   let downloadsFail = true;
-  const offline: typeof globalThis.fetch = (input, init) => {
-    const { pathname } = new URL(String(input));
-    const isDownload =
-      (init?.method ?? "GET").toUpperCase() === "GET" &&
-      pathname.startsWith("/api/sync/blobs/");
-    if (downloadsFail && isDownload) {
-      return Promise.resolve(new Response("", { status: 503 }));
-    }
-    return cloud.fetch(input, init);
-  };
+  const flaky: typeof globalThis.fetch = (input, init) =>
+    downloadsFail &&
+    new URL(String(input)).pathname === "/api/sync/docs" &&
+    (init?.method ?? "GET") === "GET"
+      ? Promise.resolve(new Response("", { status: 503 }))
+      : cloud.fetch(input, init);
 
   const b = makeMachine(root, "b", cloud.url);
-  signInDirectly(b, TOKEN, MASTER_KEY);
-  const runtime = await startLocalRuntime(b, offline);
+  signInDirectly(b, TOKEN);
+  const runtime = await startLocalRuntime(b, flaky);
   try {
-    const [first] = await runtime.settle();
-
-    // The pull is not lost to the failed download: the rows landed, the task is
-    // on the board, and the machine says out loud that it is not finished.
-    expect(first!.exitCode).toBe(0);
+    await runtime.settle();
     expect(titlesOn(b)).toEqual(["Ship the second machine"]);
-    expect(existsSync(join(resolveTaskDocsDir(b.db, slug), "state.md"))).toBe(
-      false,
-    );
-    expect(readSyncStatusFile(b.db)?.restore?.phase).toBe("partial");
-    expect(readSyncStatusFile(b.db)?.lastError).toBeUndefined();
+    expect(readSyncStatusFile(b.db)?.restore?.phase).not.toBe("ready");
 
-    // Connectivity returns; the retry is the next scheduled sync, not a spin.
     downloadsFail = false;
     await elapse(runtime, REMOTE_CHANGE_ARRIVAL_BOUND_MS);
 
@@ -383,7 +340,6 @@ test("re-entry on B reads the synced state locally and says whose machine the tr
     root,
     cloud,
     TOKEN,
-    MASTER_KEY,
   );
 
   const transcriptOnA = join(a.home, ".claude", "projects", "session-a.jsonl");
@@ -442,89 +398,3 @@ test("re-entry on B reads the synced state locally and says whose machine the tr
   expect(tail.exitCode).toBe(1);
   expect(tail.stderr).toContain("not on this machine");
 });
-
-test("one task's missing blob does not hold back another task's documents", async () => {
-  // Two tasks, each with its own document, so a single unreachable blob has
-  // something to fail to hold back.
-  const { a } = await machineAWithSyncedWork(root, cloud, TOKEN, MASTER_KEY);
-  const storeA = openTraceStore(a.db);
-  const second = storeA.createTask("Write the walkthrough");
-  storeA.close();
-  const docsOnA = resolveTaskDocsDir(a.db, second.slug);
-  mkdirSync(docsOnA, { recursive: true });
-  writeFileSync(join(docsOnA, "state.md"), "# Walkthrough\n\nA wrote this too.\n");
-  expect((await runSyncCommand(a.env, { fetch: cloud.fetch })).exitCode).toBe(0);
-
-  // Exactly one blob is unreachable — whichever B asks for first — and it stays
-  // the same one, so this is one missing document rather than an outage.
-  let stuckBlob: string | undefined;
-  let downloadsFail = true;
-  const offline: typeof globalThis.fetch = (input, init) => {
-    const { pathname } = new URL(String(input));
-    const isDownload =
-      (init?.method ?? "GET").toUpperCase() === "GET" &&
-      pathname.startsWith("/api/sync/blobs/");
-    if (isDownload && downloadsFail) {
-      stuckBlob ??= pathname;
-      if (pathname === stuckBlob) {
-        return Promise.resolve(new Response("", { status: 503 }));
-      }
-    }
-    return cloud.fetch(input, init);
-  };
-
-  const b = makeMachine(root, "b", cloud.url);
-  signInDirectly(b, TOKEN, MASTER_KEY);
-  const runtime = await startLocalRuntime(b, offline);
-  try {
-    const [first] = await runtime.settle();
-    expect(first!.exitCode).toBe(0);
-
-    const slugs = slugsOn(b);
-    const landed = slugs.filter((slug) =>
-      existsSync(join(resolveTaskDocsDir(b.db, slug), "state.md")),
-    );
-    // The other task's document is here. Deferring one manifest defers one
-    // manifest — it does not cost the rest of the pull its documents.
-    expect(landed).toHaveLength(1);
-    const kept = readFileSync(
-      join(resolveTaskDocsDir(b.db, landed[0]!), "state.md"),
-      "utf8",
-    );
-    expect(titlesOn(b).sort()).toEqual([
-      "Ship the second machine",
-      "Write the walkthrough",
-    ]);
-    expect(readSyncStatusFile(b.db)?.restore?.phase).toBe("partial");
-
-    // The blob comes back. The next scheduled sync converges on both documents,
-    // and the one already recovered is left exactly as it was.
-    downloadsFail = false;
-    await elapse(runtime, REMOTE_CHANGE_ARRIVAL_BOUND_MS);
-
-    for (const slug of slugs) {
-      expect(
-        readFileSync(join(resolveTaskDocsDir(b.db, slug), "state.md"), "utf8"),
-      ).toContain("A wrote this");
-    }
-    expect(
-      readFileSync(join(resolveTaskDocsDir(b.db, landed[0]!), "state.md"), "utf8"),
-    ).toBe(kept);
-    expect(readSyncStatusFile(b.db)?.restore?.phase).toBe("ready");
-    // Converging is not duplicating: the deferred manifest replayed onto the
-    // same two tasks.
-    expect(titlesOn(b)).toHaveLength(2);
-  } finally {
-    await runtime.close();
-  }
-});
-
-/** The slugs a machine holds, which is how its document directories are found. */
-function slugsOn(m: Machine): string[] {
-  const store = openTraceStore(m.db);
-  try {
-    return store.listTasks().map((task) => task.slug);
-  } finally {
-    store.close();
-  }
-}

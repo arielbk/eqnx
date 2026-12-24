@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { openTraceStore, readSyncStatus, updateConfigFile } from "@trace/core";
 import {
   AUTOMATIC_SYNC_ENV_VAR,
@@ -9,17 +9,13 @@ import {
   runSyncCommand,
 } from "./sync.ts";
 
-/** A HOME whose `.trace` holds a bearer token and document key, i.e. logged in. */
+/** A HOME whose `.trace` holds a bearer token, i.e. logged in. */
 function loggedInHome(prefix = "trace-sync-cli-"): string {
   const home = mkdtempSync(join(tmpdir(), prefix));
   mkdirSync(join(home, ".trace"));
   writeFileSync(
     join(home, ".trace", "auth.json"),
     JSON.stringify({ accessToken: "secret" }),
-  );
-  writeFileSync(
-    join(home, ".trace", "key.json"),
-    JSON.stringify({ masterKey: "12".repeat(32) }),
   );
   return home;
 }
@@ -34,16 +30,12 @@ test("background sync detaches immediately and logged-out triggers spawn nothing
   const child = { on: vi.fn(), unref: vi.fn() };
   const spawn = vi.fn(() => child);
 
-  requestAutomaticSync({ HOME: home }, { spawn });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { spawn });
   expect(spawn).not.toHaveBeenCalled();
 
   mkdirSync(join(home, ".trace"));
   writeFileSync(join(home, ".trace", "auth.json"), JSON.stringify({ accessToken: "secret" }));
-  writeFileSync(
-    join(home, ".trace", "key.json"),
-    JSON.stringify({ masterKey: "12".repeat(32) }),
-  );
-  requestAutomaticSync({ HOME: home }, { spawn, executable: "/trace/cli.js" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { spawn, executable: "/trace/cli.js" });
 
   expect(spawn).toHaveBeenCalledWith(
     process.execPath,
@@ -57,7 +49,7 @@ test("an automatic sync request marks the spawned process as automatic", () => {
   const home = loggedInHome("trace-sync-marker-");
   const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
 
-  requestAutomaticSync({ HOME: home }, { spawn, executable: "/trace/cli.js" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { spawn, executable: "/trace/cli.js" });
 
   expect(spawn).toHaveBeenCalledWith(
     process.execPath,
@@ -72,12 +64,12 @@ test("an automatic sync request spawns nothing while auto-sync is disabled", () 
   const home = loggedInHome("trace-sync-policy-");
   const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
 
-  requestAutomaticSync({ HOME: home }, { spawn, executable: "/trace/cli.js" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { spawn, executable: "/trace/cli.js" });
   expect(spawn).toHaveBeenCalledOnce();
 
   disableAutoSync(home);
   spawn.mockClear();
-  requestAutomaticSync({ HOME: home }, { spawn, executable: "/trace/cli.js" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { spawn, executable: "/trace/cli.js" });
   expect(spawn).not.toHaveBeenCalled();
 });
 
@@ -113,19 +105,13 @@ test("sync sends local rows with the bearer token and prints a summary", async (
   const databasePath = join(home, "trace.db");
   mkdirSync(join(home, ".trace"));
   writeFileSync(join(home, ".trace", "auth.json"), JSON.stringify({ accessToken: "secret" }));
-  writeFileSync(
-    join(home, ".trace", "key.json"),
-    JSON.stringify({ masterKey: "12".repeat(32) }),
-  );
   const store = openTraceStore(databasePath);
   store.createTask("Synced task");
   store.close();
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     expect(init?.headers).toMatchObject({ authorization: "Bearer secret" });
     if (String(input).endsWith("/get-session")) return Response.json({ user: { id: "fixture-user" } });
-    if (String(input).endsWith("/blobs/missing")) return Response.json([]);
-    if (String(input).endsWith("/docs/push")) return Response.json({ accepted: 0, uploaded: 0 });
-    if (String(input).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
+    if (String(input).endsWith("/sync/docs")) return Response.json({ docs: [], cursor: "0", more: false });
     return String(input).endsWith("/sync/push")
       ? Response.json({ accepted: 1 })
       : Response.json({ tasks: [], sessions: [] });
@@ -140,7 +126,7 @@ test("sync sends local rows with the bearer token and prints a summary", async (
     stdout: "Sync complete: 1 pushed, 0 pulled.\n",
     stderr: "",
   });
-  expect(fetch).toHaveBeenCalledTimes(7);
+  expect(fetch).toHaveBeenCalledTimes(4);
 
   // The board can read the last-sync outcome from beside the database.
   const status = readSyncStatus(databasePath);
@@ -159,13 +145,9 @@ test("a second sync asks the server only for what it has not already seen", asyn
     const url = new URL(String(input));
     switch (url.pathname) {
       case "/api/auth/get-session": return Response.json({ user: { id: "fixture-user" } });
-      case "/api/sync/blobs/missing":
-        return Response.json([]);
-      case "/api/sync/docs/push":
-        return Response.json({ accepted: 0, uploaded: 0 });
-      case "/api/sync/docs/manifests":
+      case "/api/sync/docs":
         pulls.push(`docs:${url.searchParams.get("since") ?? ""}`);
-        return Response.json({ manifests: [], wrappedKeys: [], cursor: "9" });
+        return Response.json({ docs: [], cursor: "9", more: false });
       case "/api/sync/push":
         return Response.json({ accepted: 0 });
       default:
@@ -185,7 +167,7 @@ test("a second sync asks the server only for what it has not already seen", asyn
   // The watermark survives the process exiting: it lives in the database, not
   // in the transport, so the second `eqnx sync` picks up where the first left
   // off rather than asking for full state again.
-  expect(pulls).toEqual(["docs:", "rows:", "docs:", "rows:42", "docs:9"]);
+  expect(pulls).toEqual(["rows:", "docs:", "rows:42", "docs:9"]);
 });
 
 test("a failed sync records the error for the board without throwing", async () => {
@@ -193,10 +175,6 @@ test("a failed sync records the error for the board without throwing", async () 
   const databasePath = join(home, "trace.db");
   mkdirSync(join(home, ".trace"));
   writeFileSync(join(home, ".trace", "auth.json"), JSON.stringify({ accessToken: "secret" }));
-  writeFileSync(
-    join(home, ".trace", "key.json"),
-    JSON.stringify({ masterKey: "12".repeat(32) }),
-  );
   openTraceStore(databasePath).close();
   const fetch = vi.fn<typeof globalThis.fetch>(async () =>
     Response.json({}, { status: 500 }),
@@ -253,9 +231,7 @@ test("explicit sync still synchronizes while auto-sync is disabled", async () =>
 
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
     if (String(input).endsWith("/get-session")) return Response.json({ user: { id: "fixture-user" } });
-    if (String(input).endsWith("/blobs/missing")) return Response.json([]);
-    if (String(input).endsWith("/docs/push")) return Response.json({ accepted: 0, uploaded: 0 });
-    if (String(input).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
+    if (String(input).endsWith("/sync/docs")) return Response.json({ docs: [], cursor: "0", more: false });
     return String(input).endsWith("/sync/push")
       ? Response.json({ accepted: 1 })
       : Response.json({ tasks: [], sessions: [] });
@@ -280,9 +256,7 @@ test("a sync in flight is visible to the board and cleared by its own outcome", 
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
     statesDuringSync.push(readSyncStatus(databasePath).state);
     if (String(input).endsWith("/get-session")) return Response.json({ user: { id: "fixture-user" } });
-    if (String(input).endsWith("/blobs/missing")) return Response.json([]);
-    if (String(input).endsWith("/docs/push")) return Response.json({ accepted: 0, uploaded: 0 });
-    if (String(input).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
+    if (String(input).endsWith("/sync/docs")) return Response.json({ docs: [], cursor: "0", more: false });
     return String(input).endsWith("/sync/push")
       ? Response.json({ accepted: 0 })
       : Response.json({ tasks: [], sessions: [] });
@@ -347,10 +321,10 @@ test("a legacy store cannot push its history into an unproven empty account", as
   store.close();
   const fetch = vi.fn<typeof globalThis.fetch>(async (input) => String(input).endsWith("/get-session")
     ? Response.json({ user: { id: "unknown-account" } })
-    : Response.json({ manifests: [], wrappedKeys: [] }));
+    : Response.json({}));
   const result = await runSyncCommand(env, { fetch });
   expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("could not be proven");
+  expect(result.stderr).toContain("no record of which account");
   expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
   expect(readSyncIdentity(resolveDatabasePath(env))).toBeNull();
 });
@@ -360,12 +334,12 @@ test("login recovery bypasses the automatic sync floor but respects AutoSync off
   const home = loggedInHome("trace-sync-login-");
   const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
   const deps = { spawn, executable: "/trace/cli.js" };
-  requestAutomaticSync({ HOME: home }, deps);
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, deps);
   expect(spawn).toHaveBeenCalledOnce();
-  requestAutomaticSync({ HOME: home }, { ...deps, reason: "login" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { ...deps, reason: "login" });
   expect(spawn).toHaveBeenCalledTimes(2);
   disableAutoSync(home);
-  requestAutomaticSync({ HOME: home }, { ...deps, reason: "login" });
+  requestAutomaticSync({ HOME: home, TRACE_SERVER_URL: "https://sync.test" }, { ...deps, reason: "login" });
   expect(spawn).toHaveBeenCalledTimes(2);
 });
 
@@ -380,4 +354,65 @@ test("a rejected sync session returns the board to sign-in", async () => {
   );
   expect(result.exitCode).toBe(1);
   expect(readSyncStatus(databasePath).state).toBe("logged-out");
+});
+
+test("an account that is signed in but not let in says so and stays signed in", async () => {
+  const home = loggedInHome("trace-sync-closed-");
+  const env = { HOME: home, TRACE_SERVER_URL: "https://sync.test" };
+  const { resolveDatabasePath } = await import("@trace/core");
+  const databasePath = resolveDatabasePath(env);
+  openTraceStore(databasePath).close();
+  const result = await runSyncCommand(env, {
+    fetch: async (input) =>
+      String(input).endsWith("/get-session")
+        ? Response.json({ user: { id: "user" } })
+        : Response.json({ error: "no", code: "not_open" }, { status: 403 }),
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("not open");
+  expect(readSyncStatus(databasePath).state).toBe("failed");
+});
+
+describe("one sync of a store at a time", () => {
+  const env = () => ({
+    HOME: loggedInHome("trace-sync-lock-"),
+    TRACE_SERVER_URL: "https://sync.test",
+  });
+  const busy = async (env: Record<string, string>, pid: number) => {
+    const { resolveDatabasePath } = await import("@trace/core");
+    const store = openTraceStore(resolveDatabasePath(env));
+    store.acquireSyncLock(pid, {
+      isAlive: () => true,
+      now: Date.now(),
+      maxAgeMs: 60_000,
+    });
+    store.close();
+  };
+  const offline = async () => {
+    throw new TypeError("fetch failed");
+  };
+
+  test("a second one waits, then says why it gave up", async () => {
+    const machine = env();
+    // The parent process is certainly running, and is not this one.
+    await busy(machine, process.ppid);
+    const fetch = vi.fn(offline);
+    expect(await runSyncCommand(machine, { fetch, lockWaitMs: 60 })).toMatchObject(
+      { exitCode: 1, stderr: expect.stringContaining("still running") },
+    );
+    expect(
+      await runSyncCommand(
+        { ...machine, [AUTOMATIC_SYNC_ENV_VAR]: "1" },
+        { fetch, lockWaitMs: 60 },
+      ),
+    ).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("one left behind by a process that died is replaced", async () => {
+    const machine = env();
+    await busy(machine, 2 ** 30);
+    const result = await runSyncCommand(machine, { fetch: offline, lockWaitMs: 60 });
+    expect(result.stderr).not.toContain("still running");
+  });
 });
