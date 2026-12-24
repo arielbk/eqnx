@@ -206,8 +206,7 @@ it, run `eqnx connection install` again — and pair your browsers afresh.
   first time. Denying the prompt looks exactly like a connection that is down;
   allow it, or open `eqnx board --local` instead.
 - **The hosted board uses the connected runtime's capabilities.** Current
-  runtimes support task reads, archive/pin actions, account sign-in/sign-out,
-  sync and trusted-machine key transfer. The local service holds cloud
-  credentials and document keys. Hosted document editing and task exports
-  remain unavailable; the bundled board can expose those local operations.
+  runtimes support task reads, archive/pin actions, account sign-in/sign-out and
+  sync. The local service holds cloud credentials. Hosted document editing and
+  task exports remain unavailable; the bundled board can expose those local operations.
   An older runtime may advertise fewer capabilities.

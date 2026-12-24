@@ -230,17 +230,31 @@ It's a loop:
 If you ever start real work in a session that _isn't_ tracked, EQNX notices and
 offers to bind it, so you don't have to remember to.
 
-### Encrypted sync keys
+### Cloud sync
 
-Task documents are encrypted before cloud sync. The first `eqnx login` for an
-empty account generates a document encryption key and shows it once; save that
-key somewhere secure. On another machine, `eqnx login` asks for the same key
-and verifies it against your synced documents. Run `eqnx key show` on a
-configured machine when you need to copy it.
+Sign in with `eqnx login` to keep your tasks and their docs the same on every
+machine you sign in on. Without an account EQNX stays local and sends nothing.
 
-If every copy of the key is lost, generate a fresh key during login and re-upload
-from a machine that still has the plaintext task documents. Existing encrypted
-cloud copies cannot be recovered without the old key.
+Docs are sent over HTTPS and stored so that EQNX Cloud can read them, which is
+what lets it show and edit them for you elsewhere. Do not put anything in a
+task's docs that you would not want the service to hold. Conversations and
+transcripts never sync, and neither does a doc over 1 MiB.
+
+EQNX syncs on its own: a session takes in changes as it starts, and what you or
+your agent changed goes up when a turn ends or a command finishes. Offline, work
+carries on as usual and syncs later. `eqnx sync` does it now and reports
+anything that could not sync. To sync only when you ask:
+
+```sh
+eqnx config set auto-sync false
+```
+
+If a doc changed in two places at once, your local file is left alone and the
+cloud version is saved beside it, for example as
+`spec.eqnx-cloud-conflict.md`. Your agent is told about it at the start of a
+session. Combine the two, then delete the conflict file: the doc starts syncing
+again with your version on top. If the doc was removed elsewhere while you were
+editing it, the conflict file says so instead.
 
 ### Kept conversations
 
@@ -325,8 +339,8 @@ children, development, and releasing.
 
 The client repository is [arielbk/eqnx](https://github.com/arielbk/eqnx).
 The published package is `@eqnx/cli` and the command is `eqnx`. Internal
-`@trace/*` packages, `~/.trace`, `TRACE_*` overrides, integration identifiers
-and cryptographic protocol labels remain compatible with existing installs.
+`@trace/*` packages, `~/.trace`, `TRACE_*` overrides and integration identifiers
+remain compatible with existing installs.
 The local checkout directory does not need to be renamed.
 
 See [the release checklist](docs/releasing.md) for validation and publication.

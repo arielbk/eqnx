@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Sync docs one at a time, so changes made in different places no longer
+  replace each other. If one doc changed in two places, your file stays as it is
+  and the cloud version is saved beside it, for example as
+  `spec.eqnx-cloud-conflict.md`. Combine them and delete that file to settle it.
+- Sync more often: a session takes in changes as it starts, and sends them when
+  a turn or a command ends. `eqnx sync` lists any doc it could not sync.
+- Merge changes to different fields of the same task, and accept tasks with no
+  project.
+- Remove document encryption, its keys and `eqnx key show`. EQNX Cloud can read
+  the docs you sync. Docs from before this change upload again from your
+  machine at the next sync.
+
 ## @eqnx/cli 0.26.1
 
 - Keep other tools' Claude Code hooks when you run `eqnx setup` or `eqnx update`.

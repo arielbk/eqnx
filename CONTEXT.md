@@ -28,6 +28,15 @@ docs, and architecture reviews so names stay consistent.
   this machine's roots for the project. The pointer, not the body, is what doc
   sync carries, so another machine lists the doc as *not on this machine*
   until its checkout has the file.
+- **Doc revision** — the number the sync server gives each saved version of a
+  doc. A machine remembers the last revision and content hash it saw
+  (`SyncDocRecord`), which is how it tells an edit made here from one made
+  elsewhere, and a removal from a doc it never had.
+- **Doc conflict** — a doc that changed here and in the cloud since they last
+  agreed. The local file stays, the cloud version is saved beside it as a
+  *conflict file* (`spec.eqnx-cloud-conflict.md`), and the doc stops syncing.
+  Deleting the conflict file settles it: the local version is saved on top of
+  the cloud's. A conflict file is never listed as a doc and never syncs.
 - **Last worked on** — historical Git context belonging to the most recent
   task-associated session that captured it: branch name, optional linked-worktree
   display label, and a machine-local absolute path that is not portable. It does
