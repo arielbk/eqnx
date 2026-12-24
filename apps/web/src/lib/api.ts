@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type {
+  TaskDoc,
   KeyTransferInspection,
   LoginAttemptView,
   LoginProvider,
@@ -442,7 +443,8 @@ export async function postArchive(
 ): Promise<{ id: string; archivedAt: string | null }> {
   const res = await source.request(
     `/api/tasks/${encodeURIComponent(ref)}/archive`,
-    { method: "POST" },
+    // Leaving the page is what sends a list's last archive, so it must outlive it.
+    { method: "POST", keepalive: true },
   );
   if (!res.ok)
     throw new HttpError(
@@ -458,7 +460,7 @@ export async function postUnarchive(
 ): Promise<{ id: string; archivedAt: string | null }> {
   const res = await source.request(
     `/api/tasks/${encodeURIComponent(ref)}/unarchive`,
-    { method: "POST" },
+    { method: "POST", keepalive: true },
   );
   if (!res.ok)
     throw new HttpError(
@@ -603,6 +605,15 @@ export function useArchiveTask() {
 export function useMoveDoc() {
   const qc = useQueryClient();
   const source = useTraceDataSource();
+  // Dropped with the page that shows it; any sooner and it would be read again.
+  const movedFrom = useRef<readonly unknown[] | null>(null);
+  useEffect(
+    () => () => {
+      if (movedFrom.current)
+        qc.removeQueries({ queryKey: movedFrom.current, exact: true });
+    },
+    [qc],
+  );
   return useMutation({
     mutationFn: async ({
       ref,
@@ -625,18 +636,38 @@ export function useMoveDoc() {
         throw new Error(
           (await response.text()) || "Could not move the document",
         );
-      return response.json() as Promise<{ path: string }>;
+      return response.json() as Promise<TaskDoc>;
     },
-    onSuccess: async (_doc, { ref }) => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: traceQueryKey(source, "tasks") }),
-        qc.invalidateQueries({
-          queryKey: traceQueryKey(source, "task-timeline", ref),
-        }),
-        qc.invalidateQueries({
-          queryKey: traceQueryKey(source, "doc-contents", ref),
-        }),
-      ]);
+    // Nothing here is awaited: the page has to leave the old path first, and
+    // that path is never read again, because the server no longer serves it.
+    onSuccess: (doc, { ref, path }) => {
+      const timeline = traceQueryKey(source, "task-timeline", ref);
+      const docs = traceQueryKey(source, "doc-contents", ref);
+      const oldDoc = [...docs, path];
+      qc.setQueryData<TaskTimeline>(
+        timeline,
+        (current) =>
+          current && {
+            ...current,
+            items: current.items.map((item) =>
+              item.type === "doc" && item.doc.path === path
+                ? { ...item, doc }
+                : item,
+            ),
+          },
+      );
+      // The same words at a new address; stale, so they are still read again.
+      qc.setQueryData([...docs, doc.path], qc.getQueryData(oldDoc), {
+        updatedAt: 1,
+      });
+      movedFrom.current = oldDoc;
+      void qc.invalidateQueries({ queryKey: traceQueryKey(source, "tasks") });
+      void qc.invalidateQueries({ queryKey: timeline });
+      // The state lists the task's docs, so its contents changed too.
+      void qc.invalidateQueries({
+        queryKey: docs,
+        predicate: ({ queryKey }) => queryKey.at(-1) !== path,
+      });
     },
   });
 }

@@ -545,6 +545,70 @@ describe("TasksPage", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/cli-work/archive", {
       method: "POST",
+      keepalive: true,
+    });
+  });
+
+  describe("leaving before an archive is sent", () => {
+    async function archiveOne() {
+      const fetchMock = vi
+        .fn()
+        .mockImplementation((url: string) =>
+          Promise.resolve(
+            Response.json(
+              url === "/api/tasks"
+                ? [
+                    summary({
+                      id: "task-1",
+                      slug: "cli-work",
+                      title: "CLI work",
+                    }),
+                  ]
+                : { id: "task-1", archivedAt: "2026-01-01T00:00:00.000Z" },
+            ),
+          ),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      const view = render(<TasksPage />, { wrapper: makeQueryWrapper() });
+      await screen.findByText("CLI work");
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole("button", { name: "Archive CLI work" }));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      const sent = () =>
+        fetchMock.mock.calls.filter(([url]) =>
+          String(url).endsWith("/archive"),
+        );
+      expect(sent()).toHaveLength(0);
+      return { view, sent };
+    }
+
+    test("the list sends it", async () => {
+      const { view, sent } = await archiveOne();
+      view.unmount();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toHaveLength(1);
+    });
+
+    test("the page sends it, once, in a request that outlives it", async () => {
+      const { view, sent } = await archiveOne();
+      fireEvent(window, new Event("pagehide"));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]![1]).toMatchObject({ keepalive: true });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      view.unmount();
+      expect(sent()).toHaveLength(1);
+    });
+
+    test("an undone archive stays undone", async () => {
+      const { view, sent } = await archiveOne();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Unarchive CLI work" }),
+      );
+      fireEvent(window, new Event("pagehide"));
+      view.unmount();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toHaveLength(0);
     });
   });
 
@@ -606,6 +670,7 @@ describe("TasksPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/cli-work/archive", {
       method: "POST",
+      keepalive: true,
     });
     await act(() => vi.advanceTimersByTimeAsync(50));
     expect(rowFor("CLI work")).toBeNull();

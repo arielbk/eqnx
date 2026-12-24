@@ -561,6 +561,7 @@ describe("useArchiveTask", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/my-task/archive", {
       method: "POST",
+      keepalive: true,
     });
   });
 
@@ -620,6 +621,7 @@ describe("useUnarchiveTask", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/my-task/unarchive", {
       method: "POST",
+      keepalive: true,
     });
   });
 

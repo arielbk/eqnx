@@ -112,6 +112,23 @@ export function TaskPage({
     );
 
   const data = query.data;
+  if (query.isError && !data)
+    return (
+      <main className="mx-auto w-full max-w-[972px] px-5 md:px-14 md:pt-12">
+        <AppHeader bordered={false} freshnessOnFailure />
+        <p role="alert" className="mt-6 text-text-muted text-caption">
+          Couldn’t load this task.{" "}
+          <button
+            type="button"
+            className="cursor-pointer text-highlight"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      </main>
+    );
+
   return (
     <SkeletonReveal state={reveal} skeleton={<TaskDetailSkeleton />}>
       {data ? (
@@ -121,7 +138,9 @@ export function TaskPage({
           routedDocPath={routeDocPath ?? null}
           docListOpen={docListOpen}
           sidebarPinned={sidebarPinned}
-          onOpenDoc={(path) => navigate(docRoute(data.task.slug, path))}
+          onOpenDoc={(path, options) =>
+            navigate(docRoute(data.task.slug, path), options)
+          }
           onNavigateDocRoute={(route) => navigate(route)}
           onCloseDoc={() =>
             navigate(`/task/${encodeURIComponent(data.task.slug)}`)
@@ -304,7 +323,7 @@ export function TaskTimelineView({
   now?: Date;
   archivedAt?: string | null;
   routedDocPath?: string | null;
-  onOpenDoc?: (path: string) => void;
+  onOpenDoc?: (path: string, options?: { replace: boolean }) => void;
   onNavigateDocRoute?: (route: string) => void;
   onCloseDoc?: () => void;
   onArchive?: () => void | Promise<void>;
@@ -342,9 +361,9 @@ export function TaskTimelineView({
     if (!compact) focusClosedDocRow(closedDocRef);
   }, [selectedDocPath, layout, compact]);
 
-  function openDoc(path: string) {
+  function openDoc(path: string, options?: { replace: boolean }) {
     if (onOpenDoc) {
-      onOpenDoc(path);
+      onOpenDoc(path, options);
       return;
     }
     setLocalSelectedDocPath(path);
@@ -457,7 +476,8 @@ export function TaskTimelineView({
         Boolean(timeline.task.projectRoot) &&
         knownDocPaths.includes(shownDocPath)
       }
-      onMoved={openDoc}
+      // Back must not lead to where the doc no longer is.
+      onMoved={(path) => openDoc(path, { replace: true })}
       onNavigateDocRoute={onNavigateDocRoute}
       onClose={closeDoc}
     />
@@ -584,7 +604,7 @@ export function TaskTimelineView({
           selected={shownDocPath}
           panel={list}
           onBack={closeDoc}
-          onOpenDoc={openDoc}
+          onOpenDoc={(path) => openDoc(path)}
         />
       )}
       {compact && (

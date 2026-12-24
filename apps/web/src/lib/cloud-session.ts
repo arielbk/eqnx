@@ -98,7 +98,8 @@ export class CloudTraceSource implements TraceDataSource {
     const send = () =>
       cloudFetch(this.#session.origin, path, init, this.#closed.signal);
 
-    if ((init?.method ?? "GET") !== "GET") {
+    // A page on its way out has no time to ask: only the first request leaves.
+    if ((init?.method ?? "GET") !== "GET" && !this.#session.leaving) {
       this.#assertMine(await this.#session.check());
     }
     const response = await send();
@@ -144,9 +145,15 @@ export class CloudSession {
   // Answers can arrive out of order; one older than the last applied is ignored.
   #sent = 0;
   #applied = 0;
+  #leaving = false;
 
   constructor(origin: string) {
     this.origin = origin;
+  }
+
+  /** The page is being closed or navigated away from. */
+  get leaving(): boolean {
+    return this.#leaving;
   }
 
   readonly getState = (): CloudSessionState => this.#state;
@@ -166,9 +173,17 @@ export class CloudSession {
     const onVisible = () => {
       if (document.visibilityState === "visible") onReturn();
     };
+    const onHide = () => {
+      this.#leaving = true;
+    };
+    const onShow = () => {
+      this.#leaving = false;
+      onReturn();
+    };
+    window.addEventListener("pagehide", onHide, { capture: true });
     window.addEventListener("focus", onReturn);
     window.addEventListener("online", onReturn);
-    window.addEventListener("pageshow", onReturn);
+    window.addEventListener("pageshow", onShow);
     document.addEventListener("visibilitychange", onVisible);
     void this.check();
     return () => {
@@ -176,7 +191,8 @@ export class CloudSession {
       if (this.#channel === channel) this.#channel = null;
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("online", onReturn);
-      window.removeEventListener("pageshow", onReturn);
+      window.removeEventListener("pageshow", onShow);
+      window.removeEventListener("pagehide", onHide, { capture: true });
       document.removeEventListener("visibilitychange", onVisible);
     };
   }

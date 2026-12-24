@@ -508,3 +508,22 @@ test("an archive that didn't reach the server says so", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Archive task" }));
   expect(await screen.findByText(/Couldn’t save that change/)).toBeVisible();
 });
+
+test("closing the page sends an archive still waiting, without asking who is signed in", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media === "(min-width: 768px)",
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  openBoard("/tasks");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Archive Ada task" }),
+  );
+  const asked = server.calls("/api/me");
+  fireEvent(window, new Event("pagehide"));
+  await waitFor(() =>
+    expect(server.calls("/api/tasks/ada-task/archive")).toBe(1),
+  );
+  expect(server.calls("/api/me")).toBe(asked);
+});

@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
+  act,
   fireEvent,
   render as renderIntoDocument,
   screen,
@@ -11,8 +12,23 @@ import {
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import type { TaskTimeline } from "@trace/core";
 import type { ParsedStateMd } from "@trace/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -1141,8 +1157,12 @@ test("TaskTimelineView marks sessions that ran on another machine", () => {
   );
 
   const row = (name: string) =>
-    screen.getByText(name).closest<HTMLElement>("[data-testid='timeline-session-row']")!;
-  expect(within(row("elsewhere")).getByText("Other machine")).toBeInTheDocument();
+    screen
+      .getByText(name)
+      .closest<HTMLElement>("[data-testid='timeline-session-row']")!;
+  expect(
+    within(row("elsewhere")).getByText("Other machine"),
+  ).toBeInTheDocument();
   expect(within(row("here")).queryByText("Other machine")).toBeNull();
 });
 
@@ -1170,9 +1190,15 @@ test("TaskTimelineView offers no resume command for a session from another machi
 
   // Its transcript isn't on this machine, so the copied command would fail.
   const row = (name: string) =>
-    screen.getByText(name).closest<HTMLElement>("[data-testid='timeline-session-row']")!;
-  expect(within(row("elsewhere")).queryByTestId("timeline-row-resume")).toBeNull();
-  expect(within(row("here")).getByTestId("timeline-row-resume")).toBeInTheDocument();
+    screen
+      .getByText(name)
+      .closest<HTMLElement>("[data-testid='timeline-session-row']")!;
+  expect(
+    within(row("elsewhere")).queryByTestId("timeline-row-resume"),
+  ).toBeNull();
+  expect(
+    within(row("here")).getByTestId("timeline-row-resume"),
+  ).toBeInTheDocument();
 });
 
 test("TaskTimelineView copies Claude and Codex resume commands from root rows", async () => {
@@ -1413,9 +1439,7 @@ test("TaskTimelineView leads nameless child rows with their origin instead of a 
     </MemoryRouter>,
   );
 
-  fireEvent.click(
-    sessionToggle(),
-  );
+  fireEvent.click(sessionToggle());
 
   // The origin/type leads the row as its title…
   expect(screen.getByText("Explore")).toBeInTheDocument();
@@ -1568,12 +1592,24 @@ test("TaskTimelineView header shows Last active timestamp", () => {
 test("TaskTimelineView puts the last activity time on the title and keeps the branch with the state, not the project", () => {
   render(
     <MemoryRouter>
-      <TaskTimelineView timeline={{...baseTimeline(),lastWorkedOn:{branch:"feature-checkout"}}} />
+      <TaskTimelineView
+        timeline={{
+          ...baseTimeline(),
+          lastWorkedOn: { branch: "feature-checkout" },
+        }}
+      />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("heading",{level:1})).toHaveAttribute("title",expect.stringContaining("Last active"));
-  const branch = screen.getByRole("button",{name:"Copy branch feature-checkout"});
-  expect(screen.getAllByRole("link",{name:"trace-v2"}).at(-1)).toHaveAttribute("href","/tasks?project=trace-v2");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute(
+    "title",
+    expect.stringContaining("Last active"),
+  );
+  const branch = screen.getByRole("button", {
+    name: "Copy branch feature-checkout",
+  });
+  expect(
+    screen.getAllByRole("link", { name: "trace-v2" }).at(-1),
+  ).toHaveAttribute("href", "/tasks?project=trace-v2");
   expect(screen.getByTestId("state-card")).toContainElement(branch);
 });
 
@@ -1626,7 +1662,9 @@ test("TaskTimelineView more-actions menu exposes concise export choices and Arch
     screen.getByText("Includes unredacted session logs"),
   ).toBeInTheDocument();
   expect(screen.queryByText(/machine identifiers/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Archive task" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Archive task" }),
+  ).toBeInTheDocument();
 });
 
 test("TaskTimelineView more-actions menu shows Unarchive for an archived task", async () => {
@@ -1681,7 +1719,9 @@ test("TaskTimelineView offers archiving a task that looks done, acting only on c
   expect(onArchive).not.toHaveBeenCalled();
 
   await user.click(
-    within(suggestion).getByRole("button", { name: "Archive task (looks done)" }),
+    within(suggestion).getByRole("button", {
+      name: "Archive task (looks done)",
+    }),
   );
   await waitFor(() => expect(onArchive).toHaveBeenCalledTimes(1));
   expect(onDismiss).not.toHaveBeenCalled();
@@ -1941,7 +1981,10 @@ test("TaskTimelineView renders state recency, exact timestamp, and historical Gi
 
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <TaskTimelineView timeline={timeline} now={new Date("2026-06-03T12:00:00.000Z")} />
+      <TaskTimelineView
+        timeline={timeline}
+        now={new Date("2026-06-03T12:00:00.000Z")}
+      />
     </MemoryRouter>,
   );
 
@@ -1950,7 +1993,9 @@ test("TaskTimelineView renders state recency, exact timestamp, and historical Gi
   expect(html).toContain('data-testid="state-context"');
   expect(html).toContain('data-testid="state-next-step"');
   expect(html).toContain('dateTime="2026-06-03T11:57:00.000Z"');
-  expect(html).toContain('title="Prose written 2026-06-03T11:57:00.000Z · 3m ago"');
+  expect(html).toContain(
+    'title="Prose written 2026-06-03T11:57:00.000Z · 3m ago"',
+  );
   // Labelled, so the corner timestamp cannot be read as general task activity.
   expect(html).toContain("Written");
   expect(html).toContain("Copy branch feature-checkout");
@@ -1960,17 +2005,35 @@ test("TaskTimelineView renders state recency, exact timestamp, and historical Gi
 });
 
 test("TaskTimelineView offers a task-specific state prompt for a new task", async () => {
-  render(<MemoryRouter><TaskTimelineView timeline={baseTimeline()} /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", {name: "Copy state prompt"}));
-  await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-    expect.stringContaining('eqnx task "usable v1" (usable-v1)'),
-  ));
+  render(
+    <MemoryRouter>
+      <TaskTimelineView timeline={baseTimeline()} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Copy state prompt" }));
+  await waitFor(() =>
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining('eqnx task "usable v1" (usable-v1)'),
+    ),
+  );
 });
 
 test("LeftOffPanel keeps a stale notice when the fingerprint changed without a newer doc", () => {
-  render(<LeftOffPanel state={{summary:"Ready", decisions:[], currentState:[], openQuestions:[]}}
-    stale updatedAt="2026-06-03T11:57:00.000Z"/>);
-  expect(within(screen.getByTestId("state-context")).getByRole("status")).toHaveTextContent("Docs changed since snapshot");
+  render(
+    <LeftOffPanel
+      state={{
+        summary: "Ready",
+        decisions: [],
+        currentState: [],
+        openQuestions: [],
+      }}
+      stale
+      updatedAt="2026-06-03T11:57:00.000Z"
+    />,
+  );
+  expect(
+    within(screen.getByTestId("state-context")).getByRole("status"),
+  ).toHaveTextContent("Docs changed since snapshot");
 });
 
 test("TaskTimelineView counts only newer documents beside Docs and puts authorship under the state", () => {
@@ -1979,14 +2042,28 @@ test("TaskTimelineView counts only newer documents beside Docs and puts authorsh
   if (item.type !== "doc") throw new Error("Expected document");
   item.modifiedAt = "2026-06-04T11:57:00.000Z";
   timeline.stateUpdatedAt = "2026-06-03T11:57:00.000Z";
-  timeline.state = {summary:"Ready", decisions:[], currentState:[], openQuestions:[], nextStep:"Ship it."};
-  timeline.stateAuthor = {tool:"claude",model:"claude-opus-4-7"};
-  render(<MemoryRouter><TaskTimelineView timeline={timeline}/></MemoryRouter>);
+  timeline.state = {
+    summary: "Ready",
+    decisions: [],
+    currentState: [],
+    openQuestions: [],
+    nextStep: "Ship it.",
+  };
+  timeline.stateAuthor = { tool: "claude", model: "claude-opus-4-7" };
+  render(
+    <MemoryRouter>
+      <TaskTimelineView timeline={timeline} />
+    </MemoryRouter>,
+  );
   const footer = screen.getByTestId("state-context");
-  expect(screen.getByTestId("docs-newer-note")).toHaveTextContent("1 newer than the state");
+  expect(screen.getByTestId("docs-newer-note")).toHaveTextContent(
+    "1 newer than the state",
+  );
   expect(screen.getByTitle("Newer than state")).toBeInTheDocument();
   expect(footer).toHaveTextContent("Written Jun 3 by Opus 4.7");
-  expect(screen.getByTestId("state-next-step").parentElement).not.toContainElement(footer);
+  expect(
+    screen.getByTestId("state-next-step").parentElement,
+  ).not.toContainElement(footer);
 });
 
 test("LeftOffPanel names the tool and model that last wrote the state prose", () => {
@@ -2003,8 +2080,14 @@ test("LeftOffPanel names the tool and model that last wrote the state prose", ()
   );
 
   const author = getByTestId("state-author");
-  expect(author).toHaveAttribute("aria-label", "Last written by Codex · GPT-5.6 Terra");
-  expect(author).toHaveAttribute("title", "Last written by Codex · GPT-5.6 Terra");
+  expect(author).toHaveAttribute(
+    "aria-label",
+    "Last written by Codex · GPT-5.6 Terra",
+  );
+  expect(author).toHaveAttribute(
+    "title",
+    "Last written by Codex · GPT-5.6 Terra",
+  );
   expect(author.textContent).toContain("GPT-5.6 Terra");
   expect(getByTestId("state-context")).toContainElement(author);
 });
@@ -2043,54 +2126,101 @@ test("LeftOffPanel shows the context column for authorship alone", () => {
     />,
   );
 
-  expect(getByTestId("state-context")).toContainElement(getByTestId("state-author"));
+  expect(getByTestId("state-context")).toContainElement(
+    getByTestId("state-author"),
+  );
   expect(queryByTestId("last-work-context")).toBeNull();
 });
 
 test("TaskTimelineView copies the last-worked branch", async () => {
-  render(<MemoryRouter><TaskTimelineView timeline={{...baseTimeline(),lastWorkedOn:{branch:"feature-checkout"}}}/></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <TaskTimelineView
+        timeline={{
+          ...baseTimeline(),
+          lastWorkedOn: { branch: "feature-checkout" },
+        }}
+      />
+    </MemoryRouter>,
+  );
 
-  fireEvent.click(screen.getByRole("button", { name: "Copy branch feature-checkout" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Copy branch feature-checkout" }),
+  );
 
   await waitFor(() => {
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("feature-checkout");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      "feature-checkout",
+    );
   });
-  expect(screen.getByRole("button", { name: "Copied branch feature-checkout" })).toHaveTextContent("feature-checkout");
+  expect(
+    screen.getByRole("button", { name: "Copied branch feature-checkout" }),
+  ).toHaveTextContent("feature-checkout");
 });
 
 function taskWithSessions(count: number) {
   const timeline = timelineWithDoc("/work/docs/plan.md");
-  for (let i=1;i<=count;i++) timeline.items.push(sessionTimelineItem({id:`session-${i}`,createdAt:`2026-05-29T0${i}:00:00.000Z`}));
+  for (let i = 1; i <= count; i++)
+    timeline.items.push(
+      sessionTimelineItem({
+        id: `session-${i}`,
+        createdAt: `2026-05-29T0${i}:00:00.000Z`,
+      }),
+    );
   return timeline;
 }
 
 test("Sessions show the latest four and expand in place", () => {
-  render(<MemoryRouter><TaskTimelineView timeline={taskWithSessions(6)}/></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <TaskTimelineView timeline={taskWithSessions(6)} />
+    </MemoryRouter>,
+  );
   const rows = () => screen.getAllByTestId("timeline-session-row");
   expect(rows()).toHaveLength(4);
   expect(rows()[0]).toHaveTextContent("session-6");
-  const all = screen.getByRole("button",{name:"All 6"});
-  expect(all).toHaveAttribute("aria-expanded","false");
+  const all = screen.getByRole("button", { name: "All 6" });
+  expect(all).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(all);
   expect(rows()).toHaveLength(6);
-  fireEvent.click(screen.getByRole("button",{name:"Show fewer"}));
+  fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
   expect(rows()).toHaveLength(4);
 });
 
 test("Short tasks list everything without an All button", () => {
-  render(<MemoryRouter><TaskTimelineView timeline={taskWithSessions(4)}/></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <TaskTimelineView timeline={taskWithSessions(4)} />
+    </MemoryRouter>,
+  );
   expect(screen.getAllByTestId("timeline-session-row")).toHaveLength(4);
-  expect(screen.getByRole("button",{name:"View plan.md"})).toBeInTheDocument();
-  expect(screen.queryByRole("button",{name:/^All/})).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "View plan.md" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^All/ })).toBeNull();
 });
 
 test("Session tokens include child spend while the opened split covers only the parent", () => {
   const timeline = taskWithSessions(4);
-  timeline.items.push(sessionTimelineItem({id:"agent",origin:"subagent",parentSessionId:"session-4",createdAt:"2026-05-29T04:30:00.000Z",tokenTotals:{inputTokens:7,outputTokens:1}}));
-  render(<MemoryRouter><TaskTimelineView timeline={timeline}/></MemoryRouter>);
+  timeline.items.push(
+    sessionTimelineItem({
+      id: "agent",
+      origin: "subagent",
+      parentSessionId: "session-4",
+      createdAt: "2026-05-29T04:30:00.000Z",
+      tokenTotals: { inputTokens: 7, outputTokens: 1 },
+    }),
+  );
+  render(
+    <MemoryRouter>
+      <TaskTimelineView timeline={timeline} />
+    </MemoryRouter>,
+  );
   const rows = screen.getAllByTestId("timeline-session-row");
   expect(rows).toHaveLength(4);
-  expect(within(rows[0]!).getByTestId("session-tokens")).toHaveTextContent("10");
+  expect(within(rows[0]!).getByTestId("session-tokens")).toHaveTextContent(
+    "10",
+  );
   fireEvent.click(sessionToggle());
   expect(rows[0]).toHaveTextContent("1 in · 1 out");
   expect(rows[0]).toHaveTextContent("1 subagent used 8");
@@ -2144,11 +2274,12 @@ function renderTimelineWithProvider(timeline: TaskTimeline) {
 test("clicking a doc opens the viewer and rendered content appears", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation(async () =>
-      new Response("<h1>Plan</h1>", {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      }),
+    vi.fn().mockImplementation(
+      async () =>
+        new Response("<h1>Plan</h1>", {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
     ),
   );
 
@@ -2167,11 +2298,12 @@ test("clicking a doc opens the viewer and rendered content appears", async () =>
 test("clicking a non-markdown doc shows a contained raw-text fallback in the viewer", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation(async () =>
-      new Response('{"a":1}', {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
+    vi.fn().mockImplementation(
+      async () =>
+        new Response('{"a":1}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
     ),
   );
 
@@ -2186,11 +2318,12 @@ test("clicking a non-markdown doc shows a contained raw-text fallback in the vie
 test("copying a doc's path does not open the viewer", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation(async () =>
-      new Response("<h1>Plan</h1>", {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      }),
+    vi.fn().mockImplementation(
+      async () =>
+        new Response("<h1>Plan</h1>", {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
     ),
   );
 
@@ -2211,11 +2344,12 @@ test("copying a doc's path does not open the viewer", async () => {
 test("closing the doc returns focus to the timeline row", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation(async () =>
-      new Response("<h1>Plan</h1>", {
-        status: 200,
-        headers: { "content-type": "text/html" },
-      }),
+    vi.fn().mockImplementation(
+      async () =>
+        new Response("<h1>Plan</h1>", {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
     ),
   );
 
@@ -2360,7 +2494,11 @@ describe("TaskPage", () => {
       routedFetch([
         [
           (url) => url.includes("/timeline"),
-          () => ({ ok: true, status: 200, json: () => Promise.resolve(timeline) }),
+          () => ({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(timeline),
+          }),
         ],
         [
           (url) => url.includes("/api/sync/status"),
@@ -2419,7 +2557,11 @@ describe("TaskPage", () => {
     const fetchMock = routedFetch([
       [
         (url) => url.includes("/timeline"),
-        () => ({ ok: true, status: 200, json: () => Promise.resolve(timeline) }),
+        () => ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(timeline),
+        }),
       ],
       [
         (url) => url.includes("/docs?"),
@@ -2474,11 +2616,12 @@ describe("TaskPage", () => {
           status: 200,
           json: () => Promise.resolve(timeline),
         })
-        .mockImplementation(async () =>
-          new Response("<h1>Plan</h1>", {
-            status: 200,
-            headers: { "content-type": "text/html" },
-          }),
+        .mockImplementation(
+          async () =>
+            new Response("<h1>Plan</h1>", {
+              status: 200,
+              headers: { "content-type": "text/html" },
+            }),
         ),
     );
 
@@ -2540,7 +2683,11 @@ describe("TaskPage", () => {
     const fetchMock = routedFetch([
       [
         (url) => url.includes("/timeline"),
-        () => ({ ok: true, status: 200, json: () => Promise.resolve(timeline) }),
+        () => ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(timeline),
+        }),
       ],
       [
         (url) => url.includes(encodeURIComponent(nextPath)),
@@ -2604,7 +2751,11 @@ describe("TaskPage", () => {
     const fetchMock = routedFetch([
       [
         (url) => url.includes("/timeline"),
-        () => ({ ok: true, status: 200, json: () => Promise.resolve(timeline) }),
+        () => ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(timeline),
+        }),
       ],
       [
         (url) => url.includes("/docs?"),
@@ -2667,7 +2818,11 @@ describe("TaskPage", () => {
     const fetchMock = routedFetch([
       [
         (url) => url.includes("/timeline"),
-        () => ({ ok: true, status: 200, json: () => Promise.resolve(timeline) }),
+        () => ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(timeline),
+        }),
       ],
     ]);
     vi.stubGlobal("fetch", fetchMock);
@@ -2702,6 +2857,156 @@ describe("TaskPage", () => {
     renderTaskPage("no-such-task", makeQueryClient());
 
     expect(await screen.findByText("Task not found.")).toBeInTheDocument();
+  });
+
+  test.each([false, true])(
+    "a timeline that fails to load says so and can be retried (phone: %s)",
+    async (onPhone) => {
+      phone = onPhone;
+      let broken = true;
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockImplementation(() =>
+            Promise.resolve(
+              broken
+                ? new Response("boom", { status: 500 })
+                : Response.json(makeTimeline("my-task")),
+            ),
+          ),
+      );
+      renderTaskPage("my-task", makeQueryClient());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Couldn’t load this task.",
+      );
+      broken = false;
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(
+        await screen.findByRole("heading", { name: "My task" }),
+      ).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  test("a moved doc takes its old address's place, there and back", async () => {
+    // As the server does: a doc is only served from where it is.
+    const native = "/store/docs/spec.md";
+    const inRepo = "/repo/docs/spec.md";
+    let doc: Record<string, unknown> = {
+      taskId: "task-abc",
+      path: native,
+      createdAt: "2026-06-01T00:00:00.000Z",
+    };
+    const missed: string[] = [];
+    const reads: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        const { pathname, searchParams } = new URL(url, "http://board.test");
+        if (pathname.endsWith("/docs/move")) {
+          const { path, to } = JSON.parse(String(init!.body)) as {
+            path: string;
+            to: string;
+          };
+          if (path !== doc.path)
+            return Promise.resolve(new Response("", { status: 409 }));
+          doc =
+            to === "repo"
+              ? {
+                  ...doc,
+                  path: inRepo,
+                  promoted: {
+                    repoPath: "docs/spec.md",
+                    pointerPath: `${native}.eqnx-pointer.json`,
+                    missing: false,
+                  },
+                }
+              : { ...doc, path: native, promoted: undefined };
+          return Promise.resolve(Response.json(doc));
+        }
+        if (pathname.endsWith("/docs")) {
+          const path = searchParams.get("path")!;
+          reads.push(path);
+          if (path !== doc.path) {
+            missed.push(path);
+            return Promise.resolve(
+              new Response("", { status: path === inRepo ? 400 : 404 }),
+            );
+          }
+          return Promise.resolve(
+            new Response("<h1>Specification</h1>", {
+              headers: { "content-type": "text/html" },
+            }),
+          );
+        }
+        const timeline = makeTimeline("my-task");
+        return Promise.resolve(
+          Response.json({
+            ...timeline,
+            task: { ...timeline.task, projectRoot: "/repo" },
+            items: [
+              {
+                type: "doc",
+                createdAt: "2026-06-01T00:00:00.000Z",
+                doc,
+                sizeBytes: 12,
+              },
+            ],
+          }),
+        );
+      }),
+    );
+    const client = makeQueryClient();
+    const router = createMemoryRouter(
+      [
+        { path: "/task/:id", element: <TaskPage /> },
+        { path: "/task/:id/docs/*", element: <TaskPage /> },
+      ],
+      {
+        initialEntries: [
+          "/task/my-task",
+          `/task/my-task/docs/${encodeURIComponent(native)}`,
+        ],
+      },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const move = async (label: string, path: string) => {
+      await screen.findByRole("heading", { name: "Specification" });
+      await userEvent.click(
+        screen.getByRole("button", { name: "Document actions" }),
+      );
+      await userEvent.click(await screen.findByRole("button", { name: label }));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(
+          `/task/my-task/docs/${encodeURIComponent(path)}`,
+        ),
+      );
+      await waitFor(() => expect(reads.at(-1)).toBe(path));
+      expect(
+        await screen.findByRole("heading", { name: "Specification" }),
+      ).toBeVisible();
+    };
+
+    await move("Move to repository", inRepo);
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .some(({ queryKey }) => queryKey.at(-1) === native),
+      ).toBe(false),
+    );
+    await move("Move to task storage", native);
+    expect(missed).toEqual([]);
+
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/task/my-task");
   });
 
   test("archive button fires POST to archive endpoint and refetches", async () => {
@@ -2776,7 +3081,8 @@ test("TaskTimelineView marks a promoted doc as living in the repo", () => {
           createdAt: "2026-05-29T00:03:00.000Z",
           promoted: {
             repoPath: "docs/plan.md",
-            pointerPath: "/trace/tasks/usable-v1/docs/plan.md.eqnx-pointer.json",
+            pointerPath:
+              "/trace/tasks/usable-v1/docs/plan.md.eqnx-pointer.json",
             missing: false,
           },
         },
@@ -2791,7 +3097,8 @@ test("TaskTimelineView marks a promoted doc as living in the repo", () => {
           createdAt: "2026-05-29T00:04:00.000Z",
           promoted: {
             repoPath: "docs/gone.md",
-            pointerPath: "/trace/tasks/usable-v1/docs/gone.md.eqnx-pointer.json",
+            pointerPath:
+              "/trace/tasks/usable-v1/docs/gone.md.eqnx-pointer.json",
             missing: true,
           },
         },
@@ -2806,7 +3113,8 @@ test("TaskTimelineView marks a promoted doc as living in the repo", () => {
           createdAt: "2026-05-29T00:05:00.000Z",
           promoted: {
             repoPath: "docs/notes.md",
-            pointerPath: "/trace/tasks/usable-v1/docs/notes.md.eqnx-pointer.json",
+            pointerPath:
+              "/trace/tasks/usable-v1/docs/notes.md.eqnx-pointer.json",
             missing: false,
             otherCheckout: "/work/trace-v2/.worktrees/other",
           },
@@ -2830,7 +3138,9 @@ test("TaskTimelineView marks a promoted doc as living in the repo", () => {
     </MemoryRouter>,
   );
 
-  expect(html).toContain('title="Stored in the project repository at docs/plan.md"');
+  expect(html).toContain(
+    'title="Stored in the project repository at docs/plan.md"',
+  );
   expect(html).toContain(">Repository file<");
   expect(html).toContain(">Not on this machine<");
   expect(html).toContain(

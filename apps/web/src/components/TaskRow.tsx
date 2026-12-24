@@ -163,7 +163,8 @@ function DesktopTaskRow({
   >("idle");
   const archiveExitTimer = useRef<number | null>(null);
   const archiveCommitTimer = useRef<number | null>(null);
-  const pendingUnarchive = useRef<(() => void) | null>(null);
+  // Sends the change the row is still showing, before its time is up.
+  const pendingCommit = useRef<(() => void) | null>(null);
   const untitled = isUntitled(task.title);
   // What to do next says more than what the task is, once there is one.
   const subtitle = task.nextStep?.trim() || task.description;
@@ -204,15 +205,12 @@ function DesktopTaskRow({
   );
 
   useEffect(() => {
+    // Leaving cuts the wait short, not the change.
+    const commitNow = () => pendingCommit.current?.();
+    window.addEventListener("pagehide", commitNow);
     return () => {
-      if (archiveExitTimer.current !== null) {
-        window.clearTimeout(archiveExitTimer.current);
-      }
-      if (archiveCommitTimer.current !== null) {
-        window.clearTimeout(archiveCommitTimer.current);
-      }
-      // Leaving the page cuts the collapse short, not the unarchive.
-      pendingUnarchive.current?.();
+      window.removeEventListener("pagehide", commitNow);
+      commitNow();
     };
   }, []);
 
@@ -231,7 +229,7 @@ function DesktopTaskRow({
     // Already sent: the refetch is about to take the row away.
     if (archiveCommitTimer.current === null) return;
     clearArchiveTimers();
-    pendingUnarchive.current = null;
+    pendingCommit.current = null;
     setArchivePhase("idle");
   }
 
@@ -248,6 +246,19 @@ function DesktopTaskRow({
     void Promise.resolve(action(task)).catch(() => {});
   }
 
+  function commitAfter(
+    ms: number,
+    action: (task: TaskSummary) => void | Promise<void>,
+  ) {
+    const commit = () => {
+      clearArchiveTimers();
+      pendingCommit.current = null;
+      void Promise.resolve(action(task)).catch(() => setArchivePhase("idle"));
+    };
+    pendingCommit.current = commit;
+    archiveCommitTimer.current = window.setTimeout(commit, ms);
+  }
+
   function handleArchiveClick() {
     if (archivePhase !== "idle") {
       cancelPendingArchive();
@@ -260,12 +271,7 @@ function DesktopTaskRow({
       archiveExitTimer.current = null;
       setArchivePhase("removing");
     }, ARCHIVE_SUCCESS_HOLD_MS);
-    archiveCommitTimer.current = window.setTimeout(() => {
-      archiveCommitTimer.current = null;
-      void Promise.resolve(onArchive(task)).catch(() =>
-        setArchivePhase("idle"),
-      );
-    }, ARCHIVE_SETTLE_MS);
+    commitAfter(ARCHIVE_SETTLE_MS, onArchive);
   }
 
   /** Leaves like an archived row does, without the wait: there is less to regret. */
@@ -282,15 +288,7 @@ function DesktopTaskRow({
       return;
     }
     setArchivePhase("removing");
-    const commit = () => {
-      archiveCommitTimer.current = null;
-      pendingUnarchive.current = null;
-      void Promise.resolve(onUnarchive(task)).catch(() =>
-        setArchivePhase("idle"),
-      );
-    };
-    pendingUnarchive.current = commit;
-    archiveCommitTimer.current = window.setTimeout(commit, exitMs);
+    commitAfter(exitMs, onUnarchive);
   }
 
   return (
