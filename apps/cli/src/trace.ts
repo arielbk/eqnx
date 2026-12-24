@@ -3,7 +3,10 @@ import { buildTraceCittyRoot, runCittyDispatch } from "./trace-citty.ts";
 import { readFileSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { requestAutomaticSync } from "./commands/sync.ts";
+import {
+  pullQuietly,
+  requestAutomaticSync,
+} from "./commands/sync.ts";
 import { runAuthCommand } from "./commands/auth.ts";
 import { runSyncCommand } from "./commands/sync.ts";
 import { boardOperation } from "./commands/board-operations.ts";
@@ -36,7 +39,30 @@ export type TraceCliOptions = {
    * so every command keeps its deterministic, non-interactive behavior.
    */
   createPrompt?: () => SetupPrompt;
+  /** Reaches the sync server; the global fetch unless a test replaces it. */
+  fetch?: typeof globalThis.fetch;
 };
+
+/** How recent a pull still counts, for commands that run in quick succession. */
+const RECENT_PULL_MS = 60_000;
+
+/**
+ * Commands an agent reads its tasks through, which first take in what changed
+ * elsewhere. Null for every other command.
+ */
+function pullsFirst(argv: string[]): { unlessWithinMs?: number } | null {
+  switch (`${argv[0]} ${argv[1]}`) {
+    case "hook session-start":
+    case "skill re-enter":
+      return {};
+    // Usually just after a session start, or followed by a re-entry.
+    case "skill work-on-task":
+    case "task list":
+      return { unlessWithinMs: RECENT_PULL_MS };
+    default:
+      return null;
+  }
+}
 
 /**
  * Bare `eqnx setup` is the only interactive invocation. Any selector or action
@@ -170,7 +196,19 @@ export async function runTraceCliAsync(
     return interactiveSetupOperation({ env, cwd, stdin }, createPrompt());
   }
 
+  const pull = pullsFirst(argv);
+  if (pull) await pullQuietly(env, { ...pull, fetch: options.fetch });
+
   const inner = runTraceCli(argv, env, cwd, stdin);
+
+  // The end of a turn sends what the turn changed; a turn sent back to work is
+  // not over. A session's start sends what an agent without such a hook left.
+  if (
+    command === "hook" &&
+    (argv[1] === "session-start" || (argv[1] === "stop" && !inner.stdout))
+  ) {
+    requestAutomaticSync(env, { reason: "turn-end" });
+  }
 
   // Automated hooks and setup/update stay silent — they either address the
   // staleness or must not pollute their output with unrelated warnings.
@@ -186,7 +224,7 @@ function failure(stderr: string, exitCode = 2): CommandResult {
 }
 
 const COMPACT_USAGE =
-  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx pair [<code>|--open] | eqnx connection <install|status|restart|uninstall|run|pair [<code>|--open]|browsers|revoke <id>|reset> | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx key show | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
+  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx pair [<code>|--open] | eqnx connection <install|status|restart|uninstall|run|pair [<code>|--open]|browsers|revoke <id>|reset> | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
 
 function usage(): CommandResult {
   return failure(COMPACT_USAGE);
@@ -235,7 +273,7 @@ function humanHelp(version: string, colorsEnabled: boolean): CommandResult {
       row("eqnx whoami", "Show the signed-in account") +
       `\n${style.heading("More")}\n` +
       row("task, session, state", "Work and session history") +
-      row("config, key, project", "Local configuration") +
+      row("config, project", "Local configuration") +
       row("skill, hook", "Agent integration commands") +
       `\nRun ${style.command("eqnx <command> --help")} for command details.\n\n` +
       `${style.heading("Options")}\n` +
@@ -292,9 +330,13 @@ if (isDirectRun) {
     traceCliOptionsFor(process),
   )
     .then((result) => {
-      process.stdout.write(result.stdout);
-      process.stderr.write(result.stderr);
       process.exitCode = result.exitCode;
+      process.stderr.write(result.stderr);
+      process.stdout.write(result.stdout, () => {
+        // An abandoned request (a name lookup cannot be cancelled) would hold
+        // the process open, and with it the session that is starting.
+        if (pullsFirst(args)) process.exit();
+      });
     })
     .catch((error: unknown) => {
       process.stderr.write(

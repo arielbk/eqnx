@@ -20,6 +20,7 @@ import {
   parseSessionTailLimit,
 } from "./parsers.ts";
 import { formatActiveTask, formatSessionSummary } from "./formatters.ts";
+import { requestAutomaticSync } from "./sync.ts";
 import {
   attempt,
   failure,
@@ -30,7 +31,12 @@ import {
   type Env,
 } from "./seam.ts";
 
-export type CommandContext = { env: Env; cwd: string; stdin: string };
+export type CommandContext = {
+  env: Env;
+  cwd: string;
+  stdin: string;
+  triggerSync?: (env: Env) => void;
+};
 
 export function sessionRegisterOperation(
   rawArgs: string[],
@@ -55,7 +61,7 @@ export function sessionAssignOperation(
   if (!sessionId) return failure("Session id is required");
   if (!taskId) return failure("Task id is required");
 
-  return withStore(ctx.env, (store) => {
+  const result = withStore(ctx.env, (store) => {
     // The plumbing bind: an already-registered session, an explicit task, and
     // no project resolution or footer reconcile. It still samples the Git work
     // context, so `lastWorkedOn` is populated the same way the skill seams
@@ -68,6 +74,8 @@ export function sessionAssignOperation(
     const session = recordSessionWorkContext(store, assigned.id, ctx.cwd);
     return success(formatSessionSummary(session ?? assigned));
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 export function sessionSetParentOperation(
