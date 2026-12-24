@@ -1,6 +1,6 @@
 /* The one black block on the page: this part happens in a terminal. */
 .recall-band {
-  margin-top: 112px;
+  margin-top: 96px;
   background: #000;
   @media (width >= 768px) {
     margin-top: 176px;
@@ -232,5 +232,59 @@
   .recall-phrase:hover {
     border-color: var(--color-subtle);
     color: var(--color-heading);
+  }
+}
+
+/* A phone gets the exchange and nothing around it: the words, then the answer. */
+@media (width < 768px) {
+  .recall-inner {
+    padding-block: 72px;
+  }
+  .recall-copy-text,
+  .recall-found .recall-label,
+  .recall-project,
+  .recall-phrases > span {
+    display: none;
+  }
+  .recall-next {
+    gap: 8px;
+    margin-top: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .recall-title {
+    min-height: 0;
+    color: var(--color-secondary);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 22px;
+  }
+  .recall-step {
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* The first word of the answer's own first line. */
+  .recall-step .recall-label {
+    float: left;
+    margin: 0 0.3em 0 0;
+    font-size: 19px;
+    line-height: 29px;
+  }
+  .recall-step .recall-label::after {
+    content: ":";
+  }
+  /* One line that scrolls sideways, off both edges of the screen. */
+  .recall-phrases {
+    flex-wrap: nowrap;
+    margin: 28px calc(-1 * var(--site-gutter)) 0;
+    padding: 4px var(--site-gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .recall-phrase {
+    flex-shrink: 0;
   }
 }

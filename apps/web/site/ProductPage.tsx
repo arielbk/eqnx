@@ -32,7 +32,7 @@ export function ProductPage() {
   );
 }
 
-/** The page's column. The menu, the demo, the prompt and the footer break it. */
+/** The page's width. The menu, the demo, the prompt and the footer break it. */
 function Measure({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-[1440px]">{children}</div>;
 }

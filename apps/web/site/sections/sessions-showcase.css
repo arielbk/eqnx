@@ -18,13 +18,22 @@
   display: flex;
   justify-content: flex-end;
   margin: 40px var(--site-gutter) 0 calc(-1 * var(--bleed));
-  padding: 24px 0 24px calc(var(--site-gutter) + 1px - var(--side) * var(--app-zoom));
+  padding: 24px 0 24px calc(var(--bleed) + var(--site-gutter) + 1px - var(--side) * var(--app-zoom));
 }
 .sessions-panel > .app-piece {
   position: relative;
   padding-inline: var(--side);
 }
 
+/* A phone gets one point: every session is there. */
+@media (width < 768px) {
+  .sessions-showcase {
+    padding-top: 96px;
+  }
+  .sessions-copy .handoff {
+    display: none;
+  }
+}
 @media (width >= 768px) {
   .sessions-panel {
     --app-zoom: 1.1;

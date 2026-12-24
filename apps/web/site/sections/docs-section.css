@@ -1,4 +1,5 @@
 /*
+ * On a phone: copy and list, and a tapped doc opens in a drawer.
  * Stacked: copy, list, then the pane, which still runs off the right edge.
  * From 1025px the list lies over the pane's corner, in the board's proportions.
  */
@@ -143,4 +144,49 @@
   .docs-slot {
     transition: none;
   }
+}
+
+/* The prerendered page has the pane open. */
+@media (width < 768px) {
+  .docs-section {
+    padding-top: 96px;
+  }
+  .docs-slot {
+    display: none;
+  }
+}
+
+.doc-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(5 8 11 / 0.7);
+}
+/* Edge to edge, and short of the top so the page it came from stays in sight. */
+.doc-drawer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  height: 86dvh;
+  border-top: 1px solid var(--color-border-strong);
+  border-radius: 16px 16px 0 0;
+  background: var(--color-bg);
+  outline: none;
+}
+.doc-drawer .doc-drawer-handle {
+  flex-shrink: 0;
+  width: 36px;
+  height: 4px;
+  margin-block: 10px 6px;
+  background: #46525e;
+  opacity: 1;
+}
+.doc-drawer-text {
+  flex: 1;
+  min-height: 0;
+  padding: 20px var(--site-gutter) calc(40px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

@@ -3,36 +3,41 @@
  * page, the app on it, and the agent's terminal over the app's corner.
  */
 .demo-stage {
-  --stage-gutter: 12px;
   position: relative;
-  padding: 0 var(--stage-gutter) 44px;
-  @media (width >= 768px) {
-    padding-bottom: 88px;
-  }
-  /* The band starts part of the way down the app, like a horizon. */
+  padding-bottom: 40px;
+  /* It gets light behind the app, like a horizon before the sun is up. */
   background: linear-gradient(
-    transparent 160px,
-    var(--site-stage) 160px
+    in oklab 180deg,
+    var(--site-bg) 33.33%,
+    var(--site-stage) 66.67%
   );
   @media (width >= 768px) {
-    --stage-gutter: 28px;
+    padding: 0 28px 88px;
   }
 }
+/* Wider than the text on both sides, so the app breaks out of the column. */
 .demo-windows {
   position: relative;
-  max-width: 1720px;
+  max-width: clamp(1240px, 88vw, 1480px);
   margin-inline: auto;
 }
 
 .task-demo {
   position: relative;
-  height: 850px;
-  @media (width >= 768px) {
-    height: 700px;
-  }
   overflow: clip;
   border: 1px solid var(--color-border-strong);
-  border-radius: 12px;
+  /* On a phone it runs off both edges of the screen. */
+  @media (width < 768px) {
+    min-height: 344px;
+    padding-bottom: 72px;
+    border-inline: 0;
+    /* Lets a hint lie over the terminal. */
+    overflow: visible;
+  }
+  @media (width >= 768px) {
+    height: 700px;
+    border-radius: 12px;
+  }
   background: var(--color-bg);
   box-shadow: 0 30px 80px -20px rgb(3 6 9 / 0.7);
   @media (width >= 1200px) {
@@ -61,16 +66,8 @@
   position: absolute;
   top: 0;
 }
-/* Narrower, a pinned sidebar would push Next under the rest of the state, so it
-   lies over the task instead. The prerendered page has it pinned. */
-@media (width < 1400px) {
-  .task-demo .sidebar-slot:not([data-overlay]) {
-    display: none;
-  }
-}
 @media (width < 768px) {
-  .task-demo .sidebar-slot,
-  .demo-sidebar-toggle.top-bar-button {
+  .task-demo .sidebar-slot {
     display: none;
   }
 }
@@ -78,12 +75,24 @@
   height: 150px;
 }
 /* Here the app puts Next under the rest of the state. The panel leaves out what
-   comes between, so that the part a run changes most is in view. */
+   comes between, so that the part a run changes most is in view. A phone gets
+   only what the story needs: the task, Re-enter and Next. */
 @media (width < 900px) {
   .task-demo-fade {
     height: 48px;
   }
   .task-demo [data-testid="state-card"] .left-off-prose ~ div {
+    display: none;
+  }
+}
+@media (width < 768px) {
+  .task-demo .demo-task {
+    padding-top: 20px;
+  }
+  .task-demo .top-bar,
+  .task-demo-fade,
+  .task-demo [data-testid="task-description"],
+  .task-demo [data-testid="state-card"] > :first-child:not(:last-child) {
     display: none;
   }
 }
@@ -138,6 +147,13 @@
 }
 .terminal-text {
   padding: 16px 18px 20px;
+  /* Room for the longest run, so the page below stays put. */
+  @media (width < 768px) {
+    min-height: 184px;
+  }
+  @media (width < 380px) {
+    min-height: 224px;
+  }
 }
 .terminal-prompt {
   display: grid;
@@ -180,6 +196,14 @@
   .terminal {
     font-size: 13px;
     line-height: 22px;
+  }
+}
+/* High enough to be in the first screen of a laptop, and past the app's edge. */
+@media (width >= 1200px) {
+  .terminal-place {
+    top: 384px;
+    right: calc(-1 * clamp(12px, (100vw - 1240px) * 0.21, 56px));
+    bottom: auto;
   }
 }
 

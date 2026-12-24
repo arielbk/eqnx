@@ -25,8 +25,9 @@
   @media (width >= 768px) {
     --site-gutter: 40px;
   }
+  /* The text keeps to a column of 1082px inside the 1440px page. */
   @media (width >= 1200px) {
-    --site-gutter: 80px;
+    --site-gutter: max(80px, (min(100vw, 1440px) - 1082px) / 2);
   }
 }
 

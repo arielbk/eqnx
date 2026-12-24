@@ -117,6 +117,17 @@
   }
 }
 
+/* Over the heading, where the space is: under it is the terminal. */
+@media (width >= 1200px) {
+  .beacon[data-spot="next"] .beacon-card {
+    top: auto;
+    bottom: 10px;
+  }
+  .beacon[data-spot="next"] .beacon-card::before {
+    inset: auto 0 -14px;
+  }
+}
+
 /* On the terminal's title bar, its card above the window. */
 .beacon[data-spot="terminal"] {
   top: 18px;

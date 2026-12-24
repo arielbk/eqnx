@@ -47,10 +47,10 @@ export function TaskDemo() {
     panel,
     shown,
   );
-  // As in the app: beside the task where there is room, else a card over it that
-  // starts closed.
+  // As in the app: beside the task where there is room, else a card over it. It
+  // starts closed, so the task is all there is to look at.
   const overlay = useMedia("(width < 1400px)");
-  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
   const [overlayOpen, setOverlayOpen] = useState(false);
   if (overlayOpen && !overlay) setOverlayOpen(false);
   const sidebarOpen = overlay ? overlayOpen : pinnedOpen;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Drawer } from "vaul";
 import { DocViewer } from "../../src/components/DocViewer.tsx";
 import { LatestDocs } from "../../src/components/LatestDocs.tsx";
 import "../../src/components/panels.css";
@@ -17,13 +18,21 @@ export function DocsSection() {
   const [inRepo, setInRepo] = useState<readonly string[]>([]);
   const pane = usePanel(open, "");
   const compact = useMedia("(width < 640px)");
+  // On a phone the doc opens over the page, so the page is not a whole document
+  // longer for one example.
+  const phone = useMedia("(width < 768px)");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  if (drawerOpen && !phone) setDrawerOpen(false);
   const section = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const keepCheckboxFocus = useCheckboxFocus(paneRef);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const keepDrawerCheckboxFocus = useCheckboxFocus(drawerRef);
 
   function openDoc(next: string) {
     setPath(next);
-    setOpen(true);
+    if (phone) setDrawerOpen(true);
+    else setOpen(true);
   }
 
   function closeDoc() {
@@ -39,10 +48,34 @@ export function DocsSection() {
     setOpen(false);
     // As in the app, focus goes back to the doc's row.
     if (!paneRef.current?.contains(document.activeElement)) return;
+    focusRow();
+  }
+
+  function focusRow() {
     [...section.current!.querySelectorAll<HTMLElement>("[data-doc-path]")]
       .find((row) => row.dataset.docPath === path)
       ?.focus({ preventScroll: true });
   }
+
+  const viewer = {
+    taskRef: timeline.task.slug,
+    docPath: path,
+    knownDocPaths: paths,
+    split: true,
+    compact,
+    canMoveToRepo: true,
+    promoted: inRepo.includes(path)
+      ? { repoPath: `docs/${path.split("/").pop()}`, missing: false }
+      : undefined,
+    onMoved: () =>
+      setInRepo((moved) =>
+        moved.includes(path)
+          ? moved.filter((other) => other !== path)
+          : [...moved, path],
+      ),
+    onNavigateDocRoute: (route: string) =>
+      openDoc(decodeURIComponent(route.split("/").pop()!)),
+  };
 
   return (
     <section
@@ -57,21 +90,26 @@ export function DocsSection() {
           you left it.
         </h2>
         <p className={BODY}>
-          Specs, plans and handoffs live with the task, whichever agent wrote
-          them. Open one and read it right there.
+          <span className="md:hidden">
+            Specs, plans and handoffs live with the task. Tap one to read it.
+          </span>
+          <span className="hidden md:inline">
+            Specs, plans and handoffs live with the task, whichever agent wrote
+            them. Open one and read it right there.
+          </span>
         </p>
       </div>
       <div className="docs-list flex items-center rounded-[12px] border border-[#35404b] bg-bg shadow-[0_24px_60px_#05080bcc]">
         <div className="app-piece w-full px-5 pt-8 pb-6 min-[640px]:px-7">
           <LatestDocs
             timeline={timeline}
-            selectedPath={open ? path : null}
+            selectedPath={(phone ? drawerOpen : open) ? path : null}
             onOpenDoc={(_, next) => openDoc(next)}
           />
         </div>
       </div>
       <div className="docs-slot">
-        {pane.mounted && (
+        {pane.mounted && !phone && (
           <div
             ref={paneRef}
             data-side="right"
@@ -85,32 +123,9 @@ export function DocsSection() {
               <div className="app-piece docs-text pt-8 pb-8">
                 <DocViewer
                   key={path}
-                  taskRef={timeline.task.slug}
-                  docPath={path}
-                  knownDocPaths={paths}
-                  split
-                  compact={compact}
+                  {...viewer}
                   takesFocus={false}
                   closing={pane.closing}
-                  canMoveToRepo
-                  promoted={
-                    inRepo.includes(path)
-                      ? {
-                          repoPath: `docs/${path.split("/").pop()}`,
-                          missing: false,
-                        }
-                      : undefined
-                  }
-                  onMoved={() =>
-                    setInRepo((moved) =>
-                      moved.includes(path)
-                        ? moved.filter((other) => other !== path)
-                        : [...moved, path],
-                    )
-                  }
-                  onNavigateDocRoute={(route) =>
-                    openDoc(decodeURIComponent(route.split("/").pop()!))
-                  }
                   onClose={closeDoc}
                 />
               </div>
@@ -119,6 +134,35 @@ export function DocsSection() {
           </div>
         )}
       </div>
+      <Drawer.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="doc-drawer-overlay" />
+          <Drawer.Content
+            className="doc-drawer"
+            aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              focusRow();
+            }}
+          >
+            <Drawer.Handle className="doc-drawer-handle" />
+            <Drawer.Title className="sr-only">
+              {path.split("/").pop()}
+            </Drawer.Title>
+            <div
+              ref={drawerRef}
+              className="doc-drawer-text app-piece wrap-anywhere"
+              onClickCapture={keepDrawerCheckboxFocus}
+            >
+              <DocViewer
+                key={path}
+                {...viewer}
+                onClose={() => setDrawerOpen(false)}
+              />
+            </div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
     </section>
   );
 }
@@ -138,7 +182,8 @@ function useCheckboxFocus(pane: { current: HTMLElement | null }) {
       return;
     const again = `[data-checkbox-index="${box.dataset.checkboxIndex}"]`;
     const observer = new MutationObserver(() => {
-      if (document.activeElement !== document.body) return;
+      // Lost focus lands on the body, or on the drawer when one holds it.
+      if (!document.activeElement?.contains(pane.current)) return;
       pane.current
         ?.querySelector<HTMLElement>(again)
         ?.focus({ preventScroll: true });

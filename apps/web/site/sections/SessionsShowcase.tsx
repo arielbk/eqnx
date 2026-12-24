@@ -40,7 +40,9 @@ export function SessionsShowcase() {
   return (
     <section className="sessions-showcase">
       <div className="sessions-copy flex flex-col gap-4">
-        <h2 className={HEADING}>Start in one agent, finish in another.</h2>
+        <h2 className={HEADING}>Start in one agent,{" "}
+          <br className="md:hidden" />
+          finish in another.</h2>
         <p className={BODY}>
           Every session is recorded on the task, so the next one knows what the
           last one did.
