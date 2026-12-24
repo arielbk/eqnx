@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Keep other tools' Claude Code hooks when you run `eqnx setup` or `eqnx update`.
+  Hooks on `SessionStart`, `SubagentStop` and `Stop` that EQNX did not install
+  used to be deleted. `eqnx setup --remove` now leaves them in place too.
+
 ## @eqnx/cli 0.26.0
 
 - `eqnx task list` now shows only the current project's open tasks. Use
