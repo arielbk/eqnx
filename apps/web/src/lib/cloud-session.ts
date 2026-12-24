@@ -37,6 +37,7 @@ type SessionMessage = { type: "signed-out" } | { type: "account"; id: string };
 
 const CHANNEL = "eqnx.cloud-session";
 const LAST_TASK_PREFIX = "eqnx.lastTask:cloud:";
+const ACCOUNT_HEADER = "x-eqnx-account";
 const REQUEST_TIMEOUT_MS = 20_000;
 const REFRESH_INTERVAL_MS = 30_000;
 
@@ -83,9 +84,10 @@ export class CloudTraceSource implements TraceDataSource {
 
   /**
    * The session cookie is shared by every tab, so another tab can switch
-   * accounts underneath this one. Each request therefore travels with an
-   * identity check, and its answer is dropped unless both are this account's.
-   * A write waits for the check, because it can't be taken back.
+   * accounts underneath this one. The server names the account each answer
+   * belongs to, and one for anybody else is dropped. Where it names nobody, as
+   * when refusing, the session is asked instead. A write asks first, because it
+   * can't be taken back.
    */
   async request(path: string, init?: RequestInit): Promise<Response> {
     const capability = requiredCapability(path);
@@ -98,15 +100,14 @@ export class CloudTraceSource implements TraceDataSource {
 
     if ((init?.method ?? "GET") !== "GET") {
       this.#assertMine(await this.#session.check());
-      const response = await send();
-      this.#assertOpen();
-      return response;
     }
-    const [response, identity] = await Promise.all([
-      send(),
-      this.#session.check(),
-    ]);
-    this.#assertMine(identity);
+    const response = await send();
+    this.#assertOpen();
+    const owner = response.headers.get(ACCOUNT_HEADER);
+    if (owner === this.#accountId) return response;
+    this.#assertMine(await this.#session.check());
+    // The session is this account's again, but the answer still isn't.
+    if (owner) throw new AccountChangedError();
     return response;
   }
 
