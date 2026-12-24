@@ -251,8 +251,8 @@ eqnx config set auto-sync false
 
 If a doc changed in two places at once, your local file is left alone and the
 cloud version is saved beside it, for example as
-`spec.eqnx-cloud-conflict.md`. Your agent is told about it at the start of a
-session. Combine the two, then delete the conflict file: the doc starts syncing
+`spec.eqnx-cloud-conflict.md`. Your agent is told about it when it picks up the
+task. Combine the two, then delete the conflict file: the doc starts syncing
 again with your version on top. If the doc was removed elsewhere while you were
 editing it, the conflict file says so instead.
 

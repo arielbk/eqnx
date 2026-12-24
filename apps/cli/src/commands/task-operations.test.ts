@@ -277,7 +277,7 @@ test("task archive and unarchive round-trip, syncing each change", () => {
   withTempContext((base) => {
     const triggerSync = vi.fn();
     const ctx = { ...base, triggerSync };
-    const slug = taskCreateOperation(["Finished work"], ctx).stdout.trim();
+    const slug = taskCreateOperation(["Finished work"], base).stdout.trim();
 
     const archived = taskArchiveOperation([slug], ctx);
     expect(archived).toMatchObject({ exitCode: 0, stderr: "" });
@@ -342,7 +342,7 @@ test("task archive and unarchive reject bad input without changing anything", ()
   withTempContext((base) => {
     const triggerSync = vi.fn();
     const ctx = { ...base, triggerSync };
-    const slug = taskCreateOperation(["Open work"], ctx).stdout.trim();
+    const slug = taskCreateOperation(["Open work"], base).stdout.trim();
 
     for (const operation of [taskArchiveOperation, taskUnarchiveOperation]) {
       expect(operation([], ctx).exitCode).toBe(2);

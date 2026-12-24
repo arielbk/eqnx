@@ -17,9 +17,17 @@ import {
  * cleared by the next one accepted. */
 type StoredDoc = SyncDoc & { seq: number; conflictedAt: string | null };
 
-function sent({ seq: _seq, conflictedAt: _at, ...doc }: StoredDoc): SyncDoc {
-  return doc;
+/** `value` without the fields only the server keeps or reads. */
+function without<T extends object, K extends keyof T>(
+  value: T,
+  ...keys: K[]
+): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
 }
+
+const sent = (doc: StoredDoc): SyncDoc => without(doc, "seq", "conflictedAt");
 
 /**
  * Test-only. Not reachable from `trace.ts`, so it is never bundled.
@@ -175,7 +183,7 @@ export class FakeSyncServer {
       const newer = <T extends { seq: number }>(rows: Iterable<T>) =>
         [...rows]
           .filter((row) => row.seq > since)
-          .map(({ seq: _seq, ...row }) => row);
+          .map((row) => without(row, "seq"));
       return Response.json({
         tasks: newer(this.#tasks.values()),
         sessions: newer(this.#sessions.values()),
@@ -223,7 +231,7 @@ export class FakeSyncServer {
     let accepted = 0;
     for (const row of payload.tasks) {
       const stored = this.#tasks.get(row.id);
-      const { seq: _seq, ...before } = stored ?? { ...row, seq: 0 };
+      const before = stored ? without(stored, "seq") : row;
       const merged = mergeSyncTaskRows(before, row);
       if (stored && JSON.stringify(merged) === JSON.stringify(before)) continue;
       this.#tasks.set(row.id, { ...merged, seq: (this.#seq += 1) });
@@ -281,7 +289,7 @@ export class FakeSyncServer {
     if (current && !onTop) {
       return { taskId, path, status: "conflict", current: sent(current) };
     }
-    const { baseRevision: _base, ...doc } = write;
+    const doc = without(write, "baseRevision");
     // A base naming a doc this server never had starts it at revision 1.
     const revision = (current?.revision ?? 0) + 1;
     const now = new Date().toISOString();
