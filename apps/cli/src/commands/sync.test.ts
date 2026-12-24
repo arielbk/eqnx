@@ -324,7 +324,7 @@ test("a legacy store cannot push its history into an unproven empty account", as
     : Response.json({}));
   const result = await runSyncCommand(env, { fetch });
   expect(result.exitCode).toBe(1);
-  expect(result.stderr).toContain("no record of which account");
+  expect(result.stderr).toContain("Run eqnx login in a terminal to confirm");
   expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
   expect(readSyncIdentity(resolveDatabasePath(env))).toBeNull();
 });

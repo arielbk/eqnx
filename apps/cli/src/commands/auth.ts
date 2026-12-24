@@ -2,7 +2,7 @@ import {
   ACCOUNT_CONFLICT_GUIDANCE,
   assertStoreAccount,
   commitAccountCredentials,
-  hasUnknownSyncHistory,
+  ownershipQuestion,
   resolveSyncAccount,
 } from "../account-binding.ts";
 import { createInterface } from "node:readline/promises";
@@ -93,15 +93,16 @@ async function login(
   const accessToken = await pollForAccessToken(serverUrl, fetch, sleep, device);
   const account = await resolveSyncAccount(serverUrl, fetch, accessToken);
   assertStoreAccount(env, serverUrl, account);
-  if (hasUnknownSyncHistory(env)) {
-    const answer = await ask(
-      `The tasks on this machine were synced before, and there is no record of the account they belong to. Sync them to ${account.identity ?? account.accountId}? Type yes to continue: `,
-    );
+  const question = ownershipQuestion(env, serverUrl, account);
+  if (question) {
+    const answer = await ask(`${question} Type yes to continue: `);
     if (answer.trim().toLowerCase() !== "yes") {
       throw new Error(`Not signed in. ${ACCOUNT_CONFLICT_GUIDANCE}`);
     }
   }
-  commitAccountCredentials(env, serverUrl, account, accessToken);
+  commitAccountCredentials(env, serverUrl, account, accessToken, {
+    confirmed: question !== null,
+  });
   try {
     updateSyncStatusFile(resolveDatabasePath(env), {
       loggedIn: true,

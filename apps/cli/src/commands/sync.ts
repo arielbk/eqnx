@@ -7,9 +7,9 @@ import {
 } from "../auth-service.ts";
 import {
   assertStoreAccount,
-  hasUnknownSyncHistory,
+  ownershipQuestion,
   resolveSyncAccount,
-  UNKNOWN_ACCOUNT_MESSAGE,
+  UNCONFIRMED_ACCOUNT_MESSAGE,
 } from "../account-binding.ts";
 import {
   beginSyncRun,
@@ -378,7 +378,9 @@ async function exchange(
     const account = await resolveSyncAccount(serverUrl, fetch, token);
     assertStoreAccount(env, serverUrl, account);
     if (!bound) {
-      if (hasUnknownSyncHistory(env)) throw new Error(UNKNOWN_ACCOUNT_MESSAGE);
+      if (ownershipQuestion(env, serverUrl, account)) {
+        throw new Error(UNCONFIRMED_ACCOUNT_MESSAGE);
+      }
       writeSyncIdentity(databasePath, { serverUrl, ...account });
     }
   }

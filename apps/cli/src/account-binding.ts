@@ -51,26 +51,47 @@ export async function resolveSyncAccount(
   return { accountId, ...(identity ? { identity } : {}) };
 }
 
-/**
- * Refuse an account other than the one this store's work came from. The same
- * account on another server passes: the service moving to a new address is not
- * a different person, though a new server may have issued a new id.
- */
+/** Refuse an account other than the one this store already syncs with. */
 export function assertStoreAccount(
   env: Env,
   serverUrl: string,
   account: SyncAccount,
 ): void {
   const bound = readSyncIdentity(resolveDatabasePath(env));
-  if (!bound || isSameSyncAccount(bound, { serverUrl, ...account })) return;
-  const movedServer =
-    bound.serverUrl !== serverUrl &&
-    (bound.accountId === account.accountId ||
-      (bound.identity !== undefined && bound.identity === account.identity));
-  if (movedServer) return;
+  if (
+    !bound ||
+    bound.serverUrl !== serverUrl ||
+    isSameSyncAccount(bound, { serverUrl, ...account })
+  ) {
+    return;
+  }
   throw new Error(
     `This machine already holds work synced from ${bound.identity ?? bound.accountId}. ${ACCOUNT_CONFLICT_GUIDANCE}`,
   );
+}
+
+/**
+ * What to ask before this store's work may go to `account`, or null when the
+ * record already says it is that account's. A server at a new address may have
+ * issued new ids; only the exact id counts as the same account, because a name
+ * or email can be reused by someone else.
+ */
+export function ownershipQuestion(
+  env: Env,
+  serverUrl: string,
+  account: SyncAccount,
+): string | null {
+  const name = account.identity ?? account.accountId;
+  const bound = readSyncIdentity(resolveDatabasePath(env));
+  if (!bound) {
+    return hasSyncHistory(env)
+      ? `The tasks on this machine were synced before, and there is no record of the account they belong to. Sync them to ${name}?`
+      : null;
+  }
+  if (bound.serverUrl === serverUrl || bound.accountId === account.accountId) {
+    return null;
+  }
+  return `The tasks on this machine were synced as ${bound.identity ?? bound.accountId} on ${bound.serverUrl}. This is a different server, and it does not recognise that account. Sync them to ${name}?`;
 }
 
 /** Commit with no await points. Failure rolls back already-written files; a
@@ -80,8 +101,12 @@ export function commitAccountCredentials(
   serverUrl: string,
   account: SyncAccount,
   accessToken: string,
+  { confirmed = false }: { confirmed?: boolean } = {},
 ): void {
   assertStoreAccount(env, serverUrl, account);
+  if (!confirmed && ownershipQuestion(env, serverUrl, account)) {
+    throw new Error(UNCONFIRMED_ACCOUNT_MESSAGE);
+  }
   const databasePath = resolveDatabasePath(env);
   const bound = readSyncIdentity(databasePath);
   if (!bound || bound.serverUrl !== serverUrl) {
@@ -144,12 +169,8 @@ export function commitAccountCredentials(
   }
 }
 
-/** Whether this store synced before it recorded an account, so nothing on this
- * machine says whose work it holds. */
-export function hasUnknownSyncHistory(env: Env): boolean {
-  const databasePath = resolveDatabasePath(env);
-  if (readSyncIdentity(databasePath)) return false;
-  const store = openTraceStore(databasePath);
+function hasSyncHistory(env: Env): boolean {
+  const store = openTraceStore(resolveDatabasePath(env));
   try {
     return store.syncCursor("rows") !== null;
   } finally {
@@ -157,5 +178,5 @@ export function hasUnknownSyncHistory(env: Env): boolean {
   }
 }
 
-export const UNKNOWN_ACCOUNT_MESSAGE =
-  "This machine holds work that was synced before, and has no record of which account it belongs to. Run eqnx login in a terminal to confirm it is yours.";
+export const UNCONFIRMED_ACCOUNT_MESSAGE =
+  "This machine holds work that was synced before, and nothing here shows that it belongs to this account. Run eqnx login in a terminal to confirm it is yours.";

@@ -542,3 +542,54 @@ test("a server that moved is the same account, and its revisions start over", as
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a moved server that knows another id asks, even when the name matches", async () => {
+  const home = tmp("trace-auth-moved-id-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  try {
+    const { openTraceStore, readSyncIdentity, resolveDatabasePath, writeSyncIdentity } =
+      await import("@trace/core");
+    const databasePath = resolveDatabasePath(env);
+    const recorded = {
+      serverUrl: "http://old.test",
+      accountId: "old-id",
+      identity: "Octocat <octocat@github.com>",
+    };
+    writeSyncIdentity(databasePath, recorded);
+    const store = openTraceStore(databasePath);
+    store.setSyncCursor("documents", "42");
+    store.close();
+    const questions: string[] = [];
+    const login = (answer: string) =>
+      runAuthCommand("login", env, {
+        fetch: (async (input, init) =>
+          String(input).endsWith("/get-session")
+            ? Response.json({
+                user: { id: "new-id", name: "Octocat", email: "octocat@github.com" },
+              })
+            : loginFetch()(input, init)) as typeof globalThis.fetch,
+        sleep: async () => {},
+        openBrowser: () => {},
+        prompt: async (question) => {
+          questions.push(question);
+          return answer;
+        },
+      });
+
+    expect(await login("no")).toMatchObject({ exitCode: 1 });
+    expect(readAuthToken(env)).toBeNull();
+    expect(readSyncIdentity(databasePath)).toMatchObject(recorded);
+    expect(questions[0]).toContain("http://old.test");
+
+    expect(await login("yes")).toMatchObject({ exitCode: 0 });
+    expect(readSyncIdentity(databasePath)).toMatchObject({
+      serverUrl: "http://auth.test",
+      accountId: "new-id",
+    });
+    const after = openTraceStore(databasePath);
+    expect(after.syncCursor("documents")).toBeNull();
+    after.close();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

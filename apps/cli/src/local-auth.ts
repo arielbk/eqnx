@@ -1,9 +1,6 @@
 import {
-  assertStoreAccount,
   commitAccountCredentials,
-  hasUnknownSyncHistory,
   resolveSyncAccount,
-  UNKNOWN_ACCOUNT_MESSAGE,
 } from "./account-binding.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -160,8 +157,6 @@ async function completeLogin(
       () => attempt.cancelled,
     );
     const account = await resolveSyncAccount(serverUrl, fetch, accessToken);
-    assertStoreAccount(env, serverUrl, account);
-    if (hasUnknownSyncHistory(env)) throw new Error(UNKNOWN_ACCOUNT_MESSAGE);
     // Nothing asynchronous from here on, so a cancellation cannot land between
     // the check and the credentials it is meant to stop.
     if (attempt.cancelled) return;

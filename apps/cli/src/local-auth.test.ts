@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   openTraceStore,
   readSyncStatus,
+  writeSyncIdentity,
 } from "@trace/core";
 import { createLocalAuthService } from "./local-auth.ts";
 import { createServeRequestListener } from "./serve.ts";
@@ -485,6 +486,25 @@ function storeWithSyncHistory(): void {
 
 test("a store that synced with an unknown account is left for the terminal to confirm", async () => {
   storeWithSyncHistory();
+  const hosted = hostedAuth();
+  const listener = makeListener(hosted);
+  const started = await startLogin(listener);
+
+  hosted.approve();
+  const attempt = await waitForState(listener, started.attemptId, "failed");
+
+  expect(attempt.error).toContain("eqnx login");
+  expect(existsSync(join(home, ".trace", "auth.json"))).toBe(false);
+});
+
+test("a moved server that knows another id is left for the terminal to confirm", async () => {
+  const databasePath = join(home, ".trace", "trace.sqlite");
+  openTraceStore(databasePath).close();
+  writeSyncIdentity(databasePath, {
+    serverUrl: "https://old.test",
+    accountId: "old-id",
+    identity: "The Octocat <octocat@github.com>",
+  });
   const hosted = hostedAuth();
   const listener = makeListener(hosted);
   const started = await startLogin(listener);
