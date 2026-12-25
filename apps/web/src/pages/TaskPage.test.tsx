@@ -3023,6 +3023,51 @@ describe("TaskPage", () => {
     expect(router.state.location.pathname).toBe("/task/my-task");
   });
 
+  test("an address from before a doc moved opens it where it is, even after a reload", async () => {
+    const native = "/store/docs/spec.md";
+    const inRepo = "/repo/docs/spec.md";
+    const reads: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        const { pathname, searchParams } = new URL(url, "http://board.test");
+        if (pathname.endsWith("/docs")) {
+          reads.push(searchParams.get("path")!);
+          return Promise.resolve(
+            new Response("<h1>Specification</h1>", {
+              headers: { "content-type": "text/html" },
+            }),
+          );
+        }
+        return Promise.resolve(
+          Response.json({
+            ...makeTimeline("my-task"),
+            items: [
+              {
+                type: "doc",
+                createdAt: "2026-06-01T00:00:00.000Z",
+                doc: {
+                  taskId: "task-abc",
+                  path: inRepo,
+                  createdAt: "2026-06-01T00:00:00.000Z",
+                  promoted: {
+                    repoPath: "docs/spec.md",
+                    pointerPath: `${native}.eqnx-pointer.json`,
+                    missing: false,
+                  },
+                },
+                sizeBytes: 12,
+              },
+            ],
+          }),
+        );
+      }),
+    );
+    renderRoutedTaskPage(`/task/my-task/docs/${encodeURIComponent(native)}`);
+    await screen.findByRole("heading", { name: "Specification" });
+    expect(new Set(reads)).toEqual(new Set([inRepo]));
+  });
+
   test("archive button fires POST to archive endpoint and refetches", async () => {
     const timeline = makeTimeline("my-task");
     const archivedTimeline = makeTimeline(

@@ -100,11 +100,13 @@ export function DocViewer({
     (Boolean(promoted) || canMoveToRepo);
   // A copy borrowed from another checkout may be another branch's version, so
   // it is read-only here just like a source with nowhere to write.
-  const canEditDoc = source.capabilities.docEdits && !promoted?.otherCheckout;
+  const canEditDoc =
+    source.capabilities.docEdits &&
+    !promoted?.otherCheckout &&
+    !moveDoc.isPending;
   const name = promoted?.repoPath ?? truncatePath(docPath);
   const raw =
-    query.data !== undefined &&
-    !query.data.contentType.startsWith("text/html");
+    query.data !== undefined && !query.data.contentType.startsWith("text/html");
 
   useEffect(() => {
     if (!closing && takesFocus)
@@ -144,9 +146,7 @@ export function DocViewer({
           canMoveDoc
             ? {
                 pending: moveDoc.isPending,
-                label: promoted
-                  ? "Move to task storage"
-                  : "Move to repository",
+                label: promoted ? "Move to task storage" : "Move to repository",
                 explanation: promoted
                   ? "Git will show a deletion if the file was tracked."
                   : "Moves into the repository’s docs folder and stays linked to this task.",

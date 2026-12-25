@@ -105,10 +105,11 @@ export function TaskPage({
 
   const reveal = useSkeletonReveal(!query.isLoading);
 
-  const source = useTraceDataSource();
   const slug = query.data?.task.slug;
   const movedTo =
-    slug && routeDocPath ? movedDocPath(source, slug, routeDocPath) : undefined;
+    query.data && routeDocPath
+      ? movedDocPath(query.data, routeDocPath)
+      : undefined;
   useEffect(() => {
     if (slug && movedTo) navigate(docRoute(slug, movedTo), { replace: true });
   }, [slug, movedTo, navigate]);

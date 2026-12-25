@@ -602,18 +602,47 @@ export function useArchiveTask() {
   });
 }
 
-/** Where each doc moved on this visit went, for history that still says where it was. */
-const movedDocs = new Map<string, string>();
+/**
+ * Where docs went, for history that still says where they were. Kept as long as
+ * the tab's history is, so a reload doesn't lose it.
+ */
+const MOVED_DOCS = "eqnx.movedDocs";
 
-const movedDocKey = (source: TraceDataSource, ref: string, path: string) =>
-  JSON.stringify([source.key, ref, path]);
+function readMovedDocs(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(MOVED_DOCS) ?? "{}") as Record<
+      string,
+      string
+    >;
+  } catch {
+    return {};
+  }
+}
 
+function rememberMove(ref: string, from: string, to: string): void {
+  const moved = readMovedDocs();
+  moved[`${ref}:${from}`] = to;
+  delete moved[`${ref}:${to}`];
+  try {
+    sessionStorage.setItem(MOVED_DOCS, JSON.stringify(moved));
+  } catch {
+    // Storage is unavailable; only going Back to the old address is lost.
+  }
+}
+
+/** Where the doc at this address is now, if it has moved. */
 export function movedDocPath(
-  source: TraceDataSource,
-  ref: string,
+  { task, items }: TaskTimeline,
   path: string,
 ): string | undefined {
-  return movedDocs.get(movedDocKey(source, ref, path));
+  for (const item of items) {
+    if (item.type !== "doc") continue;
+    if (item.doc.path === path) return undefined;
+    // A doc in the repository leaves a pointer where it was.
+    if (item.doc.promoted?.pointerPath === `${path}.eqnx-pointer.json`)
+      return item.doc.path;
+  }
+  return readMovedDocs()[`${task.slug}:${path}`];
 }
 
 export function useMoveDoc() {
@@ -658,8 +687,7 @@ export function useMoveDoc() {
       const timeline = traceQueryKey(source, "task-timeline", ref);
       const docs = traceQueryKey(source, "doc-contents", ref);
       const oldDoc = [...docs, path];
-      movedDocs.set(movedDocKey(source, ref, path), doc.path);
-      movedDocs.delete(movedDocKey(source, ref, doc.path));
+      rememberMove(ref, path, doc.path);
       qc.setQueryData<TaskTimeline>(
         timeline,
         (current) =>
