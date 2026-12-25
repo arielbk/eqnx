@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type {
+  TaskDoc,
   KeyTransferInspection,
   LoginAttemptView,
   LoginProvider,
@@ -8,7 +9,6 @@ import type {
   SyncStatusResponse,
   TaskSummary,
   TaskTimeline,
-  TraceConnection,
 } from "@trace/core/browser";
 import {
   defaultTraceDataSource,
@@ -26,13 +26,24 @@ export function traceQueryKey(
   return source.key === "same-origin" ? parts : [source.key, ...parts];
 }
 
+/** A task started in a chat has no project until a coding session picks it up. */
+function withProject<T extends { projectId: string; projectSlug: string }>(
+  task: T,
+): T {
+  return {
+    ...task,
+    projectId: task.projectId ?? "",
+    projectSlug: task.projectSlug ?? "",
+  };
+}
+
 export async function fetchTasks(
   source: TraceDataSource = defaultTraceDataSource,
 ): Promise<TaskSummary[]> {
   const res = await source.request("/api/tasks");
   if (!res.ok)
     throw new HttpError(res.status, `GET /api/tasks failed: ${res.status}`);
-  return res.json() as Promise<TaskSummary[]>;
+  return ((await res.json()) as TaskSummary[]).map(withProject);
 }
 
 export async function fetchTaskTimeline(
@@ -45,7 +56,8 @@ export async function fetchTaskTimeline(
       res.status,
       `GET /api/tasks/${id}/timeline failed: ${res.status}`,
     );
-  return res.json() as Promise<TaskTimeline>;
+  const timeline = (await res.json()) as TaskTimeline;
+  return { ...timeline, task: withProject(timeline.task) };
 }
 
 export type DocContents = {
@@ -91,12 +103,6 @@ export function requestServerSync(
   source: TraceDataSource = defaultTraceDataSource,
 ): void {
   void source.request("/api/sync", { method: "POST" }).catch(() => {});
-}
-
-export function fetchTraceConnection(
-  source: TraceDataSource = defaultTraceDataSource,
-): Promise<TraceConnection> {
-  return source.connect();
 }
 
 /**
@@ -349,7 +355,7 @@ const SETTLED_LOGIN_STATES: ReadonlySet<LoginAttemptView["state"]> = new Set([
 
 /**
  * How often the board asks how a login is going. Faster than the board's
- * background {@link LIVE_REFRESH} rhythm because a login is a foreground
+ * background {@link liveRefresh} rhythm because a login is a foreground
  * interaction the user is standing in front of — and it stops entirely as soon
  * as the attempt settles, so it is never a second always-on polling loop.
  */
@@ -437,7 +443,8 @@ export async function postArchive(
 ): Promise<{ id: string; archivedAt: string | null }> {
   const res = await source.request(
     `/api/tasks/${encodeURIComponent(ref)}/archive`,
-    { method: "POST" },
+    // Leaving the page is what sends a list's last archive, so it must outlive it.
+    { method: "POST", keepalive: true },
   );
   if (!res.ok)
     throw new HttpError(
@@ -453,7 +460,7 @@ export async function postUnarchive(
 ): Promise<{ id: string; archivedAt: string | null }> {
   const res = await source.request(
     `/api/tasks/${encodeURIComponent(ref)}/unarchive`,
-    { method: "POST" },
+    { method: "POST", keepalive: true },
   );
   if (!res.ok)
     throw new HttpError(
@@ -535,17 +542,21 @@ export async function postToggleCheckbox(
 // Poll while the tab is visible so writes from other processes (binds, subagent
 // discovery, hooks) land on an open board without a manual reload; never polls a
 // backgrounded tab.
-const LIVE_REFRESH = {
-  refetchInterval: 1000 * 5,
-  refetchIntervalInBackground: false,
-} as const;
+const LOCAL_REFRESH_MS = 1000 * 5;
+
+function liveRefresh(source: TraceDataSource) {
+  return {
+    refetchInterval: source.refreshIntervalMs ?? LOCAL_REFRESH_MS,
+    refetchIntervalInBackground: false,
+  } as const;
+}
 
 export function useTasks() {
   const source = useTraceDataSource();
   return useQuery({
     queryKey: traceQueryKey(source, "tasks"),
     queryFn: () => fetchTasks(source),
-    ...LIVE_REFRESH,
+    ...liveRefresh(source),
   });
 }
 
@@ -554,7 +565,7 @@ export function useSyncStatus() {
   return useQuery({
     queryKey: traceQueryKey(source, "sync-status"),
     queryFn: () => fetchSyncStatus(source),
-    ...LIVE_REFRESH,
+    ...liveRefresh(source),
   });
 }
 
@@ -563,7 +574,7 @@ export function useTaskTimeline(id: string) {
   return useQuery({
     queryKey: traceQueryKey(source, "task-timeline", id),
     queryFn: () => fetchTaskTimeline(id, source),
-    ...LIVE_REFRESH,
+    ...liveRefresh(source),
   });
 }
 
@@ -572,6 +583,8 @@ export function useDocContents(ref: string, docPath: string) {
   return useQuery({
     queryKey: traceQueryKey(source, "doc-contents", ref, docPath),
     queryFn: () => fetchDocContents(ref, docPath, source),
+    // A local doc changes under the reader's own hands; a remote one doesn't.
+    refetchInterval: source.refreshIntervalMs ?? false,
   });
 }
 
@@ -589,9 +602,61 @@ export function useArchiveTask() {
   });
 }
 
+/**
+ * Where docs went, for history that still says where they were. Kept as long as
+ * the tab's history is, so a reload doesn't lose it.
+ */
+const MOVED_DOCS = "eqnx.movedDocs";
+
+function readMovedDocs(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(MOVED_DOCS) ?? "{}") as Record<
+      string,
+      string
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function rememberMove(ref: string, from: string, to: string): void {
+  const moved = readMovedDocs();
+  moved[`${ref}:${from}`] = to;
+  delete moved[`${ref}:${to}`];
+  try {
+    sessionStorage.setItem(MOVED_DOCS, JSON.stringify(moved));
+  } catch {
+    // Storage is unavailable; only going Back to the old address is lost.
+  }
+}
+
+/** Where the doc at this address is now, if it has moved. */
+export function movedDocPath(
+  { task, items }: TaskTimeline,
+  path: string,
+): string | undefined {
+  for (const item of items) {
+    if (item.type !== "doc") continue;
+    if (item.doc.path === path) return undefined;
+    // A doc in the repository leaves a pointer where it was.
+    if (item.doc.promoted?.pointerPath === `${path}.eqnx-pointer.json`)
+      return item.doc.path;
+  }
+  return readMovedDocs()[`${task.slug}:${path}`];
+}
+
 export function useMoveDoc() {
   const qc = useQueryClient();
   const source = useTraceDataSource();
+  // Dropped with the page that shows it; any sooner and it would be read again.
+  const movedFrom = useRef<readonly unknown[] | null>(null);
+  useEffect(
+    () => () => {
+      if (movedFrom.current)
+        qc.removeQueries({ queryKey: movedFrom.current, exact: true });
+    },
+    [qc],
+  );
   return useMutation({
     mutationFn: async ({
       ref,
@@ -614,18 +679,39 @@ export function useMoveDoc() {
         throw new Error(
           (await response.text()) || "Could not move the document",
         );
-      return response.json() as Promise<{ path: string }>;
+      return response.json() as Promise<TaskDoc>;
     },
-    onSuccess: async (_doc, { ref }) => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: traceQueryKey(source, "tasks") }),
-        qc.invalidateQueries({
-          queryKey: traceQueryKey(source, "task-timeline", ref),
-        }),
-        qc.invalidateQueries({
-          queryKey: traceQueryKey(source, "doc-contents", ref),
-        }),
-      ]);
+    // Nothing here is awaited: the page has to leave the old path first, and
+    // that path is never read again, because the server no longer serves it.
+    onSuccess: (doc, { ref, path }) => {
+      const timeline = traceQueryKey(source, "task-timeline", ref);
+      const docs = traceQueryKey(source, "doc-contents", ref);
+      const oldDoc = [...docs, path];
+      rememberMove(ref, path, doc.path);
+      qc.setQueryData<TaskTimeline>(
+        timeline,
+        (current) =>
+          current && {
+            ...current,
+            items: current.items.map((item) =>
+              item.type === "doc" && item.doc.path === path
+                ? { ...item, doc }
+                : item,
+            ),
+          },
+      );
+      // The same words at a new address; stale, so they are still read again.
+      qc.setQueryData([...docs, doc.path], qc.getQueryData(oldDoc), {
+        updatedAt: 1,
+      });
+      movedFrom.current = oldDoc;
+      void qc.invalidateQueries({ queryKey: traceQueryKey(source, "tasks") });
+      void qc.invalidateQueries({ queryKey: timeline });
+      // The state lists the task's docs, so its contents changed too.
+      void qc.invalidateQueries({
+        queryKey: docs,
+        predicate: ({ queryKey }) => queryKey.at(-1) !== path,
+      });
     },
   });
 }
@@ -708,6 +794,53 @@ export function useUnpinTask() {
       void qc.invalidateQueries({
         queryKey: traceQueryKey(source, "task-timeline", ref),
       });
+    },
+  });
+}
+
+export type ConnectedApp = {
+  id: string;
+  name: string;
+  connectedAt: string;
+  lastUsedAt: string | null;
+  scopes: string[];
+};
+
+export function useConnectedApps() {
+  const source = useTraceDataSource();
+  return useQuery({
+    queryKey: traceQueryKey(source, "connected-apps"),
+    queryFn: async () => {
+      const res = await source.request("/api/connected-apps");
+      if (!res.ok)
+        throw new HttpError(
+          res.status,
+          `GET /api/connected-apps failed: ${res.status}`,
+        );
+      return ((await res.json()) as { apps: ConnectedApp[] }).apps;
+    },
+    ...liveRefresh(source),
+  });
+}
+
+export function useDisconnectApp() {
+  const qc = useQueryClient();
+  const source = useTraceDataSource();
+  const queryKey = traceQueryKey(source, "connected-apps");
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await source.request(
+        `/api/connected-apps/${encodeURIComponent(id)}/disconnect`,
+        { method: "POST" },
+      );
+      if (!res.ok)
+        throw new HttpError(res.status, `Disconnect failed: ${res.status}`);
+    },
+    onSuccess: (_data, id) => {
+      qc.setQueryData<ConnectedApp[]>(queryKey, (apps) =>
+        apps?.filter((app) => app.id !== id),
+      );
+      return qc.invalidateQueries({ queryKey });
     },
   });
 }

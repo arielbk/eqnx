@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { DocViewer } from "./DocViewer.tsx";
 import {
-  LocalTraceSource,
+  SameOriginTraceSource,
   TraceDataSourceProvider,
 } from "../lib/trace-data-source.ts";
 
@@ -198,7 +198,14 @@ test("a read-only source renders the doc but never writes a checkbox back", asyn
   render(
     <QueryClientProvider client={makeQueryClient()}>
       <TraceDataSourceProvider
-        source={new LocalTraceSource("http://127.0.0.1:4317")}
+        source={{
+          key: "read-only",
+          capabilities: {
+            ...new SameOriginTraceSource().capabilities,
+            docEdits: false,
+          },
+          request: fetchMock,
+        }}
       >
         <DocViewer
           taskRef="my-task"

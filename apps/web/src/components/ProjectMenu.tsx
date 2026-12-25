@@ -26,7 +26,7 @@ export function ProjectMenu({
     return query ? `/tasks?${query}` : "/tasks";
   }
   const archived = pathname === "/archived";
-  const projects = [...new Set(tasks.map((task) => task.projectSlug))].sort(
+  const projects = [...new Set(tasks.map((task) => task.projectSlug).filter(Boolean))].sort(
     (a, b) => a.localeCompare(b),
   );
   const label = archived ? "Archived" : (selected ?? "All projects");

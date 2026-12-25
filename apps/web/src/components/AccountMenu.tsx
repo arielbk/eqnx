@@ -391,17 +391,7 @@ function AccountBody({ account }: { account: AccountDescription }) {
         </div>
       ) : null}
 
-      {account.canSignOut && !source.capabilities.accountSignOut ? (
-        <div className={SECTION}>
-          <p className="m-0 text-meta text-text-muted">
-            To sign out on this Mac, run <code>eqnx logout</code> in Terminal.
-            Your local work stays available. Run <code>eqnx update</code> to
-            enable sign-out here.
-          </p>
-        </div>
-      ) : null}
-
-      {account.canSignOut && source.capabilities.accountSignOut ? (
+      {account.canSignOut ? (
         <div className={SECTION}>
           <button
             type="button"
@@ -1386,7 +1376,7 @@ export function describeAccount(
  * signing in nor out would reach the machine that holds the credential, so
  * both are withheld rather than offered and failed. The task view the board
  * already fetched is untouched — this is one query going quiet, not a board
- * that has lost its connection, which `ConnectionRecovery` reports separately.
+ * that has lost its connection.
  */
 function unreachable(): AccountDescription {
   return {

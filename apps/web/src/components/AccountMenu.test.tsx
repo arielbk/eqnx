@@ -1156,30 +1156,3 @@ test.each(["open", "approve", "deny"] as const)("a refused %s tells the user why
   expect(await screen.findByRole("alert")).toHaveTextContent(/already cancelled/i);
   expect(screen.queryByTestId("approval-code")).not.toBeInTheDocument();
 });
-
-test("older hosted runtimes explain local work and offer Terminal sign-out without a broken button", async () => {
-  const server = localAuthServer({ status: SIGNED_IN });
-  const base = new SameOriginTraceSource();
-  const source: TraceDataSource = {
-    key: "older-hosted-runtime",
-    protocolVersion: base.protocolVersion,
-    connectAutomatically: false,
-    capabilities: {
-      ...base.capabilities,
-      requiresConnection: true,
-      accountSignOut: false,
-    },
-    request: base.request.bind(base),
-    connect: base.connect.bind(base),
-  };
-  renderWithLocalAuth(server, source);
-  await userEvent.click(
-    await screen.findByRole("button", { name: /account/i }),
-  );
-  expect(await screen.findByText("eqnx logout")).toBeVisible();
-  expect(screen.getByText("Local connection")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: /sign out/i }),
-  ).not.toBeInTheDocument();
-  expect(server.calls).not.toContain("POST /api/local-auth/logout");
-});

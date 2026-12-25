@@ -10,9 +10,16 @@ import {
 } from "react-router";
 import { TasksView } from "./pages/TasksPage.tsx";
 import { TaskPage } from "./pages/TaskPage.tsx";
+import { traceApiOrigin } from "./lib/api-origin.ts";
+import {
+  CloudAccountContext,
+  CloudSession,
+  useCloudSessionState,
+} from "./lib/cloud-session.ts";
 import { queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
 import { readPreference, savePreference } from "./lib/board-preferences.ts";
+import { byActivityDesc, visibleTasks } from "./lib/task-list.ts";
 import { usePanel, usePanelPace } from "./lib/motion.ts";
 import {
   useDesktopRail,
@@ -22,9 +29,10 @@ import {
 import { useDocList, useSidebar } from "./lib/use-sidebar.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import "./components/panels.css";
+import { TaskShelf } from "./components/TaskShelf.tsx";
 import { TopBar } from "./components/TopBar.tsx";
-import { ConnectionRecovery } from "./components/ConnectionRecovery.tsx";
-import { LocalTraceConnection } from "./components/LocalTraceConnection.tsx";
+import { CloudGate } from "./components/CloudGate.tsx";
+import { ConnectedAppsPage } from "./pages/ConnectedAppsPage.tsx";
 import {
   defaultTraceDataSource,
   TraceDataSourceProvider,
@@ -76,15 +84,21 @@ function Board() {
 
   if (pathname === "/") {
     // Existing bookmarks like /?project=web still open the filtered directory.
-    const savedId = taskDetails && !search ? readPreference(storageKey) : null;
-    if (savedId && tasksQuery.isPending) {
+    const resumes = taskDetails && !search;
+    const savedId = resumes ? readPreference(storageKey) : null;
+    // A phone always opens on a task, with the list a swipe away.
+    const phone = resumes && !desktop;
+    if ((savedId || phone) && tasksQuery.isPending) {
       return (
         <p role="status" className="p-6 text-text-muted">
           Loading tasks…
         </p>
       );
     }
-    const saved = tasks.find((task) => task.id === savedId && !task.archivedAt);
+    const openTasks = visibleTasks(tasks);
+    const saved =
+      openTasks.find((task) => task.id === savedId) ??
+      (phone ? openTasks.sort(byActivityDesc)[0] : undefined);
     return (
       <Navigate
         to={
@@ -100,15 +114,10 @@ function Board() {
       {/* The same bar on every screen; phones keep their own header. */}
       {desktop && (
         <TopBar
-          sidebar={
-            showsDocList ? docList : hasSidebar ? sidebar : undefined
-          }
+          sidebar={showsDocList ? docList : hasSidebar ? sidebar : undefined}
         />
       )}
-      <div
-        className="flex"
-        style={{ "--panel-dur": pace } as CSSProperties}
-      >
+      <div className="flex" style={{ "--panel-dur": pace } as CSSProperties}>
         {showsSidebar && sidebarPanel.mounted && (
           <Sidebar
             state={sidebar}
@@ -146,39 +155,59 @@ function Board() {
                 />
               </>
             ) : null}
+            {source.capabilities.connectedApps ? (
+              <Route path="/connected-apps" element={<ConnectedAppsPage />} />
+            ) : null}
             <Route path="*" element={<Navigate to="/tasks" replace />} />
           </Routes>
         </div>
+        {!desktop && taskDetails && taskRef && tasks.length > 0 && (
+          <TaskShelf tasks={tasks} currentId={current?.id} />
+        )}
       </div>
     </>
   );
 }
 
-function AppRoutes() {
-  const source = useTraceDataSource();
-  // Mount Board only after the local handshake so its routes and controls use
-  // the capabilities this particular runtime granted.
-  return source.capabilities.requiresConnection ? (
-    <LocalTraceConnection>
-      <ConnectionRecovery>
-        <Board />
-      </ConnectionRecovery>
-    </LocalTraceConnection>
-  ) : (
-    <Board />
+/** A hosted build shows one account at a time, and nothing before it knows whose. */
+function CloudApp({ session }: { session: CloudSession }) {
+  useEffect(() => session.start(), [session]);
+  const state = useCloudSessionState(session);
+  if (state.status !== "signed-in") {
+    return <CloudGate session={session} state={state} />;
+  }
+  return (
+    // Another account starts from nothing: its own cache, router and page state.
+    <CloudAccountContext
+      key={state.source.key}
+      value={{ session, user: state.user }}
+    >
+      <QueryClientProvider client={state.queryClient}>
+        <TraceDataSourceProvider source={state.source}>
+          <BrowserRouter>
+            <Board />
+          </BrowserRouter>
+        </TraceDataSourceProvider>
+      </QueryClientProvider>
+    </CloudAccountContext>
   );
 }
 
+const hostedSession = traceApiOrigin ? new CloudSession(traceApiOrigin) : null;
+
 export function App({
   source = defaultTraceDataSource,
+  session = hostedSession,
 }: {
   source?: TraceDataSource;
+  session?: CloudSession | null;
 }) {
+  if (session) return <CloudApp session={session} />;
   return (
     <QueryClientProvider client={queryClient}>
       <TraceDataSourceProvider source={source}>
         <BrowserRouter>
-          <AppRoutes />
+          <Board />
         </BrowserRouter>
       </TraceDataSourceProvider>
     </QueryClientProvider>

@@ -6,7 +6,7 @@ import React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { TaskSummary, TaskTimeline, TokenTotals } from "@trace/core";
 import {
-  LocalTraceSource,
+  SameOriginTraceSource,
   TraceDataSourceProvider,
   type TraceDataSource,
 } from "./trace-data-source.ts";
@@ -215,19 +215,19 @@ describe("useTasks", () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(new Response(JSON.stringify(tasks), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
     const client = makeFreshClient();
-    const source = new LocalTraceSource("http://127.0.0.1:4317");
+    const source: TraceDataSource = {
+      key: "elsewhere",
+      capabilities: new SameOriginTraceSource().capabilities,
+      request: fetchMock,
+    };
 
     const { result } = renderHook(() => useTasks(), {
       wrapper: wrapperWithSource(client, source),
     });
 
     await waitFor(() => expect(result.current.data).toEqual(tasks));
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:4317/api/tasks",
-      expect.objectContaining({ targetAddressSpace: "loopback" }),
-    );
+    expect(fetchMock).toHaveBeenCalledWith("/api/tasks");
     expect(client.getQueryData([source.key, "tasks"])).toEqual(tasks);
   });
 });
@@ -561,6 +561,7 @@ describe("useArchiveTask", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/my-task/archive", {
       method: "POST",
+      keepalive: true,
     });
   });
 
@@ -620,6 +621,7 @@ describe("useUnarchiveTask", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/my-task/unarchive", {
       method: "POST",
+      keepalive: true,
     });
   });
 

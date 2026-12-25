@@ -91,7 +91,7 @@ export function DropdownContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "t-dropdown z-50 rounded-md border border-border-subtle bg-surface shadow-md",
+          "t-dropdown z-[55] rounded-md border border-border-subtle bg-surface shadow-md",
           isClosing && "is-closing",
           className,
         )}
