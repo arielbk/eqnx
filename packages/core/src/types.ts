@@ -1,6 +1,11 @@
 import type { ParsedStateMd } from "./state-parser.ts";
 import type { ProjectFingerprints } from "./project-fingerprint.ts";
-import type { SyncCursorScope, SyncDocRecord, SyncPayload } from "./sync.ts";
+import type {
+  SyncCursorScope,
+  SyncDocAuthor,
+  SyncDocRecord,
+  SyncPayload,
+} from "./sync.ts";
 
 export type Project = {
   id: string;
@@ -111,6 +116,10 @@ export type TaskDoc = {
   // the repo file (resolved on this machine), and the pointer left in the
   // task's docs dir is what keeps it listed and what sync carries.
   promoted?: PromotedDoc;
+  // Only the sync server says these: when it began keeping two versions of the
+  // doc, and who changed it last.
+  conflictedAt?: string | null;
+  changedBy?: SyncDocAuthor | null;
 };
 
 export type PromotedDoc = {
@@ -209,7 +218,8 @@ export type TaskTimeline = {
   items: TaskTimelineItem[];
   tokenTotals: TokenTotals;
   lastActivityAt: string;
-  state?: ParsedStateMd;
+  /** The sync server also says who changed it last. */
+  state?: ParsedStateMd & { changedBy?: SyncDocAuthor | null };
   /**
    * When the state.md prose was written: the time stamped by `state reflect`,
    * falling back to the file's mtime for State Documents written before stamps

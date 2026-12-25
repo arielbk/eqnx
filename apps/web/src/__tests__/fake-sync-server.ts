@@ -109,6 +109,13 @@ export class FakeSyncServer {
   ): Promise<Response> {
     if (this.failure === "offline") throw new TypeError("Failed to fetch");
     if (this.failure === "broken") return new Response("", { status: 500 });
+    const meant = new Headers(init?.headers).get("X-Eqnx-Account");
+    if (init?.method === "POST" && account && meant && meant !== account) {
+      return Response.json(
+        { error: "Another account", code: "account_changed" },
+        { status: 409 },
+      );
+    }
     if (pathname === "/api/auth/sign-out") {
       this.account = null;
       return Response.json({ success: true });

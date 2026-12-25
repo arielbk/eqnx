@@ -86,8 +86,8 @@ export class CloudTraceSource implements TraceDataSource {
    * The session cookie is shared by every tab, so another tab can switch
    * accounts underneath this one. The server names the account each answer
    * belongs to, and one for anybody else is dropped. Where it names nobody, as
-   * when refusing, the session is asked instead. A write asks first, because it
-   * can't be taken back.
+   * when refusing, the session is asked instead. A write can't be taken back, so
+   * it names this account, and the server refuses it for anybody else.
    */
   async request(path: string, init?: RequestInit): Promise<Response> {
     const capability = requiredCapability(path);
@@ -95,15 +95,18 @@ export class CloudTraceSource implements TraceDataSource {
       throw new UnsupportedOperationError(capability);
     }
     this.#assertOpen();
-    const send = () =>
-      cloudFetch(this.#session.origin, path, init, this.#closed.signal);
-
-    // A page on its way out has no time to ask: only the first request leaves.
-    if ((init?.method ?? "GET") !== "GET" && !this.#session.leaving) {
-      this.#assertMine(await this.#session.check());
-    }
-    const response = await send();
+    const write = (init?.method ?? "GET") !== "GET";
+    const response = await cloudFetch(
+      this.#session.origin,
+      path,
+      write ? forAccount(this.#accountId, init) : init,
+      this.#closed.signal,
+    );
     this.#assertOpen();
+    if (write && (await isAccountChanged(response))) {
+      await this.#session.check();
+      throw new AccountChangedError();
+    }
     const owner = response.headers.get(ACCOUNT_HEADER);
     if (owner === this.#accountId) return response;
     this.#assertMine(await this.#session.check());
@@ -145,15 +148,9 @@ export class CloudSession {
   // Answers can arrive out of order; one older than the last applied is ignored.
   #sent = 0;
   #applied = 0;
-  #leaving = false;
 
   constructor(origin: string) {
     this.origin = origin;
-  }
-
-  /** The page is being closed or navigated away from. */
-  get leaving(): boolean {
-    return this.#leaving;
   }
 
   readonly getState = (): CloudSessionState => this.#state;
@@ -173,17 +170,9 @@ export class CloudSession {
     const onVisible = () => {
       if (document.visibilityState === "visible") onReturn();
     };
-    const onHide = () => {
-      this.#leaving = true;
-    };
-    const onShow = () => {
-      this.#leaving = false;
-      onReturn();
-    };
-    window.addEventListener("pagehide", onHide, { capture: true });
     window.addEventListener("focus", onReturn);
     window.addEventListener("online", onReturn);
-    window.addEventListener("pageshow", onShow);
+    window.addEventListener("pageshow", onReturn);
     document.addEventListener("visibilitychange", onVisible);
     void this.check();
     return () => {
@@ -191,8 +180,7 @@ export class CloudSession {
       if (this.#channel === channel) this.#channel = null;
       window.removeEventListener("focus", onReturn);
       window.removeEventListener("online", onReturn);
-      window.removeEventListener("pageshow", onShow);
-      window.removeEventListener("pagehide", onHide, { capture: true });
+      window.removeEventListener("pageshow", onReturn);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }
@@ -246,9 +234,18 @@ export class CloudSession {
 
   /** Rejects, leaving the account signed in, when the server did not agree. */
   async signOut(): Promise<void> {
-    const response = await cloudFetch(this.origin, "/api/auth/sign-out", {
-      method: "POST",
-    });
+    const state = this.#state;
+    const init = { method: "POST" };
+    const response = await cloudFetch(
+      this.origin,
+      "/api/auth/sign-out",
+      state.status === "signed-in" ? forAccount(state.user.id, init) : init,
+    );
+    if (await isAccountChanged(response)) {
+      // Only the account this page showed was asked to leave, and it has.
+      await this.check();
+      return;
+    }
     if (!response.ok && response.status !== 401) {
       throw new Error(`Sign out failed: ${response.status}`);
     }
@@ -362,6 +359,22 @@ function cloudFetch(
     cache: "no-store",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
+}
+
+function forAccount(accountId: string, init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  headers.set(ACCOUNT_HEADER, accountId);
+  return { ...init, headers };
+}
+
+/** The server refused, because the browser is signed in as somebody else now. */
+async function isAccountChanged(response: Response): Promise<boolean> {
+  if (response.status !== 409) return false;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as { code?: unknown } | null;
+  return body?.code === "account_changed";
 }
 
 async function fetchIdentity(origin: string): Promise<CloudIdentity> {

@@ -125,7 +125,7 @@ export function TaskPage({
   if (query.isError && !data)
     return (
       <main className="mx-auto w-full max-w-[972px] px-5 md:px-14 md:pt-12">
-        <AppHeader bordered={false} freshnessOnFailure />
+        <AppHeader bordered={false} freshness="never" />
         <p role="alert" className="mt-6 text-text-muted text-caption">
           Couldn’t load this task.{" "}
           <button
@@ -507,7 +507,7 @@ export function TaskTimelineView({
             project={timeline.task.projectSlug}
             projectHref={projectHref}
             bordered={false}
-            freshnessOnFailure
+            freshness="failures"
           />
         </div>
         <div>
@@ -1137,7 +1137,7 @@ export function LeftOffPanel({
 }: {
   task?: TaskTimeline["task"];
   sessionCount?: number;
-  state?: ParsedStateMd;
+  state?: TaskTimeline["state"];
   updatedAt?: string;
   stateAuthor?: StateAuthor;
   stale?: boolean;
@@ -1160,7 +1160,12 @@ export function LeftOffPanel({
     updatedAt || stateAuthor || lastWorkedOn || changedSince,
   );
   const showNext = Boolean(state.nextStep);
-  const author = stateAuthor && TOOL_LABELS[stateAuthor.tool];
+  const { changedBy } = state;
+  const author = stateAuthor
+    ? TOOL_LABELS[stateAuthor.tool]
+    : changedBy?.kind === "chat"
+      ? changedBy.label
+      : undefined;
   const model = stateAuthor?.model && formatModelName(stateAuthor.model);
   const authorLabel = `Last written by ${author}${model ? ` · ${model}` : ""}`;
   return (

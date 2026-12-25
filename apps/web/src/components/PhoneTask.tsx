@@ -43,6 +43,9 @@ export function PhoneTask({
   const hasDetail =
     Boolean(state && state.currentState.length > 0) || lists.length > 0;
   const nextStep = state?.nextStep;
+  const savedFrom = stateAuthor
+    ? TOOL_LABELS[stateAuthor.tool]
+    : state?.changedBy?.label;
 
   return (
     <div className="flex flex-col gap-8" onClick={onDocLinkClick}>
@@ -87,7 +90,7 @@ export function PhoneTask({
           {!state
             ? "No state yet. Your agent writes one when a session wraps up."
             : stateUpdatedAt
-              ? `Saved ${stateAuthor ? `from ${TOOL_LABELS[stateAuthor.tool]} ` : ""}${formatTimeAgo(stateUpdatedAt, now)}`
+              ? `Saved ${savedFrom ? `from ${savedFrom} ` : ""}${formatTimeAgo(stateUpdatedAt, now)}`
               : null}
         </p>
         {state && hasDetail && (

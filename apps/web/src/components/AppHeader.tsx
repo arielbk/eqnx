@@ -10,7 +10,7 @@ export function AppHeader({
   context,
   bordered = true,
   aside,
-  freshnessOnFailure = false,
+  freshness = "always",
 }: {
   project?: string;
   projectHref?: string;
@@ -18,8 +18,8 @@ export function AppHeader({
   bordered?: boolean;
   /** Optional content pinned to the right of the header. */
   aside?: ReactNode;
-  /** Mention the last refresh only once one has failed. */
-  freshnessOnFailure?: boolean;
+  /** Whether to say how old the page is; a page showing its own error needn't. */
+  freshness?: "always" | "failures" | "never";
 }) {
   // The desktop rail owns navigation and account controls at wider sizes.
   if (useDesktopRail()) return null;
@@ -77,7 +77,9 @@ export function AppHeader({
         </div>
       </header>
       <div className="pb-3 empty:hidden">
-        <CloudFreshness failuresOnly={freshnessOnFailure} />
+        {freshness !== "never" && (
+          <CloudFreshness failuresOnly={freshness === "failures"} />
+        )}
       </div>
     </>
   );

@@ -230,15 +230,27 @@ test("data for an account this tab didn't know about is never shown as the old o
   expect(signedIn(session).user.id).toBe("bob");
 });
 
-test("a write is not sent once the account has changed", async () => {
+test("a write meant for the account that left changes nothing, and moves on to the new one", async () => {
   const { session } = openBoard();
   await screen.findByText("Ada task");
   const { source } = signedIn(session);
   server.account = "bob";
+  // The same address is somebody else's task now.
+  server.tasks.bob = [cloudTask("Ada task")];
   await expect(
     source.request("/api/tasks/ada-task/pin", { method: "POST" }),
   ).rejects.toThrow("The signed-in account changed");
-  expect(server.calls("/api/tasks/ada-task/pin")).toBe(0);
+  expect(server.tasks.bob[0]!.pinnedAt).toBeNull();
+  expect(signedIn(session).user.id).toBe("bob");
+});
+
+test("signing out never signs out the account that took this one's place", async () => {
+  const { session } = openBoard();
+  await screen.findByText("Ada task");
+  server.account = "bob";
+  await session.signOut();
+  expect(server.account).toBe("bob");
+  expect(signedIn(session).user.id).toBe("bob");
 });
 
 test("an identity answer from before signing out can't sign back in", async () => {
@@ -525,7 +537,7 @@ test("an archive that didn't reach the server says so", async () => {
   expect(await screen.findByText(/Couldn’t save that change/)).toBeVisible();
 });
 
-test("closing the page sends an archive still waiting, without asking who is signed in", async () => {
+test("closing the page sends an archive still waiting, naming its account", async () => {
   vi.stubGlobal("matchMedia", (media: string) => ({
     media,
     matches: media === "(min-width: 768px)",
@@ -536,10 +548,64 @@ test("closing the page sends an archive still waiting, without asking who is sig
   fireEvent.click(
     await screen.findByRole("button", { name: "Archive Ada task" }),
   );
-  const asked = server.calls("/api/me");
   fireEvent(window, new Event("pagehide"));
   await waitFor(() =>
     expect(server.calls("/api/tasks/ada-task/archive")).toBe(1),
   );
-  expect(server.calls("/api/me")).toBe(asked);
+  const [, init] = server.fetch.mock.calls.find(([url]) =>
+    String(url).endsWith("/archive"),
+  )!;
+  expect(new Headers(init?.headers).get("X-Eqnx-Account")).toBe("ada");
+});
+
+test("docs and the state say who last changed them", async () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const doc = (
+    path: string,
+    kind: "machine" | "chat" | "board",
+    label: string,
+  ) => ({
+    type: "doc" as const,
+    createdAt: at,
+    doc: {
+      taskId: "id-ada-task",
+      path,
+      createdAt: at,
+      changedBy: { kind, label },
+    },
+    sizeBytes: 12,
+  });
+  server.timeline = {
+    items: [
+      doc("plan.md", "chat", "Claude"),
+      doc("costs.md", "chat", "ChatGPT"),
+      doc("limits.md", "machine", "Ada’s Mac"),
+    ],
+    state: {
+      summary: "Halfway.",
+      currentState: [],
+      decisions: [],
+      openQuestions: [],
+      changedBy: { kind: "chat", label: "Claude" },
+    },
+    stateUpdatedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+  };
+  openBoard("/task/ada-task");
+  expect(
+    await screen.findByText("Saved from Claude 4 minutes ago"),
+  ).toBeVisible();
+  for (const label of [
+    "Last changed by Claude",
+    "Last changed by ChatGPT",
+    "Last changed on Ada’s Mac",
+  ]) {
+    expect(screen.getByRole("img", { name: label })).toBeVisible();
+  }
+});
+
+test("a task that fails to load offers one way to try again", async () => {
+  server.held.set("/api/tasks/ada-task/timeline", Promise.reject(new Error()));
+  openBoard("/task/ada-task");
+  expect(await screen.findByText(/Couldn’t load this task/)).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
 });

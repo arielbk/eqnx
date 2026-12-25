@@ -12,6 +12,7 @@ import { foldedListHeight, unfoldFade, useUnfold } from "../lib/use-unfold.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { cn } from "../lib/utils.ts";
+import { AuthorMark } from "./AuthorMark.tsx";
 import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 
@@ -49,7 +50,7 @@ export function isDocNewer(item: DocItem, stateUpdatedAt?: string): boolean {
  * Only the sync server says so.
  */
 export function isDocConflicted({ doc }: DocItem): boolean {
-  return Boolean((doc as { conflictedAt?: string | null }).conflictedAt);
+  return Boolean(doc.conflictedAt);
 }
 
 export function countNewerDocs(timeline: TaskTimeline): number {
@@ -303,6 +304,7 @@ function TaskDocRow({
                 : formatBytes(sizeBytes)}
           </span>
         )}
+        {doc.changedBy && !conflicted && <AuthorMark author={doc.changedBy} />}
         <span
           title={newer ? "Newer than state" : undefined}
           className={cn(

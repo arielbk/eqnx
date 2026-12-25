@@ -684,6 +684,7 @@ export function useMoveDoc() {
     // Nothing here is awaited: the page has to leave the old path first, and
     // that path is never read again, because the server no longer serves it.
     onSuccess: (doc, { ref, path }) => {
+      if (doc.path === path) return;
       const timeline = traceQueryKey(source, "task-timeline", ref);
       const docs = traceQueryKey(source, "doc-contents", ref);
       const oldDoc = [...docs, path];

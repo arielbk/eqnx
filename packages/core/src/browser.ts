@@ -44,6 +44,7 @@ export type {
   TaskTimelineItem,
   TokenTotals,
 } from "./types.ts";
+export type { SyncDocAuthor } from "./sync.ts";
 export type { SyncStatus, SyncStatusResponse } from "./sync-status.ts";
 export type { TraceCapability, TraceConnection } from "./connection.ts";
 export {
