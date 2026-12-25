@@ -11,7 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   computeStateFreshness,
@@ -20,6 +20,7 @@ import {
   type SyncDocWrite,
 } from "@trace/core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { deviceName } from "../device-name.ts";
 import { FakeCloud } from "../fake-sync-server.ts";
 import {
   machine,
@@ -215,7 +216,7 @@ describe("ordinary edits", () => {
   test("each write names this computer, and never the machine id", async () => {
     const author = inCloud("spec.md")!.changedBy;
     expect(author.kind).toBe("machine");
-    expect(hostname()).toContain(author.label);
+    expect(author.label).toBe(deviceName());
     const id = laptop.store((store) => store.syncSnapshot().tasks[0]!.machineId);
     expect(author.label).not.toContain(id);
   });
