@@ -94,7 +94,7 @@ test("Latest docs uses file updates for recency and freshness, keeping older res
   expect(editedRow.getByText("Listener notes")).toBeInTheDocument();
   expect(editedRow.getByText("Notes for the second cut")).toBeInTheDocument();
   expect(editedRow.getByText("Oct 22")).toBeInTheDocument();
-  expect(editedRow.getByTitle("Newer than state")).toBeInTheDocument();
+  expect(editedRow.getByText("Newer than state")).toBeInTheDocument();
   expect(countNewerDocs(data)).toBe(1);
 
   const editedButton = editedRow.getByRole("button", { name: "View edited.md" });

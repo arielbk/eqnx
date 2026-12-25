@@ -1988,20 +1988,35 @@ test("TaskTimelineView renders state recency, exact timestamp, and historical Gi
     </MemoryRouter>,
   );
 
-  expect(html).toContain("3m ago");
   expect(html).toContain('data-testid="state-card"');
   expect(html).toContain('data-testid="state-context"');
   expect(html).toContain('data-testid="state-next-step"');
   expect(html).toContain('dateTime="2026-06-03T11:57:00.000Z"');
-  expect(html).toContain(
-    'title="Prose written 2026-06-03T11:57:00.000Z · 3m ago"',
-  );
   // Labelled, so the corner timestamp cannot be read as general task activity.
   expect(html).toContain("Written");
   expect(html).toContain("Copy branch feature-checkout");
   expect(html).toContain("feature-checkout");
   expect(html).toContain("checkout-ui");
   expect(html).toContain('data-testid="last-work-context"');
+});
+
+test("LeftOffPanel gives the exact and relative time the state was written on hover", async () => {
+  render(
+    <LeftOffPanel
+      state={{
+        summary: "Ready for release",
+        decisions: [],
+        currentState: [],
+        openQuestions: [],
+      }}
+      updatedAt="2026-06-03T11:57:00.000Z"
+      now={new Date("2026-06-03T12:00:00.000Z")}
+    />,
+  );
+  await userEvent.hover(screen.getByTestId("state-recency"));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    /Jun 3, 2026.*3m ago/,
+  );
 });
 
 test("TaskTimelineView offers a task-specific state prompt for a new task", async () => {
@@ -2059,7 +2074,7 @@ test("TaskTimelineView counts only newer documents beside Docs and puts authorsh
   expect(screen.getByTestId("docs-newer-note")).toHaveTextContent(
     "1 newer than the state",
   );
-  expect(screen.getByTitle("Newer than state")).toBeInTheDocument();
+  expect(screen.getByText("Newer than state")).toBeInTheDocument();
   expect(footer).toHaveTextContent("Written Jun 3 by Opus 4.7");
   expect(
     screen.getByTestId("state-next-step").parentElement,
@@ -2082,10 +2097,6 @@ test("LeftOffPanel names the tool and model that last wrote the state prose", ()
   const author = getByTestId("state-author");
   expect(author).toHaveAttribute(
     "aria-label",
-    "Last written by Codex · GPT-5.6 Terra",
-  );
-  expect(author).toHaveAttribute(
-    "title",
     "Last written by Codex · GPT-5.6 Terra",
   );
   expect(author.textContent).toContain("GPT-5.6 Terra");

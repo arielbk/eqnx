@@ -53,9 +53,11 @@ import {
   useSkeletonReveal,
 } from "../components/SkeletonReveal.tsx";
 import { Fold } from "../components/ui/Fold.tsx";
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { cn } from "../lib/utils.ts";
 import {
   formatContextUsage,
+  formatExactTime,
   formatModelName,
   formatRelativeTime,
   formatTokenBreakdown,
@@ -879,26 +881,30 @@ function SessionRow({
             <span className="hidden w-[150px] shrink-0 truncate text-[13px] leading-5 text-subtle @min-[680px]:block">
               {sessionModel(session)}
             </span>
-            <span
-              data-testid="session-tokens"
-              title={`${tokens} tokens`}
-              className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
+            <Tooltip label={`${tokens.toLocaleString("en-US")} tokens`}>
+              <span
+                data-testid="session-tokens"
+                className="w-10 shrink-0 text-right font-mono text-[11px] leading-5 text-text-muted @min-[680px]:w-14"
+              >
+                {tokens > 0 ? roundedTokens(tokens) : "—"}
+              </span>
+            </Tooltip>
+            <Tooltip
+              label={`${formatExactTime(item.createdAt)} · ${formatRelativeTime(item.createdAt, now)}`}
             >
-              {tokens > 0 ? roundedTokens(tokens) : "—"}
-            </span>
-            <time
-              data-testid="timeline-row-time"
-              dateTime={item.createdAt}
-              title={`${item.createdAt} · ${formatRelativeTime(item.createdAt, now)}`}
-              className={cn(
-                "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out",
-                command &&
-                  !open &&
-                  "group-has-focus-visible:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
-              )}
-            >
-              {formatTaskDate(item.createdAt)}
-            </time>
+              <time
+                data-testid="timeline-row-time"
+                dateTime={item.createdAt}
+                className={cn(
+                  "w-[52px] shrink-0 whitespace-nowrap text-right font-mono text-[11px] leading-5 text-text-muted transition-opacity duration-(--dur-hover) ease-out",
+                  command &&
+                    !open &&
+                    "group-has-focus-visible:opacity-0 group-hover:opacity-0 [@media(hover:none)]:opacity-100!",
+                )}
+              >
+                {formatTaskDate(item.createdAt)}
+              </time>
+            </Tooltip>
           </button>
           {/* Resume takes the date's slot. Touch has no hover: open the row. */}
           {command && resume.mounted && (
@@ -1222,25 +1228,26 @@ export function LeftOffPanel({
                 {updatedAt && (
                   <>
                     {" "}
-                    <time
-                      dateTime={updatedAt}
-                      data-testid="state-recency"
-                      title={`Prose written ${updatedAt} · ${formatRelativeTime(updatedAt, now)}`}
+                    <Tooltip
+                      label={`${formatExactTime(updatedAt)} · ${formatRelativeTime(updatedAt, now)}`}
                     >
-                      {formatTaskDate(updatedAt)}
-                    </time>
+                      <time dateTime={updatedAt} data-testid="state-recency">
+                        {formatTaskDate(updatedAt)}
+                      </time>
+                    </Tooltip>
                   </>
                 )}
                 {author && (
                   <>
                     {" by "}
-                    <span
-                      data-testid="state-author"
-                      aria-label={authorLabel}
-                      title={authorLabel}
-                    >
-                      {model || author}
-                    </span>
+                    <Tooltip label={authorLabel}>
+                      <span
+                        data-testid="state-author"
+                        aria-label={authorLabel}
+                      >
+                        {model || author}
+                      </span>
+                    </Tooltip>
                   </>
                 )}
               </span>

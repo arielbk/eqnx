@@ -477,6 +477,15 @@
     transform var(--dropdown-close-dur) var(--dropdown-ease),
     opacity   var(--dropdown-close-dur) var(--dropdown-ease);
 }
+/* Fades in, and leaves at once so it never trails the pointer. */
+.t-tooltip {
+  opacity: 1;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+@starting-style {
+  .t-tooltip { opacity: 0; }
+}
+
 /* Radix's positioning wrapper is the same size and would still catch clicks. */
 [data-radix-popper-content-wrapper]:has(> .t-dropdown.is-closing) {
   pointer-events: none;

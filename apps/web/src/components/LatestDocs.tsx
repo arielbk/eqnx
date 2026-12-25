@@ -13,6 +13,7 @@ import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { cn } from "../lib/utils.ts";
 import { AuthorMark } from "./AuthorMark.tsx";
+import { Tooltip } from "./ui/Tooltip.tsx";
 import { TaskSection } from "./TaskSection.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 
@@ -311,20 +312,23 @@ function TaskDocRow({
                 : formatBytes(sizeBytes)}
           </span>
         )}
-        {doc.changedBy && !conflicted && <AuthorMark author={doc.changedBy} />}
-        <span
-          title={newer ? "Newer than state" : undefined}
-          className={cn(
-            "size-1.5 shrink-0 self-center rounded-full",
-            newer ? "bg-amber" : phone && "hidden",
-          )}
-        >
-          {newer ? (
-            <span id={freshnessId} className="sr-only">
-              Newer than state
-            </span>
-          ) : null}
-        </span>
+        {doc.changedBy && !conflicted && (
+          <AuthorMark author={doc.changedBy} changedAt={date} />
+        )}
+        <Tooltip label={newer && "Newer than state"}>
+          <span
+            className={cn(
+              "size-1.5 shrink-0 self-center rounded-full",
+              newer ? "bg-amber" : phone && "hidden",
+            )}
+          >
+            {newer ? (
+              <span id={freshnessId} className="sr-only">
+                Newer than state
+              </span>
+            ) : null}
+          </span>
+        </Tooltip>
         <span
           title={dateLabel ? formatRelativeTime(date, now) : undefined}
           className={cn(
