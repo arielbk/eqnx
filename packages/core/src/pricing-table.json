@@ -195,7 +195,7 @@
       "inputUsdPerMillion": 21,
       "outputUsdPerMillion": 168,
       "cacheWriteUsdPerMillion": 21,
-      "cacheReadUsdPerMillion": 0
+      "cacheReadUsdPerMillion": 21
     },
     "gpt-5-3-chat-latest": {
       "inputUsdPerMillion": 1.75,
@@ -231,7 +231,7 @@
       "inputUsdPerMillion": 30,
       "outputUsdPerMillion": 180,
       "cacheWriteUsdPerMillion": 30,
-      "cacheReadUsdPerMillion": 0
+      "cacheReadUsdPerMillion": 30
     },
     "gpt-5-5": {
       "inputUsdPerMillion": 5,
@@ -255,7 +255,7 @@
       "inputUsdPerMillion": 30,
       "outputUsdPerMillion": 180,
       "cacheWriteUsdPerMillion": 30,
-      "cacheReadUsdPerMillion": 0
+      "cacheReadUsdPerMillion": 30
     },
     "gpt-5-6": {
       "inputUsdPerMillion": 5,
@@ -321,7 +321,7 @@
       "inputUsdPerMillion": 15,
       "outputUsdPerMillion": 120,
       "cacheWriteUsdPerMillion": 15,
-      "cacheReadUsdPerMillion": 0
+      "cacheReadUsdPerMillion": 15
     },
     "gpt-5-search-api": {
       "inputUsdPerMillion": 1.25,

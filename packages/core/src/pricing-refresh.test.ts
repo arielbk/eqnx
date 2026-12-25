@@ -105,11 +105,11 @@ test("buildPricingSnapshot prefers an undated model alias and preserves snapshot
   expect(rebuilt.pricedAt).toBe("2000-01-01");
 });
 
-test("pinned pricing contains finite nonnegative rates", () => {
+test("pinned pricing contains finite rates above zero", () => {
   for (const rate of Object.values(pinned.models)) {
     for (const value of Object.values(rate)) {
       expect(Number.isFinite(value)).toBe(true);
-      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeGreaterThan(0);
     }
   }
 });
@@ -147,4 +147,37 @@ test("buildPricingSnapshot keeps the last known rate for a model upstream droppe
     previous: { "claude-old-1": last },
   });
   expect(snapshot.models["claude-old-1"]).toEqual(last);
+});
+
+test("buildPricingSnapshot charges cached reads at the input rate when upstream lists none", () => {
+  const snapshot = buildPricingSnapshot({
+    upstream: {
+      "gpt-5.5-pro": {
+        litellm_provider: "openai",
+        input_cost_per_token: 0.00003,
+        output_cost_per_token: 0.00018,
+      },
+    },
+    modelIds: ["gpt-5-5-pro"],
+    pricedAt: "2026-01-01",
+  });
+  expect(snapshot.models["gpt-5-5-pro"]!.cacheReadUsdPerMillion).toBe(30);
+});
+
+test("buildPricingSnapshot never replaces a known rate with a row that has no price", () => {
+  const last = {
+    inputUsdPerMillion: 1,
+    outputUsdPerMillion: 5,
+    cacheWriteUsdPerMillion: 2,
+    cacheReadUsdPerMillion: 0.1,
+  };
+  const noOutput = { litellm_provider: "anthropic", input_cost_per_token: 0.000001 };
+  const input = {
+    upstream: { "claude-old-1": noOutput },
+    modelIds: ["claude-old-1"],
+    pricedAt: "2026-01-01",
+  };
+  const snapshot = buildPricingSnapshot({ ...input, previous: { "claude-old-1": last } });
+  expect(snapshot.models["claude-old-1"]).toEqual(last);
+  expect(() => buildPricingSnapshot(input)).toThrow(/claude-old-1/);
 });
