@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
@@ -82,7 +82,7 @@ test("login polls the device flow and persists its bearer token privately", asyn
     expect(result).toEqual({
       exitCode: 0,
       stdout:
-        "Sign in at https://auth.test/device\nIf your browser does not open, open that page yourself.\n\nType this code there:\n\n  ABCD-EFGH\n\nSigned in.\n",
+        "Sign in at https://auth.test/device\nIf your browser does not open, open that page yourself.\n\nType this code there:\n\n  ABCD-EFGH\n\nIf the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\nSigned in.\n",
       stderr: "",
     });
     // The page does not take a code from its address, so none is put there.
@@ -402,6 +402,35 @@ test.each([
         "ABCD-EFGH",
       ]),
     );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Ctrl+C while login waits leaves nothing behind", async () => {
+  const home = tmp("trace-auth-home-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  const listeners = process.listenerCount("SIGINT");
+  const printed: string[] = [];
+  const exit = vi.fn((): never => {
+    throw new Error("stopped");
+  });
+
+  try {
+    await runAuthCommand("login", env, {
+      fetch: loginFetch(),
+      openBrowser: () => {},
+      onOutput: (output) => printed.push(output),
+      sleep: async () => {
+        process.emit("SIGINT");
+      },
+      exit,
+    });
+
+    expect(exit.mock.calls).toEqual([[130]]);
+    expect(printed.at(-1)).toBe("\nNot signed in.\n");
+    expect(readdirSync(home)).toEqual([]);
+    expect(process.listenerCount("SIGINT")).toBe(listeners);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -39,11 +39,13 @@ export interface AuthDependencies {
   onOutput?: (output: string) => void;
   onLoginComplete: () => void;
   prompt: (message: string) => Promise<string>;
+  exit: (code: number) => void;
 }
 
 const defaultDependencies: AuthDependencies = {
   fetch: globalThis.fetch,
   onLoginComplete: () => {},
+  exit: (code) => process.exit(code),
   openBrowser,
   sleep: (milliseconds) =>
     new Promise((resolve) => {
@@ -69,7 +71,11 @@ export async function runAuthCommand(
 ): Promise<CommandResult> {
   const resolvedDependencies = { ...defaultDependencies, ...dependencies };
   try {
-    if (command === "login") return await login(env, resolvedDependencies);
+    if (command === "login") {
+      return await stoppable(resolvedDependencies, () =>
+        login(env, resolvedDependencies),
+      );
+    }
     if (command === "logout") return logout(env);
     return await whoami(env, resolvedDependencies);
   } catch (error) {
@@ -78,6 +84,27 @@ export async function runAuthCommand(
       stdout: "",
       stderr: `${error instanceof Error ? error.message : String(error)}\n`,
     };
+  }
+}
+
+/**
+ * Let Ctrl+C end a login. Handling it here, rather than letting it kill the
+ * process, means it can only land while login waits and never between the
+ * files that saving a sign-in writes.
+ */
+async function stoppable<T>(
+  { onOutput, exit }: AuthDependencies,
+  run: () => Promise<T>,
+): Promise<T> {
+  const stop = (): void => {
+    onOutput?.("\nNot signed in.\n");
+    exit(130);
+  };
+  process.once("SIGINT", stop);
+  try {
+    return await run();
+  } finally {
+    process.removeListener("SIGINT", stop);
   }
 }
 
@@ -91,7 +118,8 @@ async function login(
   const prompt =
     `Sign in at ${device.verificationPage}\n` +
     "If your browser does not open, open that page yourself.\n\n" +
-    `Type this code there:\n\n  ${device.userCode}\n\n`;
+    `Type this code there:\n\n  ${device.userCode}\n\n` +
+    "If the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\n";
   onOutput?.(prompt);
   openBrowser(device.verificationPage);
 

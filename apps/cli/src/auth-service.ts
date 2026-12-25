@@ -199,14 +199,28 @@ export class AccountNotOpenError extends Error {
   }
 }
 
+export class ServerUnreachableError extends Error {
+  constructor(serverUrl: string) {
+    super(
+      `Could not reach the sync server at ${serverUrl}. Check your connection and try again.`,
+    );
+    this.name = "ServerUnreachableError";
+  }
+}
+
 export async function fetchSession(
   serverUrl: string,
   fetch: AuthFetch,
   accessToken: string,
 ): Promise<SessionResponse | null> {
-  const response = await fetch(`${serverUrl}/api/auth/get-session`, {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
+  let response;
+  try {
+    response = await fetch(`${serverUrl}/api/auth/get-session`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+  } catch {
+    throw new ServerUnreachableError(serverUrl);
+  }
   const session = await readJson<SessionResponse>(response);
   if (response.status === 403 && session?.code === "not_open") {
     throw new AccountNotOpenError();

@@ -180,7 +180,23 @@ test("a failed sync records the error for the board without throwing", async () 
   expect(status.state).toBe("failed");
   if (status.state === "failed") {
     expect(status.lastError).toContain("Could not confirm which account");
+    expect(status.lastError).not.toMatch(/signing in again/i);
   }
+});
+
+test("a sync that cannot reach the server says so, and not to sign in again", async () => {
+  const home = loggedInHome("trace-sync-offline-");
+  const databasePath = join(home, ".trace", "trace.db");
+  openTraceStore(databasePath).close();
+
+  const result = await runSyncCommand(
+    { HOME: home, TRACE_DB: databasePath, TRACE_SERVER_URL: "https://sync.test" },
+    { fetch: () => Promise.reject(new TypeError("fetch failed")) },
+  );
+
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("Could not reach the sync server at https://sync.test");
+  expect(result.stderr).not.toMatch(/sign(ing)? in/i);
 });
 
 test("an automatic sync job queued before the opt-out never reaches the network", async () => {

@@ -11,6 +11,7 @@ import {
   fetchSession,
   AccountNotOpenError,
   AuthenticationRequiredError,
+  ServerUnreachableError,
   identityFromSession,
   resolveAuthTokenPath,
   writeAuthToken,
@@ -35,9 +36,14 @@ export async function resolveSyncAccount(
   try {
     session = await fetchSession(serverUrl, fetch, accessToken);
   } catch (error) {
-    if (error instanceof AccountNotOpenError) throw error;
+    if (
+      error instanceof AccountNotOpenError ||
+      error instanceof ServerUnreachableError
+    ) {
+      throw error;
+    }
     throw new Error(
-      "Could not confirm which account signed in. Try signing in again when the sync service is available.",
+      "Could not confirm which account signed in, because the sync server had a problem. Try again later.",
     );
   }
   if (session === null) throw new AuthenticationRequiredError();

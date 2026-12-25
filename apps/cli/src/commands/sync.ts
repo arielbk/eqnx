@@ -32,7 +32,7 @@ import {
 } from "@trace/core";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { hostname } from "node:os";
+import { deviceName } from "../device-name.ts";
 import { readAuthToken } from "./auth.ts";
 import {
   isSynced,
@@ -491,22 +491,14 @@ function withSince(path: string, since?: string): string {
     : `${path}?since=${encodeURIComponent(since)}`;
 }
 
-/** What this computer is called, to say where a doc was last changed. */
-function deviceName(): string | undefined {
-  const name = hostname()
-    .replace(/\.local$/i, "")
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
-    .trim();
-  return [...name].slice(0, 64).join("") || undefined;
-}
-
 const UNEXPECTED_ANSWER = "the sync server sent something unexpected";
 
 class HttpSyncTransport implements SyncTransport {
   private readonly serverUrl: string;
   private readonly token: string;
   private readonly fetch: typeof globalThis.fetch;
+  /** Looked up once, and only when there is a doc to send. */
+  private device?: { name: string | undefined };
 
   constructor(
     serverUrl: string,
@@ -531,12 +523,13 @@ class HttpSyncTransport implements SyncTransport {
   }
 
   async pushDocs(writes: SyncDocWrite[]): Promise<SyncDocWriteResult[]> {
+    this.device ??= { name: deviceName() };
     const { results } = await this.request<{ results: SyncDocWriteResult[] }>(
       "/api/sync/docs",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ writes, deviceName: deviceName() }),
+        body: JSON.stringify({ writes, deviceName: this.device.name }),
       },
     );
     if (!Array.isArray(results)) throw new Error(UNEXPECTED_ANSWER);
