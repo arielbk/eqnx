@@ -1,5 +1,6 @@
 export type LiteLLMModelRow = {
   litellm_provider?: string;
+  mode?: string;
   input_cost_per_token?: number;
   output_cost_per_token?: number;
   cache_creation_input_token_cost?: number;
@@ -64,6 +65,10 @@ function findUpstreamRow(
   return (unsuffixed.length > 0 ? unsuffixed : pool)[0]![1];
 }
 
+function hasPrice(row: LiteLLMModelRow): boolean {
+  return (row.input_cost_per_token ?? 0) > 0 && (row.output_cost_per_token ?? 0) > 0;
+}
+
 function rateFromRow(row: LiteLLMModelRow) {
   const inputUsdPerMillion = perMillion(row.input_cost_per_token ?? 0);
   const outputUsdPerMillion = perMillion(row.output_cost_per_token ?? 0);
@@ -76,8 +81,9 @@ function rateFromRow(row: LiteLLMModelRow) {
       : perMillion(
           row.cache_creation_input_token_cost ?? row.input_cost_per_token ?? 0,
         );
+  // No listed discount means cached input costs the same as any other input.
   const cacheReadUsdPerMillion = perMillion(
-    row.cache_read_input_token_cost ?? 0,
+    row.cache_read_input_token_cost ?? row.input_cost_per_token ?? 0,
   );
   return {
     inputUsdPerMillion,
@@ -87,17 +93,47 @@ function rateFromRow(row: LiteLLMModelRow) {
   };
 }
 
+const TRACKED_MODEL = /^(claude-|gpt-([5-9]|\d{2,})(-|$))/;
+// OpenAI repeats a model under each release date, at the same rate.
+const DATED_ALIAS = /-\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Every priced Claude and GPT-5-or-later text model upstream lists directly
+ * from its maker, so a new model gets a rate without anyone naming it here.
+ */
+export function trackedModelIds(upstream: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  for (const [key, value] of Object.entries(upstream)) {
+    if (typeof value !== "object" || value === null) continue;
+    const row = value as LiteLLMModelRow;
+    const id = normalizeModelId(key);
+    if (!TRACKED_MODEL.test(id) || DATED_ALIAS.test(id)) continue;
+    if (row.litellm_provider !== "anthropic" && row.litellm_provider !== "openai") continue;
+    if (row.mode !== "chat" && row.mode !== "responses") continue;
+    if (!hasPrice(row)) continue;
+    ids.add(id);
+  }
+  return [...ids].sort();
+}
+
 export function buildPricingSnapshot(input: {
   upstream: Record<string, unknown>;
   modelIds: string[];
   pricedAt: string;
   source?: string;
+  /** Last known rates, kept for a model upstream no longer lists or prices. */
+  previous?: PricingSnapshot["models"];
 }): PricingSnapshot {
   const models: PricingSnapshot["models"] = {};
   for (const modelId of input.modelIds) {
     const row = findUpstreamRow(input.upstream, modelId);
-    if (!row) {
-      throw new Error(`No LiteLLM row for model ${modelId}`);
+    if (!row || !hasPrice(row)) {
+      const last = input.previous?.[modelId];
+      if (last) {
+        models[modelId] = last;
+        continue;
+      }
+      throw new Error(`No LiteLLM price for model ${modelId}`);
     }
     models[modelId] = rateFromRow(row);
   }
