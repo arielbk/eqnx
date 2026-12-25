@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## @eqnx/cli 0.27.0
+
+EQNX Cloud is invite-only for now. Everything on your computer works without an
+account. If you already sync, update every machine and run `eqnx login` again on
+each.
 
 - Sync docs one at a time, so changes made in different places no longer
   replace each other. If one doc changed in two places, your file stays as it is
