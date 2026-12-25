@@ -229,8 +229,8 @@ offers to bind it, so you don't have to remember to.
 Sign in with `eqnx login` to keep your tasks and their docs the same on every
 machine you sign in on. Without an account EQNX stays local and sends nothing.
 
-`eqnx login` prints a code and opens a page in your browser. Type the code there
-to approve the machine. A second machine needs only the same command. To use
+`eqnx login` prints a code and opens a page in your browser. Check that the page
+shows the same code, then approve the machine. A second machine needs only the same command. To use
 your own sync server, run `eqnx config set server-url <url>` first.
 
 Docs are sent over HTTPS and stored so that EQNX Cloud can read them, which is

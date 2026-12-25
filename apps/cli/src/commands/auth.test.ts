@@ -82,11 +82,13 @@ test("login polls the device flow and persists its bearer token privately", asyn
     expect(result).toEqual({
       exitCode: 0,
       stdout:
-        "Sign in at https://auth.test/device\nIf your browser does not open, open that page yourself.\n\nType this code there:\n\n  ABCD-EFGH\n\nIf the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\nSigned in.\n",
+        "Sign in at https://auth.test/device?user_code=ABCD-EFGH\nIf your browser does not open, open that page yourself.\n\nCheck that the page shows this code:\n\n  ABCD-EFGH\n\nIf the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\nSigned in.\n",
       stderr: "",
     });
-    // The page does not take a code from its address, so none is put there.
-    expect(openedUrls).toEqual(["https://auth.test/device"]);
+    // The page shows the code from its address, to compare with the one printed.
+    expect(openedUrls).toEqual([
+      "https://auth.test/device?user_code=ABCD-EFGH",
+    ]);
     expect(requests).toEqual([
       {
         url: "http://auth.test/api/auth/device/code",

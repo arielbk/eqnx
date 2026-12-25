@@ -1,5 +1,10 @@
 # Changelog
 
+## @eqnx/cli 0.27.1
+
+- `eqnx login` opens a page that already shows your code. Check that it matches
+  the one in your terminal and approve, with nothing to type.
+
 ## @eqnx/cli 0.27.0
 
 EQNX Cloud is invite-only for now. Everything on your computer works without an

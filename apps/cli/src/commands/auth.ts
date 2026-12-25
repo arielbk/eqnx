@@ -116,12 +116,12 @@ async function login(
   const device = await requestDeviceAuthorization(serverUrl, fetch);
 
   const prompt =
-    `Sign in at ${device.verificationPage}\n` +
+    `Sign in at ${device.verificationUrl}\n` +
     "If your browser does not open, open that page yourself.\n\n" +
-    `Type this code there:\n\n  ${device.userCode}\n\n` +
+    `Check that the page shows this code:\n\n  ${device.userCode}\n\n` +
     "If the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\n";
   onOutput?.(prompt);
-  openBrowser(device.verificationPage);
+  openBrowser(device.verificationUrl);
 
   const accessToken = await pollForAccessToken(serverUrl, fetch, sleep, device);
   const account = await resolveSyncAccount(serverUrl, fetch, accessToken);

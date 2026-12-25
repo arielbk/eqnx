@@ -36,8 +36,6 @@ export type AuthFetch = typeof globalThis.fetch;
 export interface DeviceAuthorization {
   deviceCode: string;
   userCode: string;
-  /** The page where the user types the code. */
-  verificationPage: string;
   /** The same page with whatever else the server put in the link, such as the
    * sign-in provider the board asked for. */
   verificationUrl: string;
@@ -69,7 +67,6 @@ export async function requestDeviceAuthorization(
   return {
     deviceCode: code.device_code,
     userCode: code.user_code,
-    verificationPage: code.verification_uri,
     verificationUrl: code.verification_uri_complete ?? code.verification_uri,
     // RFC 8628: poll no faster than every 5 seconds.
     intervalSeconds: Math.max(code.interval ?? 5, 5),
