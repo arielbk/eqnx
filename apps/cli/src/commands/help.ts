@@ -18,7 +18,6 @@ import {
 } from "./parsers.ts";
 import { BOARD_USAGE } from "./board-operations.ts";
 import { configUsage } from "./config-operations.ts";
-import { CONNECTION_USAGE, PAIR_USAGE } from "./connection-operations.ts";
 import { projectMergeUsage } from "./project-operations.ts";
 import { isHelpFlag, success, type CommandResult } from "./seam.ts";
 
@@ -27,7 +26,7 @@ const COMMAND_USAGE: Record<string, string> = {
   init: "Usage: eqnx init\n\nInstalls EQNX into Claude Code.",
   setup:
     "Usage: eqnx setup [--tool <claude|codex|cursor|copilot> | --target <tool>=<path> | --registered] [--label|--no-label] [--remove] [--yes]\n\n" +
-    "Installs the EQNX skills and hooks into your agent tools, and keeps the local connection running.\n\n" +
+    "Installs the EQNX skills and hooks into your agent tools.\n\n" +
     "  --tool <name>           Only this tool\n" +
     "  --target <tool>=<path>  Only this config folder\n" +
     "  --registered            Only the places EQNX is already installed\n" +
@@ -38,16 +37,13 @@ const COMMAND_USAGE: Record<string, string> = {
     "Usage: eqnx update [--yes]\n\n" +
     "Updates EQNX and refreshes its integrations.\n\n" +
     "  --yes  Update without asking first",
-  serve: "Usage: eqnx serve\n\nRuns the board in the foreground and opens it in your browser.",
-  board: `${BOARD_USAGE}\n\nOpens the task board.\n\n  --local  Open the board bundled with EQNX`,
-  pair: PAIR_USAGE,
-  connection: CONNECTION_USAGE,
+  serve: "Usage: eqnx serve\n\nRuns the board on this machine until you stop it. The same as `eqnx board --local`.",
+  board: `${BOARD_USAGE}\n\nOpens your board at https://app.eqnx.ai when you are signed in. Signed out, runs a board on this machine until you stop it.\n\n  --local  Run the board on this machine even when signed in`,
   login: "Usage: eqnx login\n\nConnects your EQNX account.",
   logout: "Usage: eqnx logout\n\nDisconnects your EQNX account.",
   whoami: "Usage: eqnx whoami\n\nShows the signed-in account.",
   sync: "Usage: eqnx sync\n\nSyncs local work with your EQNX account.",
   export: exportUsage(),
-  "key show": "Usage: eqnx key show\n\nPrints the document encryption key.",
   "hook session-start": "Usage: eqnx hook session-start < <hook-input.json>",
   "hook subagent-stop": "Usage: eqnx hook subagent-stop < <hook-input.json>",
   "hook stop": "Usage: eqnx hook stop < <hook-input.json>",

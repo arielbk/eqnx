@@ -8,6 +8,7 @@ import {
   type Session,
   type Task,
   type TaskDoc,
+  type TaskDocConflict,
 } from "@trace/core";
 
 export function formatProjectResolution(
@@ -73,18 +74,19 @@ export function formatTaskDocSummary(taskRef: string, doc: TaskDoc): string {
 
 export function formatActiveTask(
   activeTask: ActiveTask,
-  boardOrigin: string,
+  taskUrl: (slug: string) => string | undefined,
 ):
   | { kind: "none" }
   | {
       kind: "bound" | "re-enter";
-      task: { title: string; slug: string; url: string };
+      task: { title: string; slug: string; url?: string };
     } {
   if (activeTask.kind === "none") return { kind: "none" };
   const { title, slug } = activeTask.task;
+  const url = taskUrl(slug);
   return {
     kind: activeTask.kind,
-    task: { title, slug, url: `${boardOrigin}/task/${encodeURIComponent(slug)}` },
+    task: { title, slug, ...(url ? { url } : {}) },
   };
 }
 
@@ -197,6 +199,8 @@ export function formatReEntryManifest(
     );
   }
 
+  lines.push(...formatDocConflicts(manifest.conflicts ?? []));
+
   // Only the prior session ships by default — older transcripts stay one
   // `eqnx session` call away. Absent (a task nobody has worked yet) prints
   // nothing at all, like the other optional pointers.
@@ -236,6 +240,25 @@ export function formatReEntryManifest(
   }
 
   return [...lines, ""].join("\n");
+}
+
+// A doc changed here and in EQNX Cloud at once. The agent has both versions and
+// knows the work, so it is the one asked to combine them.
+export function formatDocConflicts(
+  conflicts: readonly TaskDocConflict[],
+): string[] {
+  if (conflicts.length === 0) return [];
+  return [
+    "docConflicts:",
+    ...conflicts.flatMap((conflict) => [
+      `- doc: ${conflict.path}`,
+      conflict.removedInCloud
+        ? `  removedInCloud: ${conflict.conflictPath}`
+        : `  cloudVersion: ${conflict.conflictPath}`,
+    ]),
+    "  reason: each doc changed on this machine and in EQNX Cloud, and does not sync until this is settled.",
+    "  action: Before relying on a doc above, read both versions, put what both say into the doc, then delete the cloudVersion file. Deleting it marks the conflict settled. For removedInCloud, ask the user: delete only that note to keep the doc, or the doc and the note to remove it.",
+  ];
 }
 
 // Appended to the re-entry manifest when the task's state.md prose has drifted

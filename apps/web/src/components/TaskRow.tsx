@@ -12,6 +12,7 @@ import {
 } from "./icons.tsx";
 import "./TaskRow.css";
 import { motionMs, useExit } from "../lib/motion.ts";
+import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { cn } from "../lib/utils.ts";
 import {
   formatExactTime,
@@ -30,6 +31,110 @@ export const ARCHIVE_EXIT_MS = 350;
 export const ARCHIVE_SUCCESS_HOLD_MS = ARCHIVE_SETTLE_MS - ARCHIVE_EXIT_MS;
 
 export function TaskRow({
+  current,
+  ...props
+}: Parameters<typeof DesktopTaskRow>[0] & {
+  /** It is the task already open behind the list. */
+  current?: boolean;
+}) {
+  return useDesktopRail() ? (
+    <DesktopTaskRow {...props} />
+  ) : (
+    <PhoneTaskRow {...props} current={current} />
+  );
+}
+
+/**
+ * A phone has no hover to tuck actions behind, so the row is only a way in;
+ * pinning and archiving wait in the task's own menu.
+ */
+function PhoneTaskRow({
+  task,
+  linkToDetail = true,
+  compact = false,
+  showProject = true,
+  showPinnedTag = false,
+  current = false,
+}: Pick<
+  Parameters<typeof DesktopTaskRow>[0],
+  "task" | "linkToDetail" | "compact" | "showProject" | "showPinnedTag"
+> & { current?: boolean }) {
+  const untitled = isUntitled(task.title);
+  const title = untitled ? "Untitled task" : task.title;
+  const shownAt = task.archivedAt ?? task.lastActivityAt;
+  const subtitle = current
+    ? "You’re here"
+    : compact || untitled
+      ? null
+      : task.nextStep?.trim() || task.description;
+  // Grouped by project, only the merged group leaves a row's project unsaid.
+  const project = showPinnedTag && showProject ? task.projectSlug : null;
+  const titleClass = cn(
+    "line-clamp-3 wrap-anywhere no-underline",
+    untitled && "font-normal text-text-muted italic",
+  );
+  return (
+    <li
+      className={cn(
+        "task-row relative flex items-start gap-4 border-t border-line py-3",
+        task.archivedAt !== null && "task-row-archived",
+      )}
+      data-shift-key={task.id}
+      aria-current={current ? "page" : undefined}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span
+          className={cn(
+            "text-[16px]/[22px]",
+            current
+              ? "font-semibold text-heading"
+              : compact
+                ? "text-secondary"
+                : "font-medium text-text",
+          )}
+        >
+          {linkToDetail ? (
+            // The whole row is the target.
+            <Link
+              to={`/task/${encodeURIComponent(task.slug)}`}
+              title={untitled ? undefined : task.title}
+              className={cn(
+                titleClass,
+                "text-inherit after:absolute after:-inset-x-3 after:inset-y-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent",
+              )}
+            >
+              {title}
+            </Link>
+          ) : (
+            <span className={titleClass}>{title}</span>
+          )}
+        </span>
+        {subtitle ? (
+          <span className="truncate text-[14px]/5 text-text-muted">
+            {subtitle}
+          </span>
+        ) : null}
+        {project || (showPinnedTag && task.pinnedAt !== null) ? (
+          <span className="flex min-w-0 gap-2 font-mono text-[12px]/5 text-text-muted">
+            {project ? <span className="truncate">{project}</span> : null}
+            {showPinnedTag && task.pinnedAt !== null ? (
+              <span className="shrink-0 text-highlight">pinned</span>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+      <time
+        dateTime={shownAt}
+        title={`${task.archivedAt ? "Archived" : "Last active"} ${formatExactTime(shownAt)}`}
+        className="shrink-0 font-mono text-[12px]/[22px] text-text-muted"
+      >
+        {formatLaneTime(shownAt)}
+      </time>
+    </li>
+  );
+}
+
+function DesktopTaskRow({
   task,
   onArchive,
   onUnarchive,
@@ -62,7 +167,8 @@ export function TaskRow({
   >("idle");
   const archiveExitTimer = useRef<number | null>(null);
   const archiveCommitTimer = useRef<number | null>(null);
-  const pendingUnarchive = useRef<(() => void) | null>(null);
+  // Sends the change the row is still showing, before its time is up.
+  const pendingCommit = useRef<(() => void) | null>(null);
   const untitled = isUntitled(task.title);
   // What to do next says more than what the task is, once there is one.
   const subtitle = task.nextStep?.trim() || task.description;
@@ -103,15 +209,12 @@ export function TaskRow({
   );
 
   useEffect(() => {
+    // Leaving cuts the wait short, not the change.
+    const commitNow = () => pendingCommit.current?.();
+    window.addEventListener("pagehide", commitNow);
     return () => {
-      if (archiveExitTimer.current !== null) {
-        window.clearTimeout(archiveExitTimer.current);
-      }
-      if (archiveCommitTimer.current !== null) {
-        window.clearTimeout(archiveCommitTimer.current);
-      }
-      // Leaving the page cuts the collapse short, not the unarchive.
-      pendingUnarchive.current?.();
+      window.removeEventListener("pagehide", commitNow);
+      commitNow();
     };
   }, []);
 
@@ -130,7 +233,7 @@ export function TaskRow({
     // Already sent: the refetch is about to take the row away.
     if (archiveCommitTimer.current === null) return;
     clearArchiveTimers();
-    pendingUnarchive.current = null;
+    pendingCommit.current = null;
     setArchivePhase("idle");
   }
 
@@ -147,6 +250,19 @@ export function TaskRow({
     void Promise.resolve(action(task)).catch(() => {});
   }
 
+  function commitAfter(
+    ms: number,
+    action: (task: TaskSummary) => void | Promise<void>,
+  ) {
+    const commit = () => {
+      clearArchiveTimers();
+      pendingCommit.current = null;
+      void Promise.resolve(action(task)).catch(() => setArchivePhase("idle"));
+    };
+    pendingCommit.current = commit;
+    archiveCommitTimer.current = window.setTimeout(commit, ms);
+  }
+
   function handleArchiveClick() {
     if (archivePhase !== "idle") {
       cancelPendingArchive();
@@ -159,12 +275,7 @@ export function TaskRow({
       archiveExitTimer.current = null;
       setArchivePhase("removing");
     }, ARCHIVE_SUCCESS_HOLD_MS);
-    archiveCommitTimer.current = window.setTimeout(() => {
-      archiveCommitTimer.current = null;
-      void Promise.resolve(onArchive(task)).catch(() =>
-        setArchivePhase("idle"),
-      );
-    }, ARCHIVE_SETTLE_MS);
+    commitAfter(ARCHIVE_SETTLE_MS, onArchive);
   }
 
   /** Leaves like an archived row does, without the wait: there is less to regret. */
@@ -181,15 +292,7 @@ export function TaskRow({
       return;
     }
     setArchivePhase("removing");
-    const commit = () => {
-      archiveCommitTimer.current = null;
-      pendingUnarchive.current = null;
-      void Promise.resolve(onUnarchive(task)).catch(() =>
-        setArchivePhase("idle"),
-      );
-    };
-    pendingUnarchive.current = commit;
-    archiveCommitTimer.current = window.setTimeout(commit, exitMs);
+    commitAfter(exitMs, onUnarchive);
   }
 
   return (

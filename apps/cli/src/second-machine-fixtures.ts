@@ -11,7 +11,6 @@ import {
   startTraceServe,
   type StartTraceServeOptions,
 } from "./serve.ts";
-import { openConnectionCredentials } from "./connection-credentials.ts";
 import type { FakeCloud } from "./fake-sync-server.ts";
 import type { CommandResult, Env } from "./commands/seam.ts";
 
@@ -45,28 +44,26 @@ export const tick = (): Promise<void> =>
   new Promise((resolve) => setImmediate(() => resolve()));
 
 /**
- * Sign a machine in the way an already-established one is: bearer token and
- * master key on disk, no login flow. Machine A starts here; machine B arrives
+ * Sign a machine in the way an already-established one is: its bearer token
+ * on disk, no login flow. Machine A starts here; machine B arrives
  * here the moment its restore finishes, and stays there across restarts.
  */
-export function signInDirectly(m: Machine, token: string, masterKey: string): void {
+export function signInDirectly(m: Machine, token: string): void {
   writeFileSync(join(m.home, ".trace", "auth.json"), JSON.stringify({ accessToken: token }));
-  writeFileSync(join(m.home, ".trace", "key.json"), JSON.stringify({ masterKey }));
 }
 
 /**
  * Machine A: signed in the way an established machine is, with one task and one
- * encrypted document already in the cloud. The journey is about *recovering*
+ * document already in the cloud. The journey is about *recovering*
  * work, so there has to be work to recover.
  */
 export async function machineAWithSyncedWork(
   root: string,
   cloud: FakeCloud,
   token: string,
-  masterKey: string,
 ): Promise<{ a: Machine; slug: string }> {
   const a = machine(root, "a", cloud.url);
-  signInDirectly(a, token, masterKey);
+  signInDirectly(a, token);
   const store = openTraceStore(a.db);
   const task = store.createTask("Ship the second machine");
   store.close();
@@ -104,47 +101,26 @@ export async function untilView<T>(
   throw new Error(`view never settled: ${JSON.stringify(await read())}`);
 }
 
-export const HOSTED_ORIGIN = "https://board.test";
-
 export type Captured = { status: number; body: string };
 
-export interface HostedBoard {
+export interface LocalBoard {
   request: (method: string, path: string, body?: string) => Promise<Captured>;
-  /** This browser's paired credential, so a restarted service can be revisited
-   * by the same browser rather than by a freshly paired one. */
-  browserToken: string;
   /** The machine-local service behind this board — the thing that outlives the
-   * browser, and the seam a revoked browser must not be able to reach. */
+   * browser. */
   service: LocalAuthService;
   /** Every sync a completed login on this machine asked for. */
   syncs: Promise<unknown>[];
   /** Every response body this board has been sent, for "no key crossed here". */
   seen: string[];
-  /** Stop trusting this browser, the way `eqnx connection revoke` does. */
-  revoke: () => void;
 }
 
-/**
- * A hosted board pointed at one machine's local EQNX, carrying the hosted
- * origin and a paired browser credential on every request — so the
- * cross-origin allowlist and the capability grant are on the exercised path,
- * not assumed.
- */
-export function hostedBoard(
+/** The local board, pointed at one machine's EQNX. */
+export function localBoard(
   m: Machine,
   cloud: FakeCloud,
-  options: { browserToken?: string } = {},
-): HostedBoard {
+): LocalBoard {
   const syncs: Promise<unknown>[] = [];
   const seen: string[] = [];
-  const connection = openConnectionCredentials({ HOME: m.home });
-  // Reopening a board after the service restarted must not mint a second
-  // pairing — the browser comes back with the credential it already had.
-  const issued = options.browserToken
-    ? undefined
-    : connection.issueBrowserToken("Test browser");
-  const token = options.browserToken ?? issued!.token;
-  const id = issued?.id;
   const service = createLocalAuthService(m.env, {
     fetch: cloud.fetch,
     sleep: tick,
@@ -155,12 +131,9 @@ export function hostedBoard(
   const listener = createServeRequestListener(
     m.db,
     undefined,
-    true,
     undefined,
     undefined,
     service,
-    HOSTED_ORIGIN,
-    connection,
   );
 
   const request = (method: string, path: string, body?: string): Promise<Captured> =>
@@ -186,8 +159,7 @@ export function hostedBoard(
         url: path,
         headers: {
           host: "127.0.0.1:4317",
-          origin: HOSTED_ORIGIN,
-          authorization: `Bearer ${token}`,
+          origin: "http://127.0.0.1:4317",
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
       }) as unknown as IncomingMessage;
@@ -200,13 +172,9 @@ export function hostedBoard(
 
   return {
     request,
-    browserToken: token,
     service,
     syncs,
     seen,
-    revoke: () => {
-      if (id) connection.revokeBrowser(id);
-    },
   };
 }
 
@@ -231,14 +199,13 @@ export interface LocalRuntime {
 export async function startLocalRuntime(
   m: Machine,
   fetch: typeof globalThis.fetch,
-  options: { periodicSync?: boolean } = {},
 ): Promise<LocalRuntime> {
   const syncs: Promise<CommandResult>[] = [];
   const running = await startTraceServe(m.env, {
-    ...options,
     server: fakeSocket(),
-    triggerSync: (env) =>
+    triggerSync: (env, options) =>
       requestAutomaticSync(env as Env, {
+        ...options,
         executable: "trace",
         spawn: (_command, _args, spawned) => {
           syncs.push(runSyncCommand(spawned.env as Env, { fetch }));

@@ -1,6 +1,4 @@
-import { resolveConfiguredServerUrl } from "@trace/core";
-import { configSetOperation, validateServerUrl } from "./config-operations.ts";
-import type { ConnectionServiceDependencies } from "../connection-service.ts";
+import type { LoginServiceDependencies } from "../login-service-removal.ts";
 import { IntegrationRegistry } from "./integration-registry.ts";
 import {
   discoverTargetCandidates,
@@ -31,8 +29,8 @@ export async function interactiveSetupOperation(
     env: Env;
     cwd: string;
     stdin: string;
-    /** launchd boundary for the managed connection, injected by tests. */
-    service?: ConnectionServiceDependencies;
+    /** launchd boundary for removing the old login service, injected by tests. */
+    service?: LoginServiceDependencies;
   },
   prompt: SetupPrompt,
 ): Promise<CommandResult> {
@@ -95,20 +93,7 @@ export async function interactiveSetupOperation(
     if (preview.exitCode !== 0) return preview;
   }
 
-  let serverUrl = "";
-  if (!resolveConfiguredServerUrl(ctx.env)) {
-    const answer = await prompt.serverUrl();
-    if (answer.cancelled) return success(CANCELLED);
-    serverUrl = answer.value.trim();
-    if (serverUrl) {
-      const invalid = validateServerUrl(serverUrl);
-      if (invalid) return invalid;
-    }
-  }
-  prompt.note(
-    preview.stdout.trimEnd() + (serverUrl ? `\nSync server: ${serverUrl}` : ""),
-    "Setup plan",
-  );
+  prompt.note(preview.stdout.trimEnd(), "Setup plan");
   if (preview.skippedTargets && preview.skippedTargets.length > 0) {
     const labels = preview.skippedTargets.map(({ label }) => label);
     const skipped =
@@ -125,15 +110,6 @@ export async function interactiveSetupOperation(
     message: "Install EQNX into these targets?",
   });
   if (confirmed.cancelled || !confirmed.value) return success(CANCELLED);
-
-  if (serverUrl) {
-    try {
-      const configured = configSetOperation(["server-url", serverUrl], ctx);
-      if (configured.exitCode !== 0) return configured;
-    } catch (error) {
-      return failure(error instanceof Error ? error.message : String(error));
-    }
-  }
 
   return reconcileSelectedTargets(selected, {
     apply: true,

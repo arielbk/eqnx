@@ -2,15 +2,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
-import { updateConfigFile } from "@trace/core";
+import {
+  openTraceStore,
+  resolveTaskDocsDir,
+  updateConfigFile,
+} from "@trace/core";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   taskAddDocOperation,
   taskCaptureOperation,
   taskCreateOperation,
   taskUpdateDocOperation,
+  taskUpdateOperation,
 } from "./commands/task-operations.ts";
-import { skillWorkOnTaskOperation } from "./commands/skill-operations.ts";
+import {
+  skillReEnterOperation,
+  skillWorkOnTaskOperation,
+} from "./commands/skill-operations.ts";
+import { stateReflectOperation } from "./commands/state-operations.ts";
 import { createSyncHooks, startTraceServe } from "./serve.ts";
 import { requestAutomaticSync, runSyncCommand } from "./commands/sync.ts";
 import {
@@ -18,7 +27,7 @@ import {
   resolveAutomaticSyncStatePath,
   updateAutomaticSyncState,
 } from "./commands/automatic-sync-policy.ts";
-import type { Env } from "./commands/seam.ts";
+import type { Env, Store } from "./commands/seam.ts";
 
 /**
  * Every implicit sync trigger, driven through its *production* wiring — none of
@@ -81,6 +90,31 @@ const TRIGGERS: Trigger[] = [
       ).toBe(0);
     },
   },
+  ...(
+    [
+      ["task create", (ctx) => taskCreateOperation(["New task"], ctx)],
+      [
+        "task update",
+        (ctx, slug) =>
+          taskUpdateOperation([slug, "--description", "Clearer"], ctx),
+      ],
+      ["skill re-enter", (ctx, slug) => skillReEnterOperation([slug], ctx)],
+      ["state reflect", (ctx, slug) => stateReflectOperation([slug], ctx)],
+    ] as [
+      string,
+      (ctx: TriggerContext, slug: string) => { exitCode: number },
+    ][]
+  ).map(([name, run]) => ({
+    name,
+    fire: (ctx: TriggerContext) => {
+      const slug = taskCreateOperation(["A task"], ctx).stdout.trim();
+      const docs = resolveTaskDocsDir(join(ctx.cwd, "trace.sqlite"), slug);
+      mkdirSync(docs, { recursive: true });
+      writeFileSync(join(docs, "state.md"), "# A task\n\n## Next step\n\nGo.\n");
+      spawnMock.mockClear();
+      expect(run(ctx, slug)).toMatchObject({ exitCode: 0 });
+    },
+  })),
   {
     name: "task binding (skill work-on-task)",
     fire: (ctx) => {
@@ -183,10 +217,74 @@ describe("an automatic sync that would learn nothing never leaves the machine", 
     });
   });
 
-  test("a burst of triggers inside the floor spawns a single sync", async () => {
+  test("the board asking again inside the floor spawns a single sync", async () => {
     await withTriggerContext(true, (ctx) => {
+      requestAutomaticSync(ctx.env, { reason: "board" });
+      requestAutomaticSync(ctx.env, { reason: "board" });
+      expect(spawnMock).toHaveBeenCalledOnce();
+    });
+  });
+
+  test("a command that changed something never waits for the floor", async () => {
+    await withTriggerContext(true, (ctx) => {
+      requestAutomaticSync(ctx.env, { reason: "board" });
       requestAutomaticSync(ctx.env);
-      requestAutomaticSync(ctx.env);
+      expect(spawnMock).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe("the end of a turn sends only what the turn changed", () => {
+  const endTurn = (ctx: TriggerContext) =>
+    requestAutomaticSync(ctx.env, { reason: "turn-end" });
+  const withStore = <T>(ctx: TriggerContext, use: (store: Store) => T): T => {
+    const store = openTraceStore(join(ctx.cwd, "trace.sqlite"));
+    try {
+      return use(store);
+    } finally {
+      store.close();
+    }
+  };
+
+  test("nothing, and nothing later either", async () => {
+    await withSyncedMachine((ctx) => {
+      backdateLastSync(ctx, AUTOMATIC_SYNC_QUIET_MS + 60_000);
+      endTurn(ctx);
+      expect(spawnMock).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a session that only moved on is nothing", async () => {
+    await withSyncedMachine((ctx) => {
+      withStore(ctx, (store) =>
+        store.registerSession({
+          id: "talk",
+          transcriptPath: "/tmp/talk.jsonl",
+          tool: "claude",
+        }),
+      );
+      endTurn(ctx);
+      expect(spawnMock).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a doc written with any editor is sent", async () => {
+    await withSyncedMachine((ctx) => {
+      const { slug } = withStore(ctx, (store) => store.listTasks()[0]!);
+      const docs = resolveTaskDocsDir(join(ctx.cwd, "trace.sqlite"), slug);
+      mkdirSync(docs, { recursive: true });
+      writeFileSync(join(docs, "plan.md"), "# Plan");
+      endTurn(ctx);
+      expect(spawnMock).toHaveBeenCalledOnce();
+    });
+  });
+
+  test("a changed task is sent", async () => {
+    await withSyncedMachine((ctx) => {
+      withStore(ctx, (store) =>
+        store.updateTaskTitle(store.listTasks()[0]!.id, "Renamed"),
+      );
+      endTurn(ctx);
       expect(spawnMock).toHaveBeenCalledOnce();
     });
   });
@@ -233,10 +331,8 @@ function stubSyncServer(): typeof globalThis.fetch {
   return vi.fn<typeof globalThis.fetch>(async (input) => {
     const url = String(input);
     if (url.endsWith("/get-session")) return Response.json({ user: { id: "fixture-user" } });
-    if (url.endsWith("/blobs/missing")) return Response.json([]);
-    if (url.endsWith("/docs/push")) return Response.json({ accepted: 0, uploaded: 0 });
-    if (url.endsWith("/docs/manifests"))
-      return Response.json({ manifests: [], wrappedKeys: [] });
+    if (url.endsWith("/sync/docs"))
+      return Response.json({ docs: [], cursor: "0", more: false });
     if (url.endsWith("/sync/push")) return Response.json({ accepted: 1 });
     return Response.json({ tasks: [], sessions: [] });
   });
@@ -257,10 +353,6 @@ async function withTriggerContext(
     writeFileSync(
       join(dir, ".trace", "auth.json"),
       JSON.stringify({ accessToken: "secret" }),
-    );
-    writeFileSync(
-      join(dir, ".trace", "key.json"),
-      JSON.stringify({ masterKey: "12".repeat(32) }),
     );
     const databasePath = join(dir, "trace.sqlite");
     if (autoSync !== undefined) updateConfigFile(databasePath, { autoSync });

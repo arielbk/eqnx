@@ -3,28 +3,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, test } from "vitest";
+import { getDatabaseSync } from "./node-sqlite.ts";
 import { openTraceStore } from "./store.ts";
 import { readProjectFingerprints } from "./project-fingerprint.ts";
 import type { Task } from "./types.ts";
 import {
   compareSyncRows,
+  mergeSyncTaskRows,
   synchronize,
-  type SyncBlob,
-  type SyncDocManifest,
-  type SyncCursorScope,
+  type SyncDocsPage,
   type SyncDocumentStore,
   type SyncPayload,
-  type SyncStore,
+  type SyncTaskRow,
   type SyncTransport,
-  type SyncWrappedKey,
 } from "./sync.ts";
 
 class MemoryTransport implements SyncTransport {
   payload: SyncPayload = { tasks: [], sessions: [] };
-  manifests: SyncDocManifest[] = [];
-  wrappedKeys = new Map<string, string>();
-  blobs = new Map<string, Uint8Array>();
-  blobUploadSizes: number[] = [];
 
   async push(payload: SyncPayload) {
     let accepted = 0;
@@ -34,6 +29,11 @@ class MemoryTransport implements SyncTransport {
         if (index < 0) {
           (this.payload[kind] as typeof row[]).push(row);
           accepted += 1;
+        } else if (kind === "tasks") {
+          const stored = this.payload.tasks[index]!;
+          const merged = mergeSyncTaskRows(stored, row as SyncTaskRow);
+          if (JSON.stringify(merged) !== JSON.stringify(stored)) accepted += 1;
+          this.payload.tasks[index] = merged;
         } else if (compareSyncRows(row, this.payload[kind][index]!) > 0) {
           (this.payload[kind] as typeof row[])[index] = row;
           accepted += 1;
@@ -47,50 +47,12 @@ class MemoryTransport implements SyncTransport {
     return structuredClone(this.payload);
   }
 
-  async pushDocuments(
-    manifests: SyncDocManifest[],
-    blobs: SyncBlob[],
-    wrappedKeys: SyncWrappedKey[],
-  ) {
-    this.blobUploadSizes.push(blobs.length);
-    let accepted = 0;
-    for (const manifest of manifests) {
-      const index = this.manifests.findIndex((item) => item.taskId === manifest.taskId);
-      if (index < 0) {
-        this.manifests.push(structuredClone(manifest));
-        accepted += 1;
-      } else if (compareSyncRows(manifest, this.manifests[index]!) > 0) {
-        this.manifests[index] = structuredClone(manifest);
-        accepted += 1;
-      }
-    }
-    for (const { taskId, wrappedKey } of wrappedKeys) {
-      this.wrappedKeys.set(taskId, wrappedKey);
-    }
-    let uploaded = 0;
-    for (const blob of blobs) {
-      if (!this.blobs.has(blob.hash)) uploaded += 1;
-      this.blobs.set(blob.hash, blob.content.slice());
-    }
-    return { accepted, uploaded };
+  async pushDocs() {
+    return [];
   }
 
-  async pullDocumentManifests() {
-    return {
-      manifests: structuredClone(this.manifests),
-      wrappedKeys: [...this.wrappedKeys].map(([taskId, wrappedKey]) => ({
-        taskId,
-        wrappedKey,
-      })),
-    };
-  }
-
-  async missingBlobs(hashes: string[]) {
-    return hashes.filter((hash) => !this.blobs.has(hash));
-  }
-
-  async downloadBlob(hash: string) {
-    return this.blobs.get(hash)?.slice() ?? null;
+  async pullDocs(): Promise<SyncDocsPage> {
+    return { docs: [], cursor: "0", more: false };
   }
 }
 
@@ -103,9 +65,11 @@ class CursorTransport implements SyncTransport {
   pulledSince: (string | undefined)[] = [];
   pulledDocumentsSince: (string | undefined)[] = [];
   cursor: string | undefined;
-  documentsCursor: string | undefined;
+  documentPages: SyncDocsPage[] = [];
+  pushes = 0;
 
   async push() {
+    this.pushes += 1;
     return { accepted: 0 };
   }
 
@@ -114,84 +78,40 @@ class CursorTransport implements SyncTransport {
     return { tasks: [], sessions: [], cursor: this.cursor };
   }
 
-  async pushDocuments() {
-    return { accepted: 0, uploaded: 0 };
-  }
-
-  async pullDocumentManifests(since?: string) {
-    this.pulledDocumentsSince.push(since);
-    return { manifests: [], wrappedKeys: [], cursor: this.documentsCursor };
-  }
-
-  async missingBlobs() {
+  async pushDocs() {
     return [];
   }
 
-  async downloadBlob() {
-    return null;
+  async pullDocs(since?: string): Promise<SyncDocsPage> {
+    this.pulledDocumentsSince.push(since);
+    return (
+      this.documentPages.shift() ?? {
+        docs: [],
+        cursor: since ?? "0",
+        more: false,
+      }
+    );
   }
 }
 
-class MemoryDocumentStore implements SyncDocumentStore {
-  constructor(
-    private manifest: SyncDocManifest,
-    private readonly blobs: Map<string, Uint8Array>,
-  ) {}
-
-  async snapshot() {
-    return {
-      manifests: [structuredClone(this.manifest)],
-      blobs: [...this.blobs].map(([hash, content]) => ({ hash, content })),
-      wrappedKeys: [{ taskId: this.manifest.taskId, wrappedKey: "wrapped" }],
-    };
-  }
-
-  async apply(
-    manifests: SyncDocManifest[],
-    _wrappedKeys: SyncWrappedKey[],
-    download: (hash: string) => Promise<Uint8Array | null>,
-  ) {
-    const remote = manifests.find((item) => item.taskId === this.manifest.taskId);
-    if (!remote || compareSyncRows(remote, this.manifest) <= 0) return { pulled: 0, downloaded: 0 };
-    let downloaded = 0;
-    this.blobs.clear();
-    for (const file of testFiles(remote)) {
-      const content = await download(file.blobHash);
-      if (!content) throw new Error(`missing blob ${file.blobHash}`);
-      this.blobs.set(file.blobHash, content);
-      downloaded += 1;
-    }
-    this.manifest = structuredClone(remote);
-    return { pulled: 1, downloaded };
-  }
-
-  paths() {
-    return testFiles(this.manifest).map((file) => file.path);
-  }
-}
-
-function testFiles(
-  manifest: SyncDocManifest,
-): { path: string; blobHash: string }[] {
-  return JSON.parse(manifest.filesCiphertext) as {
-    path: string;
-    blobHash: string;
-  }[];
-}
-
-/**
- * A SyncStore with no rows of its own, for the document tests: they exercise
- * manifests and blobs, and only need synchronize() to have something to call.
- * Its watermarks live in memory rather than sqlite.
- */
-function rowlessStore(): SyncStore {
-  const cursors = new Map<SyncCursorScope, string>();
-  return {
-    syncSnapshot: () => ({ tasks: [], sessions: [] }),
-    mergeSyncPayload: () => ({ pulled: 0 }),
-    syncCursor: (scope) => cursors.get(scope) ?? null,
-    setSyncCursor: (scope, cursor) => void cursors.set(scope, cursor),
+/** The document half, with nothing on disk: only what synchronize() drives. */
+function documentStore(
+  overrides: Partial<SyncDocumentStore> = {},
+): SyncDocumentStore & { finished: number } {
+  const documents = {
+    finished: 0,
+    prepare() {},
+    apply: () => ({ pulled: 0, deferred: 0 }),
+    finish() {
+      documents.finished += 1;
+    },
+    pending: () => [],
+    settle: () => ({ saved: 0, pulled: 0, retry: false }),
+    conflicts: () => [],
+    problems: () => [],
+    ...overrides,
   };
+  return documents;
 }
 
 function database(name: string) {
@@ -373,7 +293,7 @@ describe("row synchronization", () => {
       projectRootCommit: fingerprints.rootCommit,
     });
     // A project without a git identity rides as nulls, not a crash.
-    expect(rows.find((row) => row.projectRoot === "")).toMatchObject({
+    expect(rows.find((row) => row.projectRoot === null)).toMatchObject({
       projectRemoteUrl: null,
       projectRootCommit: null,
     });
@@ -502,7 +422,7 @@ describe("row synchronization", () => {
     store.close();
   });
 
-  test("last write wins, including archive versus edit conflicts", async () => {
+  test("edits to different fields on two machines both survive", async () => {
     const server = new MemoryTransport();
     const first = openTraceStore(database("first"));
     const second = openTraceStore(database("second"));
@@ -510,18 +430,153 @@ describe("row synchronization", () => {
     await synchronize(first, server);
     await synchronize(second, server);
 
-    first.archiveTask(task.id);
+    first.pinTask(task.id);
     await new Promise((resolve) => setTimeout(resolve, 2));
-    second.updateTaskDescription(task.id, "remote edit");
+    second.updateTaskTitle(task.id, "Renamed later");
     await synchronize(second, server);
     await synchronize(first, server);
+    await synchronize(second, server);
 
-    expect(first.getTask(task.id)).toMatchObject({
-      description: "remote edit",
-      archivedAt: null,
-    });
+    // The rename is newer, but it says nothing about the pin.
+    for (const store of [first, second]) {
+      expect(store.getTask(task.id)).toMatchObject({
+        title: "Renamed later",
+        pinnedAt: expect.any(String),
+      });
+    }
+    expect(first.syncSnapshot().tasks).toEqual(second.syncSnapshot().tasks);
     first.close();
     second.close();
+  });
+
+  test("the later edit to one field wins", async () => {
+    const server = new MemoryTransport();
+    const first = openTraceStore(database("first"));
+    const second = openTraceStore(database("second"));
+    const task = first.createTask("Original");
+    await synchronize(first, server);
+    await synchronize(second, server);
+    first.updateTaskTitle(task.id, "Earlier");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    second.updateTaskTitle(task.id, "Later");
+    await synchronize(second, server);
+    await synchronize(first, server);
+    await synchronize(second, server);
+    expect(first.getTask(task.id)?.title).toBe("Later");
+    expect(second.getTask(task.id)?.title).toBe("Later");
+    first.close();
+    second.close();
+  });
+
+  test("a store from before field times keeps its data and dates every field to the row", () => {
+    const path = database("migrated");
+    const before = openTraceStore(path);
+    const task = before.createTask("Already here", "/project", "kept");
+    before.pinTask(task.id);
+    const [row] = before.syncSnapshot().tasks;
+    before.close();
+    const db = new (getDatabaseSync())(path);
+    db.exec("ALTER TABLE tasks DROP COLUMN field_updated_at");
+    db.exec(
+      `DELETE FROM "__drizzle_migrations" WHERE created_at >= 1798200000000`,
+    );
+    db.exec("DROP TABLE IF EXISTS doc_sync");
+    db.close();
+
+    const after = openTraceStore(path);
+    expect(after.syncSnapshot().tasks).toEqual([
+      {
+        ...row,
+        fieldUpdatedAt: {
+          title: row!.updatedAt,
+          description: row!.updatedAt,
+          archivedAt: row!.updatedAt,
+          pinnedAt: row!.updatedAt,
+          project: row!.updatedAt,
+        },
+      },
+    ]);
+    after.close();
+  });
+
+  describe("a task with no project", () => {
+    const chatTask: SyncTaskRow = {
+      id: "chat-task",
+      title: "Started in chat",
+      slug: "started-in-chat",
+      createdAt: "2026-07-18T00:00:00.000Z",
+      projectRoot: null,
+      archivedAt: null,
+      description: null,
+      updatedAt: "2026-07-18T00:00:00.000Z",
+      machineId: "chat",
+    };
+
+    test("is accepted and lists like any other", () => {
+      const store = openTraceStore(database("chat"));
+      store.mergeSyncPayload({ tasks: [chatTask], sessions: [] });
+      expect(store.getTask("chat-task")?.projectRoot).toBe("");
+      expect(store.listTaskSummaries()).toMatchObject([
+        { id: "chat-task", projectSlug: "no-project" },
+      ]);
+      expect(store.syncSnapshot().tasks[0]?.projectRoot).toBeNull();
+      store.close();
+    });
+
+    test("takes a project once, and an older empty one never clears it", () => {
+      const dir = mkdtempSync(join(tmpdir(), "trace-sync-"));
+      const root = join(dir, "checkout");
+      createRepository(root, "git@github.com:trace/checkout.git");
+      const store = openTraceStore(join(dir, "trace.db"));
+      store.mergeSyncPayload({ tasks: [chatTask], sessions: [] });
+
+      expect(store.attachTaskToProject("chat-task", root).projectRoot).toBe(root);
+      expect(store.attachTaskToProject("chat-task", "/other").projectRoot).toBe(
+        root,
+      );
+      expect(store.syncSnapshot().tasks[0]).toMatchObject({
+        projectRoot: root,
+        projectRemoteUrl: "github.com/trace/checkout",
+      });
+
+      store.mergeSyncPayload({
+        tasks: [
+          {
+            ...chatTask,
+            title: "Renamed in chat",
+            updatedAt: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+        sessions: [],
+      });
+      expect(store.getTask("chat-task")).toMatchObject({
+        title: "Renamed in chat",
+        projectRoot: root,
+      });
+      store.close();
+    });
+  });
+
+  test("a pulled slug can never name a directory outside the store", () => {
+    const store = openTraceStore(database("slug"));
+    store.mergeSyncPayload({
+      tasks: [
+        {
+          id: "0f0f0f0f-0000-4000-8000-000000000000",
+          title: "Escape",
+          slug: "../../../escape",
+          createdAt: "2026-07-18T00:00:00.000Z",
+          projectRoot: null,
+          archivedAt: null,
+          description: null,
+          updatedAt: "2026-07-18T00:00:00.000Z",
+          machineId: "chat",
+        },
+      ],
+      sessions: [],
+    });
+    expect(store.listTasks()[0]?.slug).toBe("escape");
+    store.close();
   });
 });
 
@@ -579,86 +634,70 @@ describe("incremental pull", () => {
     store.close();
   });
 
-  test("document manifests keep a watermark of their own", async () => {
+  test("docs are read page by page on a watermark of their own", async () => {
     const server = new CursorTransport();
     const store = openTraceStore(database("doc-cursor"));
-    const documents = new MemoryDocumentStore(
-      {
-        taskId: "task-a",
-        filesCiphertext: "[]",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-        machineId: "machine-a",
-      },
-      new Map(),
-    );
 
     server.cursor = "7";
-    server.documentsCursor = "4";
-    await synchronize(store, server, documents);
-    await synchronize(store, server, documents);
+    server.documentPages = [
+      { docs: [], cursor: "3", more: true },
+      { docs: [], cursor: "4", more: false },
+    ];
+    await synchronize(store, server, documentStore());
+    await synchronize(store, server, documentStore());
 
     // The two endpoints advance independently — they serve different tables,
     // so folding them into one watermark would skip whichever lagged.
     expect(server.pulledSince).toEqual([undefined, "7"]);
-    expect(server.pulledDocumentsSince).toEqual([undefined, "4"]);
+    expect(server.pulledDocumentsSince).toEqual([undefined, "3", "4"]);
     expect(store.syncCursor("documents")).toBe("4");
     store.close();
   });
-});
 
-describe("document synchronization", () => {
-  test("content-addressed documents converge, removals replace the task manifest, and re-sync is a no-op", async () => {
-    const server = new MemoryTransport();
-    const first = new MemoryDocumentStore(
-      {
-        taskId: "task-a",
-        filesCiphertext: JSON.stringify([
-          { path: "state.md", blobHash: "state-v1" },
-          { path: "notes.md", blobHash: "notes-v1" },
-        ]),
-        updatedAt: "2026-01-01T00:00:00.000Z",
-        machineId: "machine-a",
-      },
-      new Map([
-        ["state-v1", new TextEncoder().encode("state")],
-        ["notes-v1", new TextEncoder().encode("notes")],
-      ]),
+  test("a deferred doc holds the watermark, and later pages still land", async () => {
+    const server = new CursorTransport();
+    server.documentPages = [
+      { docs: [], cursor: "1", more: true },
+      { docs: [], cursor: "2", more: true },
+      { docs: [], cursor: "3", more: false },
+    ];
+    const store = openTraceStore(database("deferred"));
+    let pages = 0;
+    const result = await synchronize(
+      store,
+      server,
+      documentStore({
+        apply: () => {
+          pages += 1;
+          return { pulled: 0, deferred: pages === 2 ? 1 : 0 };
+        },
+      }),
     );
-    const second = new MemoryDocumentStore(
-      {
-        taskId: "task-a",
-        filesCiphertext: "[]",
-        updatedAt: "2025-01-01T00:00:00.000Z",
-        machineId: "machine-b",
-      },
-      new Map(),
-    );
+    expect(pages).toBe(3);
+    expect(result.docs?.deferred).toBe(1);
+    expect(store.syncCursor("documents")).toBe("1");
+    store.close();
+  });
 
-    expect(await synchronize(rowlessStore(), server, first))
-      .toMatchObject({ uploadedBlobs: 2, pushedManifests: 1 });
-    // Wrapped keys ride alongside manifests through synchronize().
-    expect(server.wrappedKeys.get("task-a")).toBe("wrapped");
-    expect(await synchronize(rowlessStore(), server, second))
-      .toMatchObject({ downloadedBlobs: 2, pulledManifests: 1 });
-    expect(second.paths()).toEqual(["state.md", "notes.md"]);
+  test("a pull sends nothing, and finishes the docs it took even when it is cut short", async () => {
+    const server = new CursorTransport();
+    const store = openTraceStore(database("pull-only"));
+    await synchronize(store, server, documentStore(), { direction: "pull" });
+    expect(server.pushes).toBe(0);
 
-    const removal = new MemoryDocumentStore(
-      {
-        taskId: "task-a",
-        filesCiphertext: JSON.stringify([
-          { path: "state.md", blobHash: "state-v1" },
-        ]),
-        updatedAt: "2026-01-02T00:00:00.000Z",
-        machineId: "machine-b",
-      },
-      new Map([["state-v1", new TextEncoder().encode("state")]]),
+    server.documentPages = [{ docs: [], cursor: "9", more: true }];
+    const documents = documentStore();
+    const pullDocs = server.pullDocs.bind(server);
+    server.pullDocs = async (since) => {
+      if (since === "9") throw new Error("offline");
+      return pullDocs(since);
+    };
+    await expect(synchronize(store, server, documents)).rejects.toThrow(
+      "offline",
     );
-    await synchronize(rowlessStore(), server, removal);
-    await synchronize(rowlessStore(), server, first);
-    expect(first.paths()).toEqual(["state.md"]);
-    expect(await synchronize(rowlessStore(), server, first))
-      .toMatchObject({ uploadedBlobs: 0, pushedManifests: 0, downloadedBlobs: 0, pulledManifests: 0 });
-    expect(server.blobUploadSizes.at(-1)).toBe(0);
+    expect(documents.finished).toBe(1);
+    expect(store.syncCursor("documents")).toBe("9");
+    store.close();
   });
 });
 
@@ -868,20 +907,6 @@ describe("last-work context synchronization", () => {
     first.close();
     second.close();
   });
-});
-
-test("deferred document manifests report partial recovery and retain their cursor", async () => {
-  const server = new CursorTransport();
-  server.documentsCursor = "next";
-  const store = openTraceStore(database("partial-restore"));
-  try {
-    const result = await synchronize(store, server, {
-      snapshot: async () => ({ manifests: [], blobs: [], wrappedKeys: [] }),
-      apply: async () => ({ pulled: 0, downloaded: 0, deferred: 1 }),
-    });
-    expect(result.deferredManifests).toBe(1);
-    expect(store.syncCursor("documents")).toBeNull();
-  } finally { store.close(); }
 });
 
 describe("session origin machine", () => {

@@ -120,9 +120,6 @@ function prompt(answer?: boolean) {
     async selectTargets({ initialValues }) {
       return { cancelled: false, value: initialValues };
     },
-    async serverUrl() {
-      return { cancelled: false, value: "" };
-    },
     async confirm(request) {
       if (!request.message.includes("footer")) {
         return { cancelled: false, value: true };

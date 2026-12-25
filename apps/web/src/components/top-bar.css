@@ -65,6 +65,22 @@ html:has(.top-bar) {
   color: var(--color-heading);
 }
 
+.top-bar-tools > button[data-state="open"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* Beside the account, on one line, so nothing in the bar ever moves for it. */
+.top-bar-tools > [role="status"] {
+  overflow: hidden;
+  max-width: min(420px, 50vw);
+  margin-right: 2px;
+  border-radius: 8px;
+  padding: 8px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .top-bar :is(a, button):focus-visible {
   outline: 2px solid var(--color-highlight);
   outline-offset: -2px;

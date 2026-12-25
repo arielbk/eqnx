@@ -25,10 +25,11 @@ import {
   ARCHIVE_EXIT_MS,
   ARCHIVE_SUCCESS_HOLD_MS,
 } from "../components/TaskRow.tsx";
-import {
-  LocalTraceSource,
-  TraceDataSourceProvider,
-} from "../lib/trace-data-source.ts";
+
+let phone = false;
+afterEach(() => {
+  phone = false;
+});
 
 beforeAll(() => {
   Object.defineProperty(navigator, "clipboard", {
@@ -39,7 +40,8 @@ beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockImplementation((query: string) => ({
-      matches: false,
+      // A desktop too narrow for the sidebar or a second pane.
+      matches: !phone && query.includes("min-width: 768px"),
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -243,86 +245,7 @@ describe("TasksPage", () => {
     expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
   });
 
-  test("a paired hosted board archives and pins over the bridge without an account menu", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
-    const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
-    const fetchMock = vi.fn().mockImplementation(async (input: unknown) => {
-      const url = String(input);
-      const body = url.includes("/api/tasks/") ? task : [task];
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(
-      <TraceDataSourceProvider source={new LocalTraceSource(origin)}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Pin CLI work" }),
-    );
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url]) =>
-          String(url).endsWith("/api/tasks/cli-work/pin"),
-        ),
-      ).toBe(true),
-    );
-
-    expect(
-      screen.getByRole("button", { name: "Archive CLI work" }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "Account" }),
-    ).not.toBeInTheDocument();
-  });
-
-  test("a hosted board whose runtime grants the account offers signing in", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
-    const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(async (input: unknown) => {
-        const url = String(input);
-        if (url.endsWith("/api/connection")) {
-          return Response.json({
-            service: "trace",
-            protocolVersion: 1,
-            capabilities: ["taskDetails", "taskMutations", "account", "sync"],
-          });
-        }
-        if (url.includes("/api/sync/status")) {
-          return Response.json({ state: "logged-out", serverConfigured: true });
-        }
-        return Response.json(url.includes("/api/tasks/") ? task : [task]);
-      }),
-    );
-
-    const source = new LocalTraceSource(origin);
-    await source.connect();
-
-    render(
-      <TraceDataSourceProvider source={source}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
-
-    expect(
-      await screen.findByRole("button", { name: "Account" }),
-    ).toBeVisible();
-  });
-
-  test("a hosted pin refreshes the cached task list on success and leaves it intact on failure", async () => {
-    const origin = "http://127.0.0.1:4317";
-    localStorage.setItem(`trace.bridgeCredential:${origin}`, "a".repeat(43));
+  test("a pin refreshes the cached task list on success and leaves it intact on failure", async () => {
     const task = summary({ id: "task-1", slug: "cli-work", title: "CLI work" });
     let pinOk = true;
     const fetchMock = vi.fn().mockImplementation(async (input: unknown) => {
@@ -348,12 +271,7 @@ describe("TasksPage", () => {
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/pin"))
         .length;
 
-    render(
-      <TraceDataSourceProvider source={new LocalTraceSource(origin)}>
-        <TasksPage />
-      </TraceDataSourceProvider>,
-      { wrapper: makeQueryWrapper() },
-    );
+    render(<TasksPage />, { wrapper: makeQueryWrapper() });
 
     const listsBeforeSuccess = listCalls();
     fireEvent.click(
@@ -514,6 +432,7 @@ describe("TasksPage", () => {
   });
 
   test("carries the global account control in its header", async () => {
+    phone = true;
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation((url: string) =>
@@ -626,6 +545,70 @@ describe("TasksPage", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/cli-work/archive", {
       method: "POST",
+      keepalive: true,
+    });
+  });
+
+  describe("leaving before an archive is sent", () => {
+    async function archiveOne() {
+      const fetchMock = vi
+        .fn()
+        .mockImplementation((url: string) =>
+          Promise.resolve(
+            Response.json(
+              url === "/api/tasks"
+                ? [
+                    summary({
+                      id: "task-1",
+                      slug: "cli-work",
+                      title: "CLI work",
+                    }),
+                  ]
+                : { id: "task-1", archivedAt: "2026-01-01T00:00:00.000Z" },
+            ),
+          ),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      const view = render(<TasksPage />, { wrapper: makeQueryWrapper() });
+      await screen.findByText("CLI work");
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole("button", { name: "Archive CLI work" }));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      const sent = () =>
+        fetchMock.mock.calls.filter(([url]) =>
+          String(url).endsWith("/archive"),
+        );
+      expect(sent()).toHaveLength(0);
+      return { view, sent };
+    }
+
+    test("the list sends it", async () => {
+      const { view, sent } = await archiveOne();
+      view.unmount();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toHaveLength(1);
+    });
+
+    test("the page sends it, once, in a request that outlives it", async () => {
+      const { view, sent } = await archiveOne();
+      fireEvent(window, new Event("pagehide"));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]![1]).toMatchObject({ keepalive: true });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      view.unmount();
+      expect(sent()).toHaveLength(1);
+    });
+
+    test("an undone archive stays undone", async () => {
+      const { view, sent } = await archiveOne();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Unarchive CLI work" }),
+      );
+      fireEvent(window, new Event("pagehide"));
+      view.unmount();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toHaveLength(0);
     });
   });
 
@@ -687,6 +670,7 @@ describe("TasksPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/cli-work/archive", {
       method: "POST",
+      keepalive: true,
     });
     await act(() => vi.advanceTimersByTimeAsync(50));
     expect(rowFor("CLI work")).toBeNull();

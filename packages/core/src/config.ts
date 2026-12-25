@@ -82,14 +82,24 @@ export function updateConfigFile(
   writeConfigFile(databasePath, { ...current, ...patch });
 }
 
+/** The hosted service, used unless another server is configured. */
+export const DEFAULT_SERVER_URL = "https://api.eqnx.ai";
+
 /**
- * The sync server URL the client should talk to, or `undefined` when none is
- * configured. `TRACE_SERVER_URL` is the explicit env override; otherwise the
- * `config.json` beside the database supplies it (`eqnx config set
- * server-url`). Trailing slashes are stripped so callers can append `/api/...`
+ * The sync server URL the client should talk to. `TRACE_SERVER_URL` is the
+ * explicit env override; otherwise the `config.json` beside the database
+ * supplies it (`eqnx config set server-url`), and without either it is the
+ * hosted service. Trailing slashes are stripped so callers can append `/api/...`
  * paths directly. Resolution never throws: with no usable database path there
  * is simply no config file to read.
  */
+export function resolveServerUrl(
+  env: Record<string, string | undefined>,
+): string {
+  return resolveConfiguredServerUrl(env) ?? DEFAULT_SERVER_URL;
+}
+
+/** The configured sync server, or `undefined` when none was chosen. */
 export function resolveConfiguredServerUrl(
   env: Record<string, string | undefined>,
 ): string | undefined {

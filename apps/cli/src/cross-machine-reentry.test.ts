@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
 import { openTraceStore, resolveTaskDocsDir } from "@trace/core";
-import { FakeSyncServer } from "./fake-sync-server.ts";
+import { FakeCloud } from "./fake-sync-server.ts";
 import type { Env } from "./commands/seam.ts";
 import { runSyncCommand } from "./commands/sync.ts";
 
@@ -14,10 +14,6 @@ function setupMachine(root: string, name: string, token: string) {
   const home = join(root, name, "home");
   mkdirSync(join(home, ".trace"), { recursive: true });
   writeFileSync(join(home, ".trace", "auth.json"), JSON.stringify({ accessToken: token }));
-  writeFileSync(
-    join(home, ".trace", "key.json"),
-    JSON.stringify({ masterKey: "12".repeat(32) }),
-  );
   const db = join(root, name, "trace.sqlite");
   const env: Env = { HOME: home, TRACE_DB: db, TRACE_SERVER_URL: "https://sync.test" };
   return { home, db, env };
@@ -25,7 +21,10 @@ function setupMachine(root: string, name: string, token: string) {
 
 test("a handoff on machine A re-enters on machine B with state.md, docs, and A's session pointer", async () => {
   const root = mkdtempSync(join(tmpdir(), "trace-cross-machine-"));
-  const server = new FakeSyncServer("shared-token");
+  const server = new FakeCloud({
+    token: "shared-token",
+    user: { id: "user" },
+  });
   const machineA = setupMachine(root, "a", "shared-token");
   const machineB = setupMachine(root, "b", "shared-token");
 
@@ -93,7 +92,10 @@ test("a handoff on machine A re-enters on machine B with state.md, docs, and A's
 
 test("a foreign transcript locator on machine B fails soft instead of throwing", async () => {
   const root = mkdtempSync(join(tmpdir(), "trace-cross-machine-softfail-"));
-  const server = new FakeSyncServer("shared-token");
+  const server = new FakeCloud({
+    token: "shared-token",
+    user: { id: "user" },
+  });
   const machineA = setupMachine(root, "a", "shared-token");
   const machineB = setupMachine(root, "b", "shared-token");
 
@@ -124,7 +126,7 @@ test("a foreign transcript locator on machine B fails soft instead of throwing",
     // With no readable transcript, token totals stay at zero rather than erroring.
     expect(timeline!.tokenTotals.totalTokens).toBe(0);
 
-    // A second sync on B is a no-op: no doc blobs to download, files unchanged.
+    // A second sync on B is a no-op: nothing to download, files unchanged.
     const resync = await runSyncCommand(machineB.env, { fetch: server.fetch });
     expect(resync.exitCode).toBe(0);
     storeB.close();

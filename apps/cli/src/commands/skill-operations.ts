@@ -27,7 +27,7 @@ import {
   computeTaskStateFreshness,
   proseDriftReason,
 } from "./state-operations.ts";
-import { reconcileStateFooter } from "./task-operations.ts";
+import { reconcileStateFooter } from "./state-footer.ts";
 import {
   attempt,
   failure,
@@ -86,7 +86,7 @@ export function skillWorkOnTaskOperation(
     // The session identity arrives on the command line here, so this seam
     // always binds — there is no "is anyone live?" question to ask.
     const session = bindSessionToTask(
-      { store, databasePath, task, cwd: ctx.cwd },
+      { store, databasePath, task, cwd: ctx.cwd, projectRoot },
       registerInput,
     );
 
@@ -119,7 +119,7 @@ export function skillReEnterOperation(
     return projectRootAttempt.result;
   }
 
-  return withStore(ctx.env, (store, databasePath) => {
+  const result = withStore(ctx.env, (store, databasePath) => {
     const tasks = store.listTasks();
     const resolved = resolveSkillTaskRef(tasks, ref, (id) => store.getTask(id));
     if (!resolved) return failure(taskNotFoundMessage(tasks, ref), 1);
@@ -134,6 +134,13 @@ export function skillReEnterOperation(
     // natively gets its state.md listed (and correct) for the entering agent.
     reconcileStateFooter(store, databasePath, resolved);
 
+    const projectRoot =
+      projectRootAttempt && projectRootAttempt.ok
+        ? projectRootAttempt.value
+        : ctx.cwd;
+    // Before the manifest, so it names the project the task has just joined.
+    if (registration) store.attachTaskToProject(resolved.id, projectRoot);
+
     const manifest = store.getReEntryManifest(resolved.id);
     if (!manifest) return failure(taskNotFoundMessage(tasks, ref), 1);
 
@@ -146,14 +153,10 @@ export function skillReEnterOperation(
     const bound = registration !== null;
     if (registration) {
       projectResolution = formatProjectResolution(
-        store.resolveProject(
-          projectRootAttempt && projectRootAttempt.ok
-            ? projectRootAttempt.value
-            : ctx.cwd,
-        ),
+        store.resolveProject(projectRoot),
       );
       bindSessionToTask(
-        { store, databasePath, task: resolved, cwd: ctx.cwd },
+        { store, databasePath, task: resolved, cwd: ctx.cwd, projectRoot },
         registration,
       );
     }
@@ -185,6 +188,8 @@ export function skillReEnterOperation(
       stderr: projectResolution,
     };
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 // Best-effort per parent: a missing or half-written transcript must never

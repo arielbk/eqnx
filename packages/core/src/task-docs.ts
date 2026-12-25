@@ -5,6 +5,7 @@ import {
   parseDocPointer,
   resolveDocPointerTarget,
 } from "./doc-pointer.ts";
+import { isInternalDocPath } from "./doc-sync-paths.ts";
 import type { TaskDoc } from "./types.ts";
 
 // `ref` is the on-disk directory key for a task — the slug for tasks created
@@ -36,7 +37,7 @@ function readNativeTaskDocs(
 
   try {
     return readdirSync(docsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
+      .filter((entry) => entry.isFile() && !isInternalDocPath(entry.name))
       .map((entry) => {
         const path = join(docsDir, entry.name);
         const doc: TaskDoc = {
@@ -105,6 +106,7 @@ export function mergeTaskDocs(
   }
 
   for (const doc of registered) {
+    if (isInternalDocPath(doc.path)) continue;
     const promoted = promotedByPath.get(
       docsDir && !isAbsolute(doc.path) ? resolve(docsDir, doc.path) : doc.path,
     );

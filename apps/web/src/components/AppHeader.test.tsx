@@ -76,11 +76,16 @@ describe("AppHeader", () => {
     expect(screen.getByText("synced 2m ago")).toBeInTheDocument();
   });
 
-  test("carries the account control, which holds the theme setting", () => {
+  test("carries the account control and the theme button", () => {
     renderHeader();
     // Global machine state belongs to the shared header, so every page that
     // uses it gets the account menu without opting in.
-    fireEvent.click(screen.getByRole("button", { name: /account/i }));
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /account/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Use dark theme" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    // What the system uses anyway is followed, not pinned.
+    fireEvent.click(screen.getByRole("button", { name: "Use light theme" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("trace.theme")).toBeNull();
   });
 });

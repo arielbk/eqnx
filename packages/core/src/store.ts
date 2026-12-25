@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -73,6 +73,7 @@ import type {
   SessionTool,
   Task,
   TaskDoc,
+  TaskDocConflict,
   TaskStore,
   TaskSummary,
   TaskTimeline,
@@ -82,8 +83,14 @@ import type {
 } from "./types.ts";
 import {
   compareSyncRows,
+  mergeSyncTaskRows,
+  SYNC_TASK_FIELDS,
+  syncFieldTime,
   type SyncCursorScope,
+  type SyncDocRecord,
   type SyncPayload,
+  type SyncTaskField,
+  type SyncTaskRow,
 } from "./sync.ts";
 
 // Filesystem roots read-time subagent discovery resolves against; both default
@@ -203,8 +210,8 @@ class NodeSqliteTaskStore implements TaskStore {
     this.#sqlite
       .prepare(
         `
-          INSERT INTO tasks (id, title, slug, created_at, project_root, project_id, archived_at, description, pinned_at, updated_at, machine_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO tasks (id, title, slug, created_at, project_root, project_id, archived_at, description, pinned_at, updated_at, machine_id, field_updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
       )
       .run(
@@ -219,6 +226,7 @@ class NodeSqliteTaskStore implements TaskStore {
         task.pinnedAt,
         task.createdAt,
         this.#machineId,
+        fieldTimesAt(task.createdAt),
       );
 
     return task;
@@ -330,7 +338,7 @@ class NodeSqliteTaskStore implements TaskStore {
       .map((row) => taskFromRow(row as TaskRow));
   }
 
-  listTaskSummaries({ includeNextStep = true } = {}): TaskSummary[] {
+  listTaskSummaries(): TaskSummary[] {
     type TaskSummaryRow = TaskRow & { project_slug: string };
     const tasks = this.#sqlite
       .prepare(
@@ -408,7 +416,7 @@ class NodeSqliteTaskStore implements TaskStore {
       const hasDocs = (dAgg?.count ?? 0) > 0;
       const state = this.#activeState(task);
       const preview =
-        includeNextStep && state?.nextStep && markdownPreview(state.nextStep);
+        state?.nextStep && markdownPreview(state.nextStep);
 
       return {
         ...task,
@@ -466,9 +474,9 @@ class NodeSqliteTaskStore implements TaskStore {
     if (!task) throw new Error(`Task not found: ${ref}`);
 
     const normalizedDescription = description.trim() || undefined;
-    this.#sqlite
-      .prepare("UPDATE tasks SET description = ?, updated_at = ?, machine_id = ? WHERE id = ?")
-      .run(normalizedDescription ?? null, this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, {
+      description: normalizedDescription ?? null,
+    });
 
     const updated: Task = { ...task };
     if (normalizedDescription) updated.description = normalizedDescription;
@@ -491,9 +499,7 @@ class NodeSqliteTaskStore implements TaskStore {
       ? humanizeSlug(trimmedTitle)
       : trimmedTitle;
 
-    this.#sqlite
-      .prepare("UPDATE tasks SET title = ?, updated_at = ?, machine_id = ? WHERE id = ?")
-      .run(normalizedTitle, this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, { title: normalizedTitle });
 
     return { ...task, title: normalizedTitle };
   }
@@ -505,11 +511,7 @@ class NodeSqliteTaskStore implements TaskStore {
     // Archiving retires a task from active work, so a pin — a marker of
     // current focus — no longer applies and is cleared rather than kept stale.
     const archivedAt = new Date().toISOString();
-    this.#sqlite
-      .prepare(
-        "UPDATE tasks SET archived_at = ?, pinned_at = NULL, updated_at = ?, machine_id = ? WHERE id = ?",
-      )
-      .run(archivedAt, this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, { archivedAt, pinnedAt: null });
 
     return { ...task, archivedAt, pinnedAt: null };
   }
@@ -518,9 +520,7 @@ class NodeSqliteTaskStore implements TaskStore {
     const task = this.getTaskByRef(ref);
     if (!task) throw new Error(`Task not found: ${ref}`);
 
-    this.#sqlite
-      .prepare("UPDATE tasks SET archived_at = NULL, updated_at = ?, machine_id = ? WHERE id = ?")
-      .run(this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, { archivedAt: null });
 
     return { ...task, archivedAt: null };
   }
@@ -604,9 +604,7 @@ class NodeSqliteTaskStore implements TaskStore {
     // Bumping updated_at/machine_id puts the pin on the last-write-wins
     // clock; without it a pin-only change never beats the stored sync row.
     const pinnedAt = new Date().toISOString();
-    this.#sqlite
-      .prepare("UPDATE tasks SET pinned_at = ?, updated_at = ?, machine_id = ? WHERE id = ?")
-      .run(pinnedAt, this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, { pinnedAt });
 
     return { ...task, pinnedAt };
   }
@@ -615,11 +613,60 @@ class NodeSqliteTaskStore implements TaskStore {
     const task = this.getTaskByRef(ref);
     if (!task) throw new Error(`Task not found: ${ref}`);
 
-    this.#sqlite
-      .prepare("UPDATE tasks SET pinned_at = NULL, updated_at = ?, machine_id = ? WHERE id = ?")
-      .run(this.#updatedNow(), this.#machineId, task.id);
+    this.#editTask(task.id, { pinnedAt: null });
 
     return { ...task, pinnedAt: null };
+  }
+
+  attachTaskToProject(ref: string, projectRoot: string): Task {
+    const task = this.getTaskByRef(ref);
+    if (!task) throw new Error(`Task not found: ${ref}`);
+    const root = projectRoot.trim();
+    if (task.projectRoot || !root) return task;
+
+    const project = this.resolveProject(root).project;
+    this.#sqlite
+      .prepare("UPDATE tasks SET project_root = ?, project_id = ? WHERE id = ?")
+      .run(root, project.id, task.id);
+    this.#touchTask(task.id, ["project"]);
+    return { ...task, projectRoot: root, projectId: project.id };
+  }
+
+  // Write the named fields and move their clocks. Going through one place is
+  // what keeps a field from changing without its time, which another machine
+  // would then never hear about.
+  #editTask(
+    id: string,
+    changes: Partial<
+      Pick<SyncTaskRow, "title" | "description" | "archivedAt" | "pinnedAt">
+    >,
+  ): void {
+    const columns = {
+      title: "title",
+      description: "description",
+      archivedAt: "archived_at",
+      pinnedAt: "pinned_at",
+    } as const;
+    const fields = Object.keys(changes) as (keyof typeof columns)[];
+    this.#sqlite
+      .prepare(
+        `UPDATE tasks SET ${fields.map((field) => `${columns[field]} = ?`).join(", ")} WHERE id = ?`,
+      )
+      .run(...fields.map((field) => changes[field] ?? null), id);
+    this.#touchTask(id, fields);
+  }
+
+  #touchTask(id: string, fields: readonly SyncTaskField[]): void {
+    const now = this.#updatedNow();
+    const patch = Object.fromEntries(fields.map((field) => [field, now]));
+    this.#sqlite
+      .prepare(
+        `UPDATE tasks
+         SET field_updated_at = json_patch(field_updated_at, ?),
+             updated_at = ?, machine_id = ?
+         WHERE id = ?`,
+      )
+      .run(JSON.stringify(patch), now, this.#machineId, id);
   }
 
   registerSession(input: RegisterSessionInput): Session {
@@ -1233,6 +1280,7 @@ class NodeSqliteTaskStore implements TaskStore {
     );
     const stateAuthor = resolveStateAuthor(sessionList, stateUpdatedAt);
     const stateStale = freshness.needsProsePass;
+    const conflicts = this.listDocConflicts(task.id);
 
     return {
       task: {
@@ -1250,6 +1298,7 @@ class NodeSqliteTaskStore implements TaskStore {
       ...(lastWorkedOn ? { lastWorkedOn } : {}),
       ...(stateAuthor ? { stateAuthor } : {}),
       ...(stateStale === undefined ? {} : { stateStale }),
+      ...(conflicts.length > 0 ? { conflicts } : {}),
       ...(this.#archiveSuggested(task) ? { archiveSuggested: true } : {}),
     };
   }
@@ -1276,6 +1325,7 @@ class NodeSqliteTaskStore implements TaskStore {
     const { state: stateDoc, others: contentDocs } =
       partitionStateDocument(allDocs);
     const docs = contentDocs.map((doc) => toManifestDoc(doc));
+    const conflicts = this.listDocConflicts(task.id);
 
     return {
       task: {
@@ -1289,6 +1339,7 @@ class NodeSqliteTaskStore implements TaskStore {
       taskDocsDir: resolveTaskDocsDir(this.#databasePath, task.slug),
       ...(stateDoc ? { state: { path: stateDoc.path } } : {}),
       docs,
+      ...(conflicts.length > 0 ? { conflicts } : {}),
       ...(latestSession
         ? {
             lastSession: {
@@ -1543,11 +1594,30 @@ class NodeSqliteTaskStore implements TaskStore {
                 p.root_commit AS projectRootCommit,
                 t.archived_at AS archivedAt,
                 t.description, t.pinned_at AS pinnedAt,
-                t.updated_at AS updatedAt, t.machine_id AS machineId
+                t.updated_at AS updatedAt, t.machine_id AS machineId,
+                t.field_updated_at AS fieldTimes
          FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
          ORDER BY t.id`,
       )
-      .all() as SyncPayload["tasks"];
+      .all()
+      .map((row) => {
+        const { fieldTimes, ...task } = row as unknown as SyncTaskRow & {
+          fieldTimes: string;
+        };
+        return {
+          ...task,
+          ...(task.projectRoot
+            ? {}
+            : {
+                projectRoot: null,
+                projectRemoteUrl: null,
+                projectRootCommit: null,
+              }),
+          fieldUpdatedAt: JSON.parse(fieldTimes) as NonNullable<
+            SyncTaskRow["fieldUpdatedAt"]
+          >,
+        };
+      });
     const sessions = this.#sqlite
       .prepare(
         `SELECT id, transcript_path AS transcriptPath, tool, model, title,
@@ -1585,37 +1655,155 @@ class NodeSqliteTaskStore implements TaskStore {
       .run(syncCursorKey(scope), cursor);
   }
 
-  syncFingerprint(): string {
-    // Row counts as well as MAX(updated_at), so a row appearing or disappearing
-    // moves the fingerprint even when it is older than everything already here.
-    const row = this.#sqlite
+  clearSyncCursor(scope: SyncCursorScope): void {
+    this.#sqlite
+      .prepare("DELETE FROM sync_meta WHERE key = ?")
+      .run(syncCursorKey(scope));
+  }
+
+  resetSync(): void {
+    this.clearSyncCursor("rows");
+    this.clearSyncCursor("documents");
+    this.#sqlite.exec("DELETE FROM doc_sync");
+  }
+
+  listDocSyncRecords(taskId?: string): SyncDocRecord[] {
+    return this.#sqlite
       .prepare(
-        `SELECT (SELECT COUNT(*) FROM tasks) AS taskCount,
-                (SELECT MAX(updated_at) FROM tasks) AS taskUpdatedAt,
-                (SELECT COUNT(*) FROM sessions) AS sessionCount,
-                (SELECT MAX(updated_at) FROM sessions) AS sessionUpdatedAt`,
+        `SELECT task_id AS taskId, path, revision, content_hash AS contentHash,
+                stamp, title, description, removed, sent_hash AS sentHash,
+                conflict_path AS conflictPath, resend,
+                refused_base AS refusedBase
+         FROM doc_sync
+         WHERE ? IS NULL OR task_id = ?
+         ORDER BY task_id, path`,
       )
-      .get() as {
-      taskCount: number;
-      taskUpdatedAt: string | null;
-      sessionCount: number;
-      sessionUpdatedAt: string | null;
+      .all(taskId ?? null, taskId ?? null)
+      .map((row) => ({
+        ...(row as unknown as SyncDocRecord),
+        removed: Boolean(row.removed),
+        resend: Boolean(row.resend),
+      }));
+  }
+
+  saveDocSyncRecord(record: SyncDocRecord): void {
+    this.#sqlite
+      .prepare(
+        `INSERT OR REPLACE INTO doc_sync
+           (task_id, path, revision, content_hash, stamp, title, description,
+            removed, sent_hash, conflict_path, resend, refused_base)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        record.taskId,
+        record.path,
+        record.revision,
+        record.contentHash,
+        record.stamp,
+        record.title,
+        record.description,
+        record.removed ? 1 : 0,
+        record.sentHash,
+        record.conflictPath,
+        record.resend ? 1 : 0,
+        record.refusedBase,
+      );
+  }
+
+  deleteDocSyncRecord(taskId: string, path: string): void {
+    this.#sqlite
+      .prepare("DELETE FROM doc_sync WHERE task_id = ? AND path = ?")
+      .run(taskId, path);
+  }
+
+  listDocConflicts(taskId: string): TaskDocConflict[] {
+    const task = this.getTaskByRef(taskId);
+    if (!task) return [];
+    const docsDir = resolveTaskDocsDir(this.#databasePath, task.slug);
+    return this.listDocSyncRecords(task.id).flatMap((record) => {
+      if (!record.conflictPath) return [];
+      const conflictPath = join(docsDir, record.conflictPath);
+      if (!existsSync(conflictPath)) return [];
+      return [
+        {
+          path: join(docsDir, record.path),
+          conflictPath,
+          removedInCloud: record.removed,
+        },
+      ];
+    });
+  }
+
+  acquireSyncLock(
+    pid: number,
+    options: { isAlive: (pid: number) => boolean; now: number; maxAgeMs: number },
+  ): boolean {
+    this.#sqlite.exec("BEGIN IMMEDIATE");
+    try {
+      const row = this.#sqlite
+        .prepare("SELECT value FROM sync_meta WHERE key = 'sync_lock'")
+        .get() as { value: string } | undefined;
+      const [holder, since] = (row?.value ?? "").split("@").map(Number);
+      const age = options.now - (since ?? 0);
+      const held =
+        row !== undefined &&
+        holder !== undefined &&
+        age >= 0 &&
+        age < options.maxAgeMs &&
+        options.isAlive(holder);
+      if (!held) {
+        this.#sqlite
+          .prepare(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('sync_lock', ?)",
+          )
+          .run(`${pid}@${options.now}`);
+      }
+      this.#sqlite.exec("COMMIT");
+      return !held;
+    } catch (error) {
+      this.#sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  releaseSyncLock(pid: number): void {
+    this.#sqlite
+      .prepare(
+        "DELETE FROM sync_meta WHERE key = 'sync_lock' AND value LIKE ? || '@%'",
+      )
+      .run(String(pid));
+  }
+
+  syncFingerprint(): { tasks: string; sessions: string } {
+    const digest = (sql: string): string => {
+      const hash = createHash("sha256");
+      for (const row of this.#sqlite.prepare(sql).iterate()) {
+        hash.update(`${JSON.stringify(Object.values(row))}\n`);
+      }
+      return hash.digest("hex").slice(0, 16);
     };
-    return [
-      row.taskCount,
-      row.taskUpdatedAt ?? "",
-      row.sessionCount,
-      row.sessionUpdatedAt ?? "",
-    ].join("/");
+    return {
+      tasks: [
+        digest("SELECT id, updated_at, machine_id FROM tasks ORDER BY id"),
+        digest(
+          "SELECT task_id, path, title, description FROM task_docs ORDER BY task_id, path",
+        ),
+      ].join("/"),
+      sessions: digest(
+        "SELECT id, updated_at, machine_id FROM sessions ORDER BY id",
+      ),
+    };
   }
 
   mergeSyncPayload(payload: SyncPayload): { pulled: number } {
     const local = this.syncSnapshot();
     const localTasks = new Map(local.tasks.map((row) => [row.id, row]));
     const localSessions = new Map(local.sessions.map((row) => [row.id, row]));
-    const tasks = payload.tasks.filter((row) => {
+    const tasks = payload.tasks.flatMap((row) => {
       const existing = localTasks.get(row.id);
-      return !existing || compareSyncRows(row, existing) > 0;
+      if (!existing) return [row];
+      const merged = mergeSyncTaskRows(existing, row);
+      return taskRowsDiffer(existing, merged) ? [merged] : [];
     });
     const sessions = payload.sessions.filter((row) => {
       const existing = localSessions.get(row.id);
@@ -1633,14 +1821,15 @@ class NodeSqliteTaskStore implements TaskStore {
       // of aborting the merge on the tasks_slug_unique index.
       const upsertTask = this.#sqlite.prepare(
         `INSERT INTO tasks
-           (id, title, slug, created_at, project_root, archived_at, description, pinned_at, updated_at, machine_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, title, slug, created_at, project_root, archived_at, description, pinned_at, updated_at, machine_id, field_updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            title=excluded.title, created_at=excluded.created_at,
            project_root=excluded.project_root, archived_at=excluded.archived_at,
            description=excluded.description, pinned_at=excluded.pinned_at,
            updated_at=excluded.updated_at,
            machine_id=excluded.machine_id,
+           field_updated_at=excluded.field_updated_at,
            project_id=CASE
              WHEN excluded.project_root = tasks.project_root THEN tasks.project_id
              ELSE NULL
@@ -1651,14 +1840,23 @@ class NodeSqliteTaskStore implements TaskStore {
         upsertTask.run(
           row.id,
           row.title,
-          existing ? existing.slug : this.#allocateSlug(row.slug, row.id),
+          // The slug names a directory here, so a remote one is only ever a
+          // suggestion: anything that is not plainly a slug is made into one.
+          existing
+            ? existing.slug
+            : this.#allocateSlug(safeSlug(row.slug), row.id),
           row.createdAt,
-          row.projectRoot,
+          row.projectRoot ?? "",
           row.archivedAt,
           row.description,
           row.pinnedAt ?? null,
           row.updatedAt,
           row.machineId,
+          JSON.stringify(
+            Object.fromEntries(
+              SYNC_TASK_FIELDS.map((field) => [field, syncFieldTime(row, field)]),
+            ),
+          ),
         );
       }
       // Project identity is machine-local, so pulled rows land without a
@@ -1685,18 +1883,13 @@ class NodeSqliteTaskStore implements TaskStore {
             ? { rootCommit: row.projectRootCommit }
             : {}),
         };
+        if (!row.projectRoot) continue;
         if (!fingerprints.remoteUrl && !fingerprints.rootCommit) continue;
         if (!needsProject.get(row.id)) continue;
         const project =
           this.getProjectByFingerprint(fingerprints) ??
           this.#createProject(row.projectRoot, fingerprints);
-        if (row.projectRoot) {
-          registerRoot.run(
-            row.projectRoot,
-            project.id,
-            new Date().toISOString(),
-          );
-        }
+        registerRoot.run(row.projectRoot, project.id, new Date().toISOString());
         stampProject.run(project.id, row.id);
       }
       this.#backfillProjects();
@@ -2024,7 +2217,10 @@ class NodeSqliteTaskStore implements TaskStore {
     const mapped = this.getProjectByRoot(normalizedRoot);
     if (mapped) return { kind: "known", project: mapped };
 
-    const fingerprints = readProjectFingerprints(normalizedRoot);
+    // No root is the shared home of tasks without a project, never a checkout.
+    const fingerprints = normalizedRoot
+      ? readProjectFingerprints(normalizedRoot)
+      : {};
     const matched = this.getProjectByFingerprint(fingerprints);
     const slugStem = slugify(basename(normalizedRoot));
     const sameNamed =
@@ -2125,7 +2321,7 @@ class NodeSqliteTaskStore implements TaskStore {
 
   #createProject(rootPath: string, fingerprints: ProjectFingerprints): Project {
     const id = randomUUID();
-    const baseSlug = slugify(basename(rootPath));
+    const baseSlug = rootPath ? slugify(basename(rootPath)) : "no-project";
     const slug = this.#allocateProjectSlug(
       baseSlug || `project-${id.split("-")[0]}`,
     );
@@ -2307,6 +2503,30 @@ function splitMigrationStatements(sql: string, breakpoints: boolean): string[] {
 
 function hashMigration(sql: string): string {
   return `${sql.length}:${sql}`;
+}
+
+function safeSlug(slug: string): string {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 100
+    ? slug
+    : slugify(slug);
+}
+
+/** Field times for a task whose every field was written at `time`. */
+function fieldTimesAt(time: string): string {
+  return JSON.stringify(
+    Object.fromEntries(SYNC_TASK_FIELDS.map((field) => [field, time])),
+  );
+}
+
+function taskRowsDiffer(left: SyncTaskRow, right: SyncTaskRow): boolean {
+  return (
+    left.updatedAt !== right.updatedAt ||
+    left.machineId !== right.machineId ||
+    left.projectRoot !== right.projectRoot ||
+    SYNC_TASK_FIELDS.some(
+      (field) => syncFieldTime(left, field) !== syncFieldTime(right, field),
+    )
+  );
 }
 
 type TaskRow = {

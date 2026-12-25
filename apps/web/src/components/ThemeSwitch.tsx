@@ -10,7 +10,7 @@ const OPTIONS: Record<ThemePreference, { label: string; Icon: LucideIcon }> = {
 };
 
 /**
- * Segmented Light / Dark / System theme control for the account menu. A
+ * Segmented Light / Dark / System theme control. A
  * radiogroup with roving focus: arrow keys move and select, as native radios do.
  */
 export function ThemeSwitch() {

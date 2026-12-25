@@ -10,8 +10,7 @@ export function Closer() {
           It runs on your machine.
         </h2>
         <p className={`${BODY} max-w-[560px]`}>
-          No account needed. Sign in if you want your tasks on another computer,
-          encrypted with your key.
+          No account needed. Sign in if you want your tasks on another computer.
         </p>
       </div>
       {/* Not on a phone: the command has nowhere to run there. */}

@@ -19,6 +19,7 @@ export default defineConfig(({ command, mode }) => {
     const env = loadEnv(mode, import.meta.dirname, "");
     plugins.push(
       hostedContentSecurityPolicy(env.VITE_TRACE_API_ORIGIN, styleNonce),
+      vaulStyleNonce(styleNonce),
     );
   }
 
@@ -110,12 +111,35 @@ function hostedContentSecurityPolicy(
   };
 }
 
+/** Vaul also injects a <style> at runtime, but offers no way to pass a nonce. */
+function vaulStyleNonce(styleNonce: string): Plugin {
+  const created = "style.type = 'text/css'";
+  return {
+    name: "trace-vaul-style-nonce",
+    transform(code, id) {
+      if (!/\/vaul\/dist\/index\.mjs$/.test(id.split("?", 1)[0] ?? id)) return;
+      if (!code.includes(created)) {
+        throw new Error("Vaul no longer injects its styles the expected way");
+      }
+      return {
+        code: code.replace(
+          created,
+          `${created}; style.nonce = ${JSON.stringify(styleNonce)}`,
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 function resolveHostedApiOrigin(value: string | undefined): string {
   try {
     const url = new URL(value ?? "");
+    const local =
+      url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost");
     if (
-      url.protocol !== "http:" ||
-      url.hostname !== "127.0.0.1" ||
+      (url.protocol !== "https:" && !local) ||
       url.username ||
       url.password ||
       url.pathname !== "/" ||
@@ -127,7 +151,7 @@ function resolveHostedApiOrigin(value: string | undefined): string {
     return url.origin;
   } catch {
     throw new Error(
-      "Hosted builds require VITE_TRACE_API_ORIGIN to be an exact HTTP 127.0.0.1 origin",
+      "Hosted builds require VITE_TRACE_API_ORIGIN to be an exact HTTPS or local HTTP origin",
     );
   }
 }

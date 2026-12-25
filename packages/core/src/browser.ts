@@ -36,6 +36,7 @@ export type {
   StateAuthor,
   Task,
   TaskDoc,
+  TaskDocConflict,
   PromotedDoc,
   TaskStore,
   TaskSummary,
@@ -43,28 +44,12 @@ export type {
   TaskTimelineItem,
   TokenTotals,
 } from "./types.ts";
+export type { SyncDocAuthor } from "./sync.ts";
 export type { SyncStatus, SyncStatusResponse } from "./sync-status.ts";
-export type { TraceCapability, TraceConnection } from "./connection.ts";
-export {
-  HOSTED_CAPABILITIES,
-  LEGACY_HOSTED_CAPABILITIES,
-  DEFAULT_HOSTED_WEB_ORIGIN,
-  TRACE_PROTOCOL_VERSION,
-} from "./connection.ts";
 export type {
   LoginAttemptState,
   LoginAttemptView,
   LoginProvider,
-} from "./local-auth-api.ts";
-export type {
-  KeyTransferInspection,
-  KeyTransferRequestState,
-  KeyTransferRequestView,
-  PendingKeyTransfer,
-} from "./key-transfer.ts";
-export {
-  REPLACEMENT_KEY_CONFIRMATION,
-  REPLACEMENT_KEY_WARNING,
 } from "./local-auth-api.ts";
 export { resumeCommand } from "./resume-command.ts";
 export {

@@ -80,13 +80,53 @@ describe("resolveTaskDocLink with a promoted doc", () => {
     "/home/u/.trace/tasks/demo/docs/spec.md",
   ];
   const fromState = (href: string) =>
-    resolveTaskDocLink({ href, baseDocPath: "state.md", knownDocPaths: known, taskRef: "demo task" });
+    resolveTaskDocLink({
+      href,
+      baseDocPath: "state.md",
+      knownDocPaths: known,
+      taskRef: "demo task",
+    });
 
   test("state.md footer links still resolve against the task docs dir", () => {
-    expect(fromState("spec.md")).toBe(route("/home/u/.trace/tasks/demo/docs/spec.md"));
+    expect(fromState("spec.md")).toBe(
+      route("/home/u/.trace/tasks/demo/docs/spec.md"),
+    );
   });
 
   test("a footer link to the promoted doc's repo file resolves to it", () => {
-    expect(fromState("../../../../../../repo/docs/plan.md")).toBe(route("/repo/docs/plan.md"));
+    expect(fromState("../../../../../../repo/docs/plan.md")).toBe(
+      route("/repo/docs/plan.md"),
+    );
+  });
+});
+
+describe("paths relative to the task's docs folder", () => {
+  const known = ["plan.md", "notes/next.md", "a/docs/deep.md"];
+  const from = (baseDocPath: string, href: string) =>
+    resolveTaskDocLink({
+      href,
+      baseDocPath,
+      knownDocPaths: known,
+      taskRef: "demo task",
+    });
+
+  test.each([
+    ["state.md", "plan.md", "plan.md"],
+    ["plan.md", "./notes/next.md#later", "notes/next.md"],
+    ["notes/next.md", "../plan.md", "plan.md"],
+    ["notes/next.md", "/plan.md", "plan.md"],
+    ["a/docs/deep.md", "../../plan.md", "plan.md"],
+  ])("from %s, %s resolves", (base, href, path) => {
+    expect(from(base, href)).toBe(route(path));
+  });
+
+  test("leaves alone what isn't one of the task's docs", () => {
+    expect(from("plan.md", "missing.md")).toBeNull();
+    expect(from("plan.md", "../plan.md")).toBeNull();
+    expect(from("notes/next.md", "plan.md")).toBeNull();
+  });
+
+  test("the state opens the task, which shows it", () => {
+    expect(from("notes/next.md", "../state.md")).toBe("/task/demo%20task");
   });
 });

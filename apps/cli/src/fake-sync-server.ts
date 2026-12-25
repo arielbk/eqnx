@@ -1,29 +1,62 @@
 import {
   compareSyncRows,
-  type SyncDocManifest,
+  mergeSyncTaskRows,
+  SYNC_DOC_MAX_BYTES,
+  SYNC_REQUEST_MAX_BYTES,
+  syncDocMediaType,
+  syncDocPathProblem,
+  type SyncDoc,
+  type SyncDocAuthor,
+  type SyncDocWrite,
+  type SyncDocWriteResult,
   type SyncPayload,
+  type SyncTaskRow,
 } from "@trace/core";
+
+/** A stored doc: `conflictedAt` is set by refusing a machine's write and
+ * cleared by the next one accepted. */
+type StoredDoc = SyncDoc & { seq: number; conflictedAt: string | null };
+
+/** `value` without the fields only the server keeps or reads. */
+function without<T extends object, K extends keyof T>(
+  value: T,
+  ...keys: K[]
+): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
+const sent = (doc: StoredDoc): SyncDoc => without(doc, "seq", "conflictedAt");
 
 /**
  * Test-only. Not reachable from `trace.ts`, so it is never bundled.
  *
- * Shared by the tests that need two machines talking to one cloud: the
- * cross-machine re-entry walkthrough and the second-machine restore journey.
+ * A faithful in-process stand-in for the sync server: one user, tasks merged
+ * field by field, and docs with a revision each. It is bearer-gated so the
+ * exercised path also proves the CLI sends its token. Routed into the real
+ * `eqnx sync` command through an injected fetch, so every "machine" drives the
+ * genuine sync engine, transport and files end to end.
  */
-
-// A faithful in-process stand-in for the hosted sync server: one user,
-// last-write-wins task/session rows and per-task doc manifests, and
-// content-addressed blobs — the same contract `apps/server` implements and
-// tests in isolation. It is bearer-gated so the exercised path also proves the
-// CLI sends its token. Routed into the real `eqnx sync` command through an
-// injected fetch, so both "machines" drive the genuine sync engine, transport,
-// and document materialisation end to end.
 export class FakeSyncServer {
   readonly #token: string;
-  #rows: SyncPayload = { tasks: [], sessions: [] };
-  #manifests: SyncDocManifest[] = [];
-  readonly #wrappedKeys = new Map<string, string>();
-  readonly #blobs = new Map<string, Uint8Array>();
+  readonly #tasks = new Map<string, SyncTaskRow & { seq: number }>();
+  readonly #sessions = new Map<
+    string,
+    SyncPayload["sessions"][number] & { seq: number }
+  >();
+  readonly #docs = new Map<string, StoredDoc>();
+  #seq = 0;
+  /** How many docs one page carries. */
+  pageSize = 50;
+  /** While true every request fails the way it does with no network. */
+  offline = false;
+  /** While true the account is signed in but not let in. */
+  closed = false;
+  /** Drop the answer to the next doc write after applying it. */
+  loseNextAnswer = false;
+  /** Every request received, as `METHOD /path`. */
+  readonly requests: string[] = [];
 
   constructor(token: string) {
     this.#token = token;
@@ -34,315 +67,261 @@ export class FakeSyncServer {
       this.#handle(String(input), init)) as typeof globalThis.fetch;
   }
 
-  /**
-   * Everything the server is holding, as one string — rows, manifests, and the
-   * raw blob bytes. This is the seam for "the cloud never sees a plaintext
-   * document": what the server stores, read the way an operator with the
-   * database in front of them would read it.
-   */
+  /** Everything the server is holding, as one string. */
   get stored(): string {
-    return [
-      JSON.stringify(this.#rows),
-      JSON.stringify(this.#manifests),
-      ...[...this.#blobs.values()].map((blob) => Buffer.from(blob).toString("latin1")),
-    ].join("\n");
+    return JSON.stringify([
+      [...this.#tasks.values()],
+      [...this.#sessions.values()],
+      [...this.#docs.values()],
+    ]);
+  }
+
+  tasks(): SyncTaskRow[] {
+    return [...this.#tasks.values()];
+  }
+
+  doc(taskId: string, path: string): StoredDoc | undefined {
+    return this.#docs.get(`${taskId}/${path}`);
+  }
+
+  /** Every live doc's path, for one task. */
+  paths(taskId: string): string[] {
+    return [...this.#docs.values()]
+      .filter((doc) => doc.taskId === taskId && !doc.removed)
+      .map((doc) => doc.path)
+      .sort();
+  }
+
+  /** Put a task in the account from outside any machine, as chat does. */
+  addTask(row: Partial<SyncTaskRow> & { id: string; title: string }): void {
+    const now = new Date().toISOString();
+    this.#pushRows({
+      tasks: [
+        {
+          slug: row.id,
+          createdAt: now,
+          projectRoot: null,
+          archivedAt: null,
+          description: null,
+          updatedAt: now,
+          machineId: "chat",
+          ...row,
+        },
+      ],
+      sessions: [],
+    });
+  }
+
+  /** Write a doc from outside any machine, on top of its current revision. */
+  write(
+    author: SyncDocAuthor,
+    doc: Pick<SyncDocWrite, "taskId" | "path"> & Partial<SyncDocWrite>,
+  ): SyncDocWriteResult {
+    const current = this.doc(doc.taskId, doc.path);
+    return this.#writeDoc(
+      {
+        title: current?.title ?? null,
+        description: current?.description ?? null,
+        mediaType: syncDocMediaType(doc.path, true),
+        encoding: "utf8",
+        content: "",
+        removed: false,
+        baseRevision: current?.revision ?? null,
+        ...doc,
+      },
+      author,
+    );
+  }
+
+  /** Store a doc as is, with none of the checks: a server gone wrong. */
+  plant(doc: Pick<SyncDoc, "taskId" | "path" | "content">): void {
+    this.#docs.set(`${doc.taskId}/${doc.path}`, {
+      title: null,
+      description: null,
+      mediaType: "text/markdown",
+      encoding: "utf8",
+      revision: 1,
+      removed: false,
+      changedBy: { kind: "chat", label: "Claude" },
+      updatedAt: new Date().toISOString(),
+      modifiedAt: new Date().toISOString(),
+      conflictedAt: null,
+      ...doc,
+      seq: (this.#seq += 1),
+    });
   }
 
   async #handle(url: string, init?: RequestInit): Promise<Response> {
-    const { pathname } = new URL(url);
+    const { pathname, searchParams } = new URL(url);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (new Headers(init?.headers).get("authorization") !== `Bearer ${this.#token}`) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
+    this.requests.push(`${method} ${pathname}`);
+    init?.signal?.throwIfAborted();
+    if (this.offline) throw new TypeError("fetch failed");
+    if (
+      new Headers(init?.headers).get("authorization") !== `Bearer ${this.#token}`
+    ) {
+      return Response.json({ error: "Not signed in" }, { status: 401 });
     }
-    if (pathname === "/api/auth/get-session") return Response.json({ user: { id: "fixture-user" } });
-    const body = (): unknown => JSON.parse(String(init?.body ?? "null"));
-
-    if (pathname === "/api/sync/push") {
-      return Response.json({ accepted: this.#pushRows(body() as SyncPayload) });
-    }
-    if (pathname === "/api/sync/pull") {
-      return Response.json(structuredClone(this.#rows));
-    }
-    if (pathname === "/api/sync/docs/push") {
-      const payload = body() as {
-        manifests: SyncDocManifest[];
-        blobs: { hash: string; content: string }[];
-        wrappedKeys?: { taskId: string; wrappedKey: string }[];
-      };
+    if (this.closed) {
       return Response.json(
-        this.#pushDocuments(payload.manifests, payload.blobs, payload.wrappedKeys ?? []),
+        { error: "This account is not open yet", code: "not_open" },
+        { status: 403 },
       );
     }
-    if (pathname === "/api/sync/docs/manifests") {
+    const raw = String(init?.body ?? "");
+    if (Buffer.byteLength(raw) > SYNC_REQUEST_MAX_BYTES) {
+      return Response.json({ error: "Request too large" }, { status: 413 });
+    }
+    const since = Number(searchParams.get("since") ?? 0);
+
+    if (pathname === "/api/sync/push" && method === "POST") {
       return Response.json({
-        manifests: structuredClone(this.#manifests),
-        wrappedKeys: [...this.#wrappedKeys].map(([taskId, wrappedKey]) => ({
-          taskId,
-          wrappedKey,
-        })),
+        accepted: this.#pushRows(JSON.parse(raw) as SyncPayload),
       });
     }
-    if (pathname === "/api/sync/blobs/missing") {
-      const { hashes } = body() as { hashes: string[] };
-      return Response.json(hashes.filter((hash) => !this.#blobs.has(hash)));
+    if (pathname === "/api/sync/pull") {
+      const newer = <T extends { seq: number }>(rows: Iterable<T>) =>
+        [...rows]
+          .filter((row) => row.seq > since)
+          .map((row) => without(row, "seq"));
+      return Response.json({
+        tasks: newer(this.#tasks.values()),
+        sessions: newer(this.#sessions.values()),
+        cursor: String(this.#seq),
+      });
     }
-    if (pathname.startsWith("/api/sync/blobs/") && method === "GET") {
-      const hash = decodeURIComponent(pathname.slice("/api/sync/blobs/".length));
-      const blob = this.#blobs.get(hash);
-      if (!blob) return Response.json({ error: "not found" }, { status: 404 });
-      return new Response(blob.slice());
+    if (pathname === "/api/sync/docs" && method === "POST") {
+      const { writes, deviceName } = JSON.parse(raw) as {
+        writes: SyncDocWrite[];
+        deviceName?: string;
+      };
+      const results = writes.map((write) => {
+        const result = this.#writeDoc(write, {
+          kind: "machine",
+          label: deviceName ?? "EQNX CLI",
+        });
+        const stored = this.doc(write.taskId, write.path);
+        if (stored && result.status === "conflict") {
+          stored.conflictedAt ??= new Date().toISOString();
+        }
+        if (stored && result.status === "saved") stored.conflictedAt = null;
+        return result;
+      });
+      if (this.loseNextAnswer) {
+        this.loseNextAnswer = false;
+        throw new TypeError("fetch failed");
+      }
+      return Response.json({ results });
     }
-    return Response.json({ error: "not found" }, { status: 404 });
+    if (pathname === "/api/sync/docs") {
+      const newer = [...this.#docs.values()]
+        .filter((doc) => doc.seq > since)
+        .sort((left, right) => left.seq - right.seq);
+      const page = newer.slice(0, this.pageSize);
+      return Response.json({
+        docs: page.map(sent),
+        cursor: String(page.at(-1)?.seq ?? since),
+        more: newer.length > page.length,
+      });
+    }
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
 
   #pushRows(payload: SyncPayload): number {
     let accepted = 0;
-    for (const kind of ["tasks", "sessions"] as const) {
-      for (const row of payload[kind]) {
-        const index = this.#rows[kind].findIndex((candidate) => candidate.id === row.id);
-        if (index < 0) {
-          (this.#rows[kind] as (typeof row)[]).push(structuredClone(row));
-          accepted += 1;
-        } else if (compareSyncRows(row, this.#rows[kind][index]!) > 0) {
-          (this.#rows[kind] as (typeof row)[])[index] = structuredClone(row);
-          accepted += 1;
-        }
-      }
+    for (const row of payload.tasks) {
+      const stored = this.#tasks.get(row.id);
+      const before = stored ? without(stored, "seq") : row;
+      const merged = mergeSyncTaskRows(before, row);
+      if (stored && JSON.stringify(merged) === JSON.stringify(before)) continue;
+      this.#tasks.set(row.id, { ...merged, seq: (this.#seq += 1) });
+      accepted += 1;
+    }
+    for (const row of payload.sessions) {
+      const stored = this.#sessions.get(row.id);
+      if (stored && compareSyncRows(row, stored) <= 0) continue;
+      this.#sessions.set(row.id, { ...row, seq: (this.#seq += 1) });
+      accepted += 1;
     }
     return accepted;
   }
 
-  #pushDocuments(
-    manifests: SyncDocManifest[],
-    blobs: { hash: string; content: string }[],
-    wrappedKeys: { taskId: string; wrappedKey: string }[],
-  ): { accepted: number; uploaded: number } {
-    let accepted = 0;
-    for (const manifest of manifests) {
-      const index = this.#manifests.findIndex((item) => item.taskId === manifest.taskId);
-      if (index < 0) {
-        this.#manifests.push(structuredClone(manifest));
-        accepted += 1;
-      } else if (compareSyncRows(manifest, this.#manifests[index]!) > 0) {
-        this.#manifests[index] = structuredClone(manifest);
-        accepted += 1;
-      }
+  #writeDoc(write: SyncDocWrite, author: SyncDocAuthor): SyncDocWriteResult {
+    const { taskId, path } = write;
+    const reject = (
+      reason: Extract<SyncDocWriteResult, { status: "rejected" }>["reason"],
+      message: string,
+    ): SyncDocWriteResult => ({
+      taskId,
+      path,
+      status: "rejected",
+      reason,
+      message,
+    });
+    if (syncDocPathProblem(path)) {
+      return reject("invalid-path", "That path is not allowed");
     }
-    for (const { taskId, wrappedKey } of wrappedKeys) {
-      this.#wrappedKeys.set(taskId, wrappedKey);
-    }
-    let uploaded = 0;
-    for (const blob of blobs) {
-      if (!this.#blobs.has(blob.hash)) {
-        this.#blobs.set(blob.hash, Buffer.from(blob.content, "base64"));
-        uploaded += 1;
-      }
-    }
-    return { accepted, uploaded };
-  }
-}
-
-/**
- * The key-transfer relay half: `pending → offered → revealed → approved →
- * claimed`, with denial, cancellation and expiry from any unfinished state.
- *
- * A faithful stand-in for `apps/cloud`'s handlers, kept deliberately literal
- * about the two properties the protocol leans on — an accepted offer or reveal
- * is immutable, and an identical retry returns the same state rather than
- * starting a second exchange. It knows nothing about keys beyond carrying
- * them, which is the point: the relay is the adversary these tests assume.
- */
-class FakeKeyTransferRelay {
-  static readonly LIFETIME_MS = 10 * 60 * 1000;
-  /** How many requests one account may create inside a lifetime window. */
-  static readonly CREATION_LIMIT = 5;
-  readonly #rows = new Map<string, Record<string, unknown>>();
-  readonly #accountId: string;
-  #now: () => Date = () => new Date();
-
-  constructor(accountId: string) {
-    this.#accountId = accountId;
-  }
-
-  /** Drive the relay's clock from the test, so expiry is exercised without
-   * waiting ten minutes for it. */
-  set clock(now: () => Date) {
-    this.#now = now;
-  }
-
-  handle(pathname: string, method: string, body: unknown): Response {
-    const rest = pathname.slice("/api/key-transfer".length).replace(/^\//, "");
-    const now = this.#now();
-    if (rest === "" && method === "GET") {
-      return Response.json(
-        [...this.#rows.values()]
-          .map((row) => this.#present(row, now))
-          .filter((row) => row.state === "pending"),
-      );
-    }
-    if (rest === "" && method === "POST") return this.#create(body, now);
-
-    const [id, action] = rest.split("/");
-    if (!id) return Response.json({ error: "not found" }, { status: 404 });
-    const row = this.#rows.get(id);
-    if (!row) return Response.json({ error: "not found" }, { status: 404 });
-    if (!action) {
-      return method === "GET"
-        ? Response.json(this.#present(row, now))
-        : Response.json({ error: "not found" }, { status: 404 });
-    }
-    return this.#transition(row, action, body, now);
-  }
-
-  #create(body: unknown, now: Date): Response {
-    const draft = body as Record<string, unknown>;
-    const expiresAt = Date.parse(String(draft?.expiresAt));
+    if (!this.#tasks.has(taskId)) return reject("unknown-task", "No such task");
     if (
-      draft?.protocolVersion !== 1 ||
-      typeof draft.requestId !== "string" ||
-      typeof draft.commitment !== "string" ||
-      typeof draft.machineName !== "string" ||
-      !draft.machineName.trim() ||
-      Number.isNaN(expiresAt) ||
-      expiresAt <= now.getTime() ||
-      expiresAt > now.getTime() + FakeKeyTransferRelay.LIFETIME_MS
+      Buffer.from(write.content, write.encoding).length > SYNC_DOC_MAX_BYTES
     ) {
-      return Response.json(
-        { error: "invalid request or unsupported protocol" },
-        { status: 400 },
-      );
+      return reject("too-large", "A doc can be at most 1 MiB");
     }
-    if (this.#rows.has(draft.requestId)) {
-      return Response.json({ error: "request already exists" }, { status: 409 });
+    if (write.encoding === "utf8" && write.content.includes("\0")) {
+      return reject("invalid-content", "Text cannot contain a NUL");
     }
-    // The real relay bounds creation over the request lifetime rather than
-    // over what is still live: a cancelled or already-claimed request keeps
-    // its slot until it expires. Measured against the deployed handlers, and
-    // copied here so a client test can reach the refusal at all.
-    for (const [id, existing] of this.#rows) {
-      if (Date.parse(String(existing.expiresAt)) <= now.getTime()) this.#rows.delete(id);
-    }
-    if (this.#rows.size >= FakeKeyTransferRelay.CREATION_LIMIT) {
-      return Response.json(
-        {
-          error:
-            "Too many key-transfer requests. Wait for the current ten-minute window to expire.",
-        },
-        { status: 429, headers: { "retry-after": "600" } },
-      );
-    }
-    const row: Record<string, unknown> = {
-      requestId: draft.requestId,
-      accountId: this.#accountId,
-      commitment: draft.commitment,
-      serviceOrigin: draft.serviceOrigin,
-      machineName: draft.machineName,
-      protocolVersion: 1,
-      state: "pending",
-      createdAt: now.toISOString(),
-      expiresAt: new Date(expiresAt).toISOString(),
-    };
-    this.#rows.set(draft.requestId, row);
-    return Response.json(this.#present(row, now), { status: 201 });
-  }
 
-  #transition(
-    row: Record<string, unknown>,
-    action: string,
-    body: unknown,
-    now: Date,
-  ): Response {
-    const fields = (body ?? {}) as Record<string, unknown>;
-    const state = String(this.#present(row, now).state);
-    if (state === "expired") return Response.json({ error: "expired" }, { status: 410 });
-    const ok = () => Response.json(this.#present(row, now));
-    const conflict = () =>
-      Response.json({ error: "conflict", state }, { status: 409 });
-
-    if (action === "offer") {
-      if (["offered", "revealed", "approved"].includes(state)) {
-        return row.senderPublicKey === fields.senderPublicKey ? ok() : conflict();
-      }
-      if (state !== "pending") return conflict();
-      row.senderPublicKey = fields.senderPublicKey;
-      row.state = "offered";
-      return ok();
-    }
-    if (action === "reveal") {
-      if (["revealed", "approved"].includes(state)) {
-        return row.recipientPublicKey === fields.recipientPublicKey
-          ? ok()
-          : conflict();
-      }
-      if (state !== "offered") return conflict();
-      row.recipientPublicKey = fields.recipientPublicKey;
-      row.state = "revealed";
-      return ok();
-    }
-    if (action === "approve") {
-      if (state === "approved") {
-        return row.ciphertext === fields.ciphertext ? ok() : conflict();
-      }
-      if (state !== "revealed" || row.senderPublicKey !== fields.senderPublicKey) {
-        return conflict();
-      }
-      row.ciphertext = fields.ciphertext;
-      row.state = "approved";
-      return ok();
-    }
-    const settled =
-      action === "claim" ? "claimed" : action === "cancel" ? "cancelled" : "denied";
-    if (!["claim", "cancel", "deny"].includes(action)) {
-      return Response.json({ error: "not found" }, { status: 404 });
-    }
-    if (state === settled) return ok();
+    const key = `${taskId}/${path}`;
+    const current = this.#docs.get(key);
     if (
-      action === "claim"
-        ? state !== "approved"
-        : !["pending", "offered", "revealed", "approved"].includes(state)
+      current &&
+      current.removed === write.removed &&
+      current.content === write.content &&
+      current.encoding === write.encoding &&
+      current.title === write.title &&
+      current.description === write.description
     ) {
-      return conflict();
+      return { taskId, path, status: "saved", revision: current.revision };
     }
-    row.state = settled;
-    delete row.ciphertext;
-    return ok();
-  }
-
-  /** Expiry is presentational until something acts on the row, exactly as the
-   * server computes it: a stored state plus this machine's clock. */
-  #present(row: Record<string, unknown>, now: Date): Record<string, unknown> {
-    const open = ["pending", "offered", "revealed", "approved"];
-    const state =
-      open.includes(String(row.state)) &&
-      Date.parse(String(row.expiresAt)) <= now.getTime()
-        ? "expired"
-        : row.state;
-    const { ciphertext, ...rest } = row;
-    return {
-      ...rest,
-      state,
-      ...(state === "approved" && ciphertext
-        ? { envelope: { senderPublicKey: row.senderPublicKey, ciphertext } }
-        : {}),
-    };
+    const onTop =
+      write.baseRevision === (current?.revision ?? null) ||
+      (current?.removed === true && write.baseRevision === null);
+    if (current && !onTop) {
+      return { taskId, path, status: "conflict", current: sent(current) };
+    }
+    const doc = without(write, "baseRevision");
+    // A base naming a doc this server never had starts it at revision 1.
+    const revision = (current?.revision ?? 0) + 1;
+    const now = new Date().toISOString();
+    this.#docs.set(key, {
+      ...doc,
+      content: write.removed ? "" : write.content,
+      revision,
+      changedBy: author,
+      updatedAt: now,
+      modifiedAt:
+        write.modifiedAt && write.modifiedAt < now ? write.modifiedAt : now,
+      conflictedAt: current?.conflictedAt ?? null,
+      seq: (this.#seq += 1),
+    });
+    return { taskId, path, status: "saved", revision };
   }
 }
 
 /**
  * The hosted account half of the same server: RFC 8628 device authorization,
- * a token endpoint that stays pending until {@link FakeCloud.approve}, the
- * account's document manifests, its session identity, and the key-transfer
- * relay.
+ * a token endpoint that stays pending until {@link FakeCloud.approve}, and the
+ * account's session identity.
  *
  * Composed with {@link FakeSyncServer} rather than folded into it, because the
  * sync half is bearer-gated on a token this half is what issues.
  */
 export class FakeCloud {
   readonly url = "https://cloud.test";
-  readonly #sync: FakeSyncServer;
+  /** The sync half, for reading and writing the account from outside. */
+  readonly sync: FakeSyncServer;
   readonly #token: string;
   readonly #user: { id: string; name?: string; email?: string };
-  readonly #transfers: FakeKeyTransferRelay;
   #approved = false;
 
   constructor(options: {
@@ -351,8 +330,7 @@ export class FakeCloud {
   }) {
     this.#token = options.token;
     this.#user = options.user;
-    this.#sync = new FakeSyncServer(options.token);
-    this.#transfers = new FakeKeyTransferRelay(options.user.id);
+    this.sync = new FakeSyncServer(options.token);
   }
 
   approve(): void {
@@ -361,35 +339,13 @@ export class FakeCloud {
 
   /** Everything the sync half is holding — see {@link FakeSyncServer.stored}. */
   get stored(): string {
-    return this.#sync.stored;
-  }
-
-  /** Point the transfer relay's expiry arithmetic at a test-controlled clock. */
-  set transferClock(now: () => Date) {
-    this.#transfers.clock = now;
+    return this.sync.stored;
   }
 
   get fetch(): typeof globalThis.fetch {
     return ((input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       const { pathname } = new URL(url);
-      if (pathname.startsWith("/api/key-transfer")) {
-        if (
-          new Headers(init?.headers).get("authorization") !== `Bearer ${this.#token}`
-        ) {
-          return Promise.resolve(
-            Response.json({ error: "unauthorized" }, { status: 401 }),
-          );
-        }
-        const raw = init?.body === undefined ? undefined : String(init.body);
-        return Promise.resolve(
-          this.#transfers.handle(
-            pathname,
-            (init?.method ?? "GET").toUpperCase(),
-            raw === undefined ? undefined : JSON.parse(raw),
-          ),
-        );
-      }
       if (pathname === "/api/auth/device/code") {
         return Promise.resolve(
           Response.json({
@@ -412,7 +368,7 @@ export class FakeCloud {
       if (pathname === "/api/auth/get-session") {
         return Promise.resolve(Response.json({ user: this.#user }));
       }
-      return this.#sync.fetch(input, init);
+      return this.sync.fetch(input, init);
     }) as typeof globalThis.fetch;
   }
 }

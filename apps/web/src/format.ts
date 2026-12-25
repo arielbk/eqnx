@@ -72,6 +72,22 @@ export function formatRelativeTime(
   return formatAbsoluteDate(then);
 }
 
+const IN_WORDS = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** Relative time as a sentence says it: "4 minutes ago", "yesterday", "on Dec 4". */
+export function formatTimeAgo(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso).getTime();
+  const minutes = Math.floor((now.getTime() - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return IN_WORDS.format(-minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return IN_WORDS.format(-hours, "hour");
+  const days = Math.floor(hours / 24);
+  return days < 7
+    ? IN_WORDS.format(-days, "day")
+    : `on ${formatAbsoluteDate(then)}`;
+}
+
 const DAY_MS = 86_400_000;
 
 function startOfLocalDay(date: Date): number {

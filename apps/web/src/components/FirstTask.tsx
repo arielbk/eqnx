@@ -1,5 +1,6 @@
 import { TextSwapLabel } from "./TextSwapLabel.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
+import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import "./first-task.css";
 
 function SetupCommand({ label, command }: { label: string; command: string }) {
@@ -23,6 +24,7 @@ function SetupCommand({ label, command }: { label: string; command: string }) {
 }
 
 export function FirstTask() {
+  const { remote } = useTraceDataSource();
   return (
     // Paper 20h-E: one 620px column, centred both ways in the window.
     <div className="first-task-enter flex flex-col justify-center py-12 md:min-h-[calc(100dvh-var(--top-bar-height))] md:pt-6 md:pb-20">
@@ -57,14 +59,23 @@ export function FirstTask() {
             label="Connect your agents in the terminal"
             command="eqnx setup"
           />
-          <SetupCommand
-            label="Set up Copilot CLI"
-            command="eqnx setup --tool copilot"
-          />
-          <SetupCommand
-            label="Just trying it? Remove agent setup in one command"
-            command="eqnx setup --remove"
-          />
+          {remote ? (
+            <SetupCommand
+              label="Sign in there, so your tasks sync to this page"
+              command="eqnx login"
+            />
+          ) : (
+            <>
+              <SetupCommand
+                label="Set up Copilot CLI"
+                command="eqnx setup --tool copilot"
+              />
+              <SetupCommand
+                label="Just trying it? Remove agent setup in one command"
+                command="eqnx setup --remove"
+              />
+            </>
+          )}
         </ul>
       </div>
     </div>

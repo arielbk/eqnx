@@ -4,68 +4,47 @@ export {
   isDocPointerPath,
   parseDocPointer,
 } from "./doc-pointer.ts";
-export { compareSyncRows, synchronize } from "./sync.ts";
 export {
-  createKeyWrapper,
-  createTaskDocCrypto,
-  generateTaskKey,
-} from "./doc-crypto.ts";
-export type { DocCrypto, DocCryptoFile, KeyWrapper } from "./doc-crypto.ts";
+  compareSyncRows,
+  mergeSyncTaskRows,
+  SYNC_TASK_FIELDS,
+  synchronize,
+} from "./sync.ts";
 export {
-  assertKeyTransferContext,
-  createKeyTransferApprover,
-  createKeyTransferRecipient,
-  KEY_TRANSFER_COMMITMENT_MISMATCH,
-  KEY_TRANSFER_MAX_LIFETIME_MS,
-  KEY_TRANSFER_OPEN_FAILURE,
-  KEY_TRANSFER_PROTOCOL_VERSION,
-  keyTransferLocator,
-} from "./key-transfer.ts";
-export type {
-  KeyTransferApproval,
-  KeyTransferInspection,
-  PendingKeyTransfer,
-  KeyTransferRequestState,
-  KeyTransferRequestView,
-  KeyTransferApprover,
-  KeyTransferEnvelope,
-  KeyTransferExchange,
-  KeyTransferRecipient,
-  KeyTransferRequestContext,
-} from "./key-transfer.ts";
+  docConflictPath,
+  isDocConflictPath,
+  isInternalDocPath,
+  isSystemDocPath,
+  SYNC_DOC_MAX_BYTES,
+  SYNC_REQUEST_MAX_BYTES,
+  SYNC_TEMPORARY_PREFIX,
+  syncDocMediaType,
+  syncDocPathProblem,
+} from "./doc-sync-paths.ts";
 export type {
   SyncPayload,
-  SyncBlob,
+  SyncResult,
   SyncCursorScope,
-  SyncDocManifest,
+  SyncDoc,
+  SyncDocAuthor,
+  SyncDocsPage,
+  SyncDocWrite,
+  SyncDocWriteResult,
+  SyncDocConflict,
+  SyncDocProblem,
+  SyncDocRecord,
   SyncDocumentStore,
   SyncSessionRow,
   SyncStore,
+  SyncTaskField,
   SyncTaskRow,
   SyncTransport,
-  SyncWrappedKey,
 } from "./sync.ts";
 export type { TraceStoreOptions } from "./store.ts";
 export { handleTraceApiRequest, writeTraceApiResponse } from "./api-handler.ts";
 export type { TraceApiResponse, TraceApiResponseSink } from "./api-handler.ts";
-export {
-  HOSTED_CAPABILITIES,
-  LEGACY_HOSTED_CAPABILITIES,
-  SAME_ORIGIN_CAPABILITIES,
-  DEFAULT_HOSTED_WEB_ORIGIN,
-  TRACE_PROTOCOL_VERSION,
-  traceConnection,
-} from "./connection.ts";
-export type {
-  TraceCapability,
-  TraceClientScope,
-  TraceConnection,
-} from "./connection.ts";
-export {
-  handleLocalAuthRequest,
-  REPLACEMENT_KEY_CONFIRMATION,
-  REPLACEMENT_KEY_WARNING,
-} from "./local-auth-api.ts";
+export { DEFAULT_HOSTED_WEB_ORIGIN } from "./connection.ts";
+export { handleLocalAuthRequest } from "./local-auth-api.ts";
 export type {
   LocalAuthService,
   LoginAttemptState,
@@ -93,7 +72,9 @@ export {
   resolveAutoSyncEnabled,
   resolveKeepConversations,
   resolveConfigPath,
+  DEFAULT_SERVER_URL,
   resolveConfiguredServerUrl,
+  resolveServerUrl,
   updateConfigFile,
   writeConfigFile,
 } from "./config.ts";
@@ -157,6 +138,7 @@ export {
   readStateDocument,
   reconcileStateDocumentManifest,
   renderStateDocument,
+  splitStateDocument,
   stampStateDocumentProse,
   stateDocumentPath,
   writeStateDocument,
@@ -208,6 +190,7 @@ export type {
   SessionTool,
   SetSessionParentInput,
   StateAuthor,
+  TaskDocConflict,
   Task,
   TaskDoc,
   PromotedDoc,

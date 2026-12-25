@@ -63,7 +63,7 @@ export function resolveTheme(preference: ThemePreference, prefersDark: boolean):
 
 /* ------------------------------------------------------------------------- *
  * Browser store. One module-level store backs every theme control, so the
- * account menu's switch and the one-button toggle can never disagree.
+ * full switch and the one-button toggle can never disagree.
  * ------------------------------------------------------------------------- */
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -141,6 +141,8 @@ export function setThemePreference(preference: ThemePreference): void {
 export interface ThemePreferenceState {
   preference: ThemePreference;
   resolved: Theme;
+  /** What the operating system asks for. */
+  system: Theme;
   setPreference: (preference: ThemePreference) => void;
 }
 
@@ -156,6 +158,7 @@ export function useThemePreference(): ThemePreferenceState {
   return {
     preference,
     resolved: resolveTheme(preference, prefersDark),
+    system: resolveTheme("system", prefersDark),
     setPreference: setThemePreference,
   };
 }

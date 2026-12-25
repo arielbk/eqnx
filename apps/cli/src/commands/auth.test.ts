@@ -1,47 +1,22 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import {
-  createKeyWrapper,
-  createTaskDocCrypto,
-  generateTaskKey,
   beginSyncRun,
   readSyncStatus,
   writeSyncStatusFile,
 } from "@trace/core";
 import { runTraceCli } from "../trace.ts";
 import { readAuthToken, writeAuthToken } from "../auth-service.ts";
+import { openBrowser } from "../open-browser.ts";
 import { runAuthCommand } from "./auth.ts";
-import { writeStoredDocCryptoKey } from "./key.ts";
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
-/**
- * Build a realistic `/docs/manifests` response for an account holding one
- * synced task: a manifest sealed under a per-task DEK plus that DEK wrapped by
- * the given master key. Login validates the pasted key by unwrapping the
- * wrapped key, so the wrapped key is what actually gates the paste.
- */
-function existingAccount(masterKey: string): {
-  manifests: unknown[];
-  wrappedKeys: unknown[];
-} {
-  const taskId = "task-1";
-  const taskKey = generateTaskKey();
-  return {
-    manifests: [
-      { taskId, filesCiphertext: createTaskDocCrypto(taskKey).sealFilesList([]) },
-    ],
-    wrappedKeys: [
-      { taskId, wrappedKey: createKeyWrapper(masterKey).wrapTaskKey(taskKey) },
-    ],
-  };
-}
-
-function loginFetch(manifestsResponse: unknown): typeof globalThis.fetch {
+function loginFetch(): typeof globalThis.fetch {
   return (async (input) => {
     const url = String(input);
     if (url.endsWith("/device/code")) {
@@ -52,7 +27,6 @@ function loginFetch(manifestsResponse: unknown): typeof globalThis.fetch {
         interval: 0,
       });
     }
-    if (url.endsWith("/docs/manifests")) return Response.json(manifestsResponse);
     if (url.endsWith("/get-session")) {
       return Response.json({ user: { id: "user" } });
     }
@@ -67,7 +41,6 @@ test("login polls the device flow and persists its bearer token privately", asyn
   let polls = 0;
 
   try {
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     const result = await runAuthCommand(
       "login",
       { HOME: home, TRACE_SERVER_URL: "http://auth.test/" },
@@ -87,7 +60,6 @@ test("login polls the device flow and persists its bearer token privately", asyn
               interval: 0,
             });
           }
-          if (String(url).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
           if (String(url).endsWith("/get-session")) {
             return Response.json({
               user: { id: "octocat", name: "The Octocat", email: "octocat@github.com" },
@@ -100,7 +72,6 @@ test("login polls the device flow and persists its bearer token privately", asyn
                 { status: 400 },
               )
             : String(url).endsWith("/get-session") ? Response.json({ user: { id: "octocat" } })
-            : String(url).endsWith("/docs/manifests") ? Response.json({ manifests: [], wrappedKeys: [] })
             : Response.json({ access_token: "bearer-token" });
         },
         openBrowser: (url) => openedUrls.push(url),
@@ -111,12 +82,11 @@ test("login polls the device flow and persists its bearer token privately", asyn
     expect(result).toEqual({
       exitCode: 0,
       stdout:
-        "Visit https://auth.test/device?user_code=ABCD-EFGH\nCode: ABCD-EFGH\nSigned in.\n",
+        "Sign in at https://auth.test/device\nIf your browser does not open, open that page yourself.\n\nType this code there:\n\n  ABCD-EFGH\n\nIf the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\nSigned in.\n",
       stderr: "",
     });
-    expect(openedUrls).toEqual([
-      "https://auth.test/device?user_code=ABCD-EFGH",
-    ]);
+    // The page does not take a code from its address, so none is put there.
+    expect(openedUrls).toEqual(["https://auth.test/device"]);
     expect(requests).toEqual([
       {
         url: "http://auth.test/api/auth/device/code",
@@ -142,162 +112,12 @@ test("login polls the device flow and persists its bearer token privately", asyn
         url: "http://auth.test/api/auth/get-session",
         body: undefined,
       },
-      { url: "http://auth.test/api/sync/docs/manifests", body: undefined },
     ]);
     expect(JSON.parse(readFileSync(join(home, ".trace", "auth.json"), "utf8"))).toEqual({
       accessToken: "bearer-token",
     });
     expect(statSync(join(home, ".trace")).mode & 0o777).toBe(0o700);
     expect(statSync(join(home, ".trace", "auth.json")).mode & 0o777).toBe(0o600);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("login generates and displays a document key for an empty account", async () => {
-  const home = tmp("trace-auth-key-home-");
-
-  try {
-    const result = await runAuthCommand(
-      "login",
-      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
-      {
-        fetch: async (url) => {
-          if (String(url).endsWith("/device/code")) {
-            return Response.json({
-              device_code: "device-code",
-              user_code: "ABCD-EFGH",
-              verification_uri: "https://github.com/login/device",
-              interval: 0,
-            });
-          }
-          if (String(url).endsWith("/docs/manifests")) {
-            return Response.json({ manifests: [], wrappedKeys: [] });
-          }
-          if (String(url).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
-          if (String(url).endsWith("/get-session")) {
-            return Response.json({ user: { id: "user" } });
-          }
-          return Response.json({ access_token: "bearer-token" });
-        },
-        openBrowser: () => {},
-        sleep: async () => undefined,
-      },
-    );
-
-    const stored = JSON.parse(
-      readFileSync(join(home, ".trace", "key.json"), "utf8"),
-    ) as { masterKey: string };
-    expect(stored.masterKey).toMatch(/^[0-9a-f]{64}$/);
-    expect(result.stdout).toContain(stored.masterKey);
-    expect(result.stdout).toContain("Save this document encryption key");
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("login accepts a pasted key only when it unwraps a stored wrapped key", async () => {
-  const home = tmp("trace-auth-key-home-");
-  const masterKey = "bb".repeat(32);
-
-  try {
-    const result = await runAuthCommand(
-      "login",
-      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
-      {
-        fetch: loginFetch(existingAccount(masterKey)),
-        openBrowser: () => {},
-        prompt: async () => masterKey,
-        sleep: async () => undefined,
-      },
-    );
-
-    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(result.stdout).toContain("Document encryption key saved.");
-    expect(
-      JSON.parse(readFileSync(join(home, ".trace", "key.json"), "utf8")),
-    ).toEqual({ masterKey });
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("login rejects a wrong pasted key before persisting the login", async () => {
-  const home = tmp("trace-auth-key-home-");
-
-  try {
-    const result = await runAuthCommand(
-      "login",
-      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
-      {
-        fetch: loginFetch(existingAccount("cc".repeat(32))),
-        openBrowser: () => {},
-        prompt: async () => "dd".repeat(32),
-        sleep: async () => undefined,
-      },
-    );
-
-    expect(result).toEqual({
-      exitCode: 1,
-      stdout: "",
-      stderr:
-        "That document encryption key could not decrypt your synced documents.\n",
-    });
-    expect(() => readFileSync(join(home, ".trace", "key.json"))).toThrow();
-    expect(() => readFileSync(join(home, ".trace", "auth.json"))).toThrow();
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("login requires explicit confirmation before generating a fresh key for existing data", async () => {
-  const home = tmp("trace-auth-key-home-");
-  const answers = ["NEW", "cancel"];
-
-  try {
-    const result = await runAuthCommand(
-      "login",
-      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
-      {
-        fetch: loginFetch(existingAccount("ee".repeat(32))),
-        openBrowser: () => {},
-        prompt: async () => answers.shift() ?? "",
-        sleep: async () => undefined,
-      },
-    );
-
-    expect(result.stderr).toBe(
-      "Fresh document encryption key generation cancelled\n",
-    );
-    expect(() => readFileSync(join(home, ".trace", "key.json"))).toThrow();
-    expect(() => readFileSync(join(home, ".trace", "auth.json"))).toThrow();
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("login generates a fresh key for existing data after the warning is confirmed", async () => {
-  const home = tmp("trace-auth-key-home-");
-  const answers = ["NEW", "GENERATE NEW KEY"];
-
-  try {
-    const result = await runAuthCommand(
-      "login",
-      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
-      {
-        fetch: loginFetch(existingAccount("ff".repeat(32))),
-        openBrowser: () => {},
-        prompt: async () => answers.shift() ?? "",
-        sleep: async () => undefined,
-      },
-    );
-
-    const stored = JSON.parse(
-      readFileSync(join(home, ".trace", "key.json"), "utf8"),
-    ) as { masterKey: string };
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain(stored.masterKey);
-    expect(result.stdout).toContain("Existing synced documents require the old key");
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -353,7 +173,6 @@ test("whoami reads the stored bearer token and logout clears it", async () => {
   const authDir = join(home, ".trace");
 
   try {
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     const loggedIn = await runAuthCommand(
       "login",
       { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
@@ -367,7 +186,6 @@ test("whoami reads the stored bearer token and logout clears it", async () => {
                 interval: 0,
               })
             : String(url).endsWith("/get-session") ? Response.json({ user: { id: "octocat" } })
-            : String(url).endsWith("/docs/manifests") ? Response.json({ manifests: [], wrappedKeys: [] })
             : Response.json({ access_token: "bearer-token" }),
         openBrowser: () => {},
         sleep: async () => undefined,
@@ -412,7 +230,6 @@ test("whoami treats a null session as logged out", async () => {
   const home = tmp("trace-auth-home-");
 
   try {
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     await runAuthCommand(
       "login",
       { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
@@ -452,7 +269,6 @@ test("login records the signed-in identity and logout clears it for the board", 
   const databasePath = join(home, ".trace", "trace.sqlite");
 
   try {
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     await runAuthCommand(
       "login",
       { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
@@ -466,7 +282,6 @@ test("login records the signed-in identity and logout clears it for the board", 
               interval: 0,
             });
           }
-          if (String(url).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
           if (String(url).endsWith("/get-session")) {
             return Response.json({
               user: { id: "octocat", name: "The Octocat", email: "octocat@github.com" },
@@ -503,7 +318,6 @@ test("a fresh login does not inherit an abandoned sync run", async () => {
       id: "killed-run",
       startedAt: new Date().toISOString(),
     });
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     await runAuthCommand(
       "login",
       { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
@@ -517,7 +331,6 @@ test("a fresh login does not inherit an abandoned sync run", async () => {
               interval: 0,
             });
           }
-          if (String(url).endsWith("/docs/manifests")) return Response.json({ manifests: [], wrappedKeys: [] });
           if (String(url).endsWith("/get-session")) {
             return Response.json({ user: { id: "octocat", name: "The Octocat" } });
           }
@@ -538,24 +351,86 @@ test("a fresh login does not inherit an abandoned sync run", async () => {
   }
 });
 
-test("login and whoami refuse to run with no server configured", async () => {
+test("login needs no server address on a new machine", async () => {
   const home = tmp("trace-auth-home-");
-  const expected = {
-    exitCode: 1,
-    stdout: "",
-    stderr: "No sync server configured. Run eqnx config set server-url <url>.\n",
-  };
+  const requests: string[] = [];
+  const fetch = (async (input, init) => {
+    requests.push(String(input));
+    return loginFetch()(input, init);
+  }) as typeof globalThis.fetch;
 
   try {
-    const fetch = async (): Promise<Response> => {
-      throw new Error("no request should be made");
-    };
-    expect(await runAuthCommand("login", { HOME: home }, { fetch })).toEqual(
-      expected,
+    const result = await runAuthCommand(
+      "login",
+      { HOME: home },
+      { fetch, openBrowser: () => {}, sleep: async () => {} },
     );
-    expect(await runAuthCommand("whoami", { HOME: home }, { fetch })).toEqual(
-      expected,
+
+    expect(result.exitCode).toBe(0);
+    expect(new Set(requests.map((url) => new URL(url).origin))).toEqual(
+      new Set(["https://api.eqnx.ai"]),
     );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  ["is missing", (): never => { throw new Error("spawn xdg-open ENOENT"); }],
+  ["fails later", () => ({ unref: () => {}, on: (_: string, failed: () => void) => failed() })],
+])("login finishes when the browser opener %s", async (_, spawn) => {
+  const home = tmp("trace-auth-home-");
+  const printed: string[] = [];
+
+  try {
+    const result = await runAuthCommand(
+      "login",
+      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
+      {
+        fetch: loginFetch(),
+        openBrowser: (url) => openBrowser(url, "linux", spawn),
+        onOutput: (output) => printed.push(output),
+        sleep: async () => {},
+      },
+    );
+
+    expect(result).toMatchObject({ exitCode: 0, stdout: "Signed in.\n" });
+    // Printed before waiting, with the code alone on its line.
+    expect(printed.join("").split("\n").map((line) => line.trim())).toEqual(
+      expect.arrayContaining([
+        "Sign in at https://github.com/login/device",
+        "ABCD-EFGH",
+      ]),
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Ctrl+C while login waits leaves nothing behind", async () => {
+  const home = tmp("trace-auth-home-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  const listeners = process.listenerCount("SIGINT");
+  const printed: string[] = [];
+  const exit = vi.fn((): never => {
+    throw new Error("stopped");
+  });
+
+  try {
+    await runAuthCommand("login", env, {
+      fetch: loginFetch(),
+      openBrowser: () => {},
+      onOutput: (output) => printed.push(output),
+      sleep: async () => {
+        process.emit("SIGINT");
+      },
+      exit,
+    });
+
+    expect(exit.mock.calls).toEqual([[130]]);
+    expect(printed.at(-1)).toBe("\nNot signed in.\n");
+    expect(readdirSync(home)).toEqual([]);
+    expect(process.listenerCount("SIGINT")).toBe(listeners);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -565,7 +440,6 @@ test("login resolves the server from config.json when the env var is absent", as
   const home = tmp("trace-auth-home-");
 
   try {
-    writeStoredDocCryptoKey({ HOME: home }, "aa".repeat(32));
     const set = runTraceCli(
       ["config", "set", "server-url", "http://configured.test"],
       { HOME: home },
@@ -587,7 +461,6 @@ test("login resolves the server from config.json when the env var is absent", as
                 interval: 0,
               })
             : String(url).endsWith("/get-session") ? Response.json({ user: { id: "octocat" } })
-            : String(url).endsWith("/docs/manifests") ? Response.json({ manifests: [], wrappedKeys: [] })
             : Response.json({ access_token: "bearer-token" });
         },
         openBrowser: () => {},
@@ -608,8 +481,7 @@ test("terminal login cannot replace the account bound to the local store", async
   try {
     const { resolveDatabasePath, writeSyncIdentity } = await import("@trace/core");
     writeSyncIdentity(resolveDatabasePath(env), { serverUrl: env.TRACE_SERVER_URL, accountId: "original" });
-    writeStoredDocCryptoKey(env, "aa".repeat(32));
-    const result = await runAuthCommand("login", env, { fetch: loginFetch({ manifests: [], wrappedKeys: [] }), sleep: async () => {}, openBrowser: () => {}, prompt: async () => "" });
+    const result = await runAuthCommand("login", env, { fetch: loginFetch(), sleep: async () => {}, openBrowser: () => {}, prompt: async () => "" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("original");
     expect(readAuthToken(env)).toBeNull();
@@ -638,7 +510,7 @@ test("terminal login requests initial recovery after credentials are committed",
   const onLoginComplete = vi.fn(() => { expect(readAuthToken(env)).not.toBeNull(); });
   try {
     const result = await runAuthCommand("login", env, {
-      fetch: loginFetch({ manifests: [], wrappedKeys: [] }),
+      fetch: loginFetch(),
       sleep: async () => {}, openBrowser: () => {}, onLoginComplete,
     });
     expect(result.exitCode).toBe(0);
@@ -673,4 +545,113 @@ test("whoami does not remove credentials replaced while it checks an old session
     } });
     expect(readAuthToken(env)?.accessToken).toBe("new");
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("a store synced before accounts were recorded is only adopted after a yes", async () => {
+  const home = tmp("trace-auth-legacy-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  try {
+    const { openTraceStore, readSyncIdentity, resolveDatabasePath } =
+      await import("@trace/core");
+    const databasePath = resolveDatabasePath(env);
+    const store = openTraceStore(databasePath);
+    store.createTask("Synced long ago");
+    store.setSyncCursor("rows", "42");
+    store.close();
+    const login = (answer: string) =>
+      runAuthCommand("login", env, {
+        fetch: loginFetch(),
+        sleep: async () => {},
+        openBrowser: () => {},
+        prompt: async () => answer,
+      });
+
+    expect(await login("")).toMatchObject({ exitCode: 1 });
+    expect(readAuthToken(env)).toBeNull();
+
+    expect(await login("yes")).toMatchObject({ exitCode: 0 });
+    expect(readSyncIdentity(databasePath)).toMatchObject({ accountId: "user" });
+    // The old position means nothing to a sync that keeps revisions.
+    const after = openTraceStore(databasePath);
+    expect(after.syncCursor("rows")).toBeNull();
+    expect(after.listTasks()).toHaveLength(1);
+    after.close();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a server that moved is the same account, and its revisions start over", async () => {
+  const home = tmp("trace-auth-moved-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  try {
+    const { openTraceStore, readSyncIdentity, resolveDatabasePath, writeSyncIdentity } =
+      await import("@trace/core");
+    const databasePath = resolveDatabasePath(env);
+    writeSyncIdentity(databasePath, { serverUrl: "http://old.test", accountId: "user" });
+    const store = openTraceStore(databasePath);
+    store.setSyncCursor("documents", "42");
+    store.close();
+    const result = await runAuthCommand("login", env, {
+      fetch: loginFetch(), sleep: async () => {}, openBrowser: () => {},
+    });
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(readSyncIdentity(databasePath)).toMatchObject({ serverUrl: "http://auth.test" });
+    const after = openTraceStore(databasePath);
+    expect(after.syncCursor("documents")).toBeNull();
+    after.close();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a moved server that knows another id asks, even when the name matches", async () => {
+  const home = tmp("trace-auth-moved-id-");
+  const env = { HOME: home, TRACE_SERVER_URL: "http://auth.test" };
+  try {
+    const { openTraceStore, readSyncIdentity, resolveDatabasePath, writeSyncIdentity } =
+      await import("@trace/core");
+    const databasePath = resolveDatabasePath(env);
+    const recorded = {
+      serverUrl: "http://old.test",
+      accountId: "old-id",
+      identity: "Octocat <octocat@github.com>",
+    };
+    writeSyncIdentity(databasePath, recorded);
+    const store = openTraceStore(databasePath);
+    store.setSyncCursor("documents", "42");
+    store.close();
+    const questions: string[] = [];
+    const login = (answer: string) =>
+      runAuthCommand("login", env, {
+        fetch: (async (input, init) =>
+          String(input).endsWith("/get-session")
+            ? Response.json({
+                user: { id: "new-id", name: "Octocat", email: "octocat@github.com" },
+              })
+            : loginFetch()(input, init)) as typeof globalThis.fetch,
+        sleep: async () => {},
+        openBrowser: () => {},
+        prompt: async (question) => {
+          questions.push(question);
+          return answer;
+        },
+      });
+
+    expect(await login("no")).toMatchObject({ exitCode: 1 });
+    expect(readAuthToken(env)).toBeNull();
+    expect(readSyncIdentity(databasePath)).toMatchObject(recorded);
+    expect(questions[0]).toContain("http://old.test");
+
+    expect(await login("yes")).toMatchObject({ exitCode: 0 });
+    expect(readSyncIdentity(databasePath)).toMatchObject({
+      serverUrl: "http://auth.test",
+      accountId: "new-id",
+    });
+    const after = openTraceStore(databasePath);
+    expect(after.syncCursor("documents")).toBeNull();
+    after.close();
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

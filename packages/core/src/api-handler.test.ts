@@ -61,69 +61,6 @@ function withSeededDatabase(
   };
 }
 
-test("GET /api/connection identifies the local EQNX API without opening the database", () => {
-  const response = handleTraceApiRequest(
-    "/path/that/does/not/exist.sqlite",
-    "GET",
-    "/api/connection",
-    undefined,
-    { runtimeVersion: "1.2.3" },
-  );
-
-  expect(response).not.toBeNull();
-  expect(response!.status).toBe(200);
-  expect(response!.contentType).toBe("application/json");
-  expect(jsonBody(response)).toEqual({
-    service: "trace",
-    protocolVersion: 1,
-    runtimeVersion: "1.2.3",
-    capabilities: [
-      "taskDetails",
-      "taskMutations",
-      "docEdits",
-      "taskExports",
-      "account",
-      "accountSignOut",
-      "sync",
-      "keyTransfer",
-    ],
-  });
-});
-
-test("GET /api/connection narrows the capabilities it advertises to a hosted client", () => {
-  const response = handleTraceApiRequest(
-    "/path/that/does/not/exist.sqlite",
-    "GET",
-    "/api/connection",
-    undefined,
-    { runtimeVersion: "1.2.3", clientScope: "hosted" },
-  );
-
-  expect(jsonBody(response)).toEqual({
-    service: "trace",
-    protocolVersion: 1,
-    runtimeVersion: "1.2.3",
-    capabilities: [
-      "taskDetails",
-      "taskMutations",
-      "account",
-      "accountSignOut",
-      "sync",
-      "keyTransfer",
-    ],
-  });
-});
-
-test("/api/connection is read-only", () => {
-  const response = handleTraceApiRequest(
-    "/path/that/does/not/exist.sqlite",
-    "POST",
-    "/api/connection",
-  );
-
-  expect(response!.status).toBe(405);
-});
-
 test("GET /api/tasks returns the live task summaries as JSON", () => {
   const { databasePath, cleanup } = withSeededDatabase((store) => {
     store.createTask("checkout");
@@ -143,19 +80,15 @@ test("GET /api/tasks returns the live task summaries as JSON", () => {
   }
 });
 
-test("only local task summaries preview the first Next step block as plain text", () => {
+test("task summaries preview the first Next step block as plain text", () => {
   let slug = "";
   const { databasePath, cleanup } = withSeededDatabase((store) => {
     slug = store.createTask("checkout").slug;
   });
   const docsDir = resolveTaskDocsDir(databasePath, slug);
   const path = join(docsDir, "state.md");
-  const summaries = (clientScope?: "hosted" | "same-origin") =>
-    jsonBody(
-      handleTraceApiRequest(databasePath, "GET", "/api/tasks", undefined, {
-        clientScope,
-      }),
-    );
+  const summaries = () =>
+    jsonBody(handleTraceApiRequest(databasePath, "GET", "/api/tasks"));
 
   try {
     mkdirSync(docsDir, { recursive: true });
@@ -172,8 +105,6 @@ test("only local task summaries preview the first Next step block as plain text"
     );
 
     expect(summaries()[0].nextStep).toBe("Check build and task_id. Ship.");
-    expect(summaries("same-origin")[0]).toEqual(summaries()[0]);
-    expect(summaries("hosted")[0]).not.toHaveProperty("nextStep");
     expect(JSON.stringify(summaries())).not.toMatch(/private/i);
 
     writeFileSync(path, "## Next step\n\nN/A\n");

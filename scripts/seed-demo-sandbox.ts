@@ -1305,7 +1305,7 @@ Seeded fake data for demoing Trace — four projects, ${store.listTasks().length
 sessions across claude/codex/cursor with sub-agents and spawned ralph
 children. Fully isolated from ~/.trace; everything keys off TRACE_DB.
 
-- Serve the board:   ./serve.sh          (http://127.0.0.1:4317)
+- Serve the board:   ./serve.sh          (prints its address)
 - CLI against it:    TRACE_DB=~/.trace-demo/trace.sqlite trace ...
 - Re-seed:           node <trace-v2 repo>/scripts/seed-demo-sandbox.ts
 

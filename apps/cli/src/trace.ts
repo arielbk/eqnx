@@ -3,11 +3,18 @@ import { buildTraceCittyRoot, runCittyDispatch } from "./trace-citty.ts";
 import { readFileSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { requestAutomaticSync } from "./commands/sync.ts";
+import {
+  pullQuietly,
+  requestAutomaticSync,
+} from "./commands/sync.ts";
 import { runAuthCommand } from "./commands/auth.ts";
 import { runSyncCommand } from "./commands/sync.ts";
+import { resolveTraceCliPath } from "./cli-path.ts";
+import {
+  describeLoginServiceRemoval,
+  removeLoginService,
+} from "./login-service-removal.ts";
 import { boardOperation } from "./commands/board-operations.ts";
-import { connectionOperation } from "./commands/connection-operations.ts";
 import { createClackPrompt } from "./commands/setup-clack-prompt.ts";
 import { commandHelp } from "./commands/help.ts";
 import { isHelpFlag } from "./commands/seam.ts";
@@ -36,7 +43,30 @@ export type TraceCliOptions = {
    * so every command keeps its deterministic, non-interactive behavior.
    */
   createPrompt?: () => SetupPrompt;
+  /** Reaches the sync server; the global fetch unless a test replaces it. */
+  fetch?: typeof globalThis.fetch;
 };
+
+/** How recent a pull still counts, for commands that run in quick succession. */
+const RECENT_PULL_MS = 60_000;
+
+/**
+ * Commands an agent reads its tasks through, which first take in what changed
+ * elsewhere. Null for every other command.
+ */
+function pullsFirst(argv: string[]): { unlessWithinMs?: number } | null {
+  switch (`${argv[0]} ${argv[1]}`) {
+    case "hook session-start":
+    case "skill re-enter":
+      return {};
+    // Usually just after a session start, or followed by a re-entry.
+    case "skill work-on-task":
+    case "task list":
+      return { unlessWithinMs: RECENT_PULL_MS };
+    default:
+      return null;
+  }
+}
 
 /**
  * Bare `eqnx setup` is the only interactive invocation. Any selector or action
@@ -133,17 +163,10 @@ export async function runTraceCliAsync(
     return runSyncCommand(env);
   }
   if (command === "board") {
-    // Opening the board asks the running connection for a pairing link, so it
-    // is asynchronous for the same reason `eqnx connection` is.
     return boardOperation(argv.slice(1), { env });
   }
-  if (command === "pair") {
-    return connectionOperation(["pair", ...argv.slice(1)], { env });
-  }
-  if (command === "connection") {
-    // Every subcommand talks to the running service over loopback, so this
-    // dispatch is asynchronous and never goes through the citty tree.
-    return connectionOperation(argv.slice(1), { env });
+  if (command === "connection" && argv[1] === "run" && argv.length === 2) {
+    return retiredLoginService(env);
   }
   if (
     (command === "login" || command === "logout" || command === "whoami") &&
@@ -170,7 +193,19 @@ export async function runTraceCliAsync(
     return interactiveSetupOperation({ env, cwd, stdin }, createPrompt());
   }
 
+  const pull = pullsFirst(argv);
+  if (pull) await pullQuietly(env, { ...pull, fetch: options.fetch });
+
   const inner = runTraceCli(argv, env, cwd, stdin);
+
+  // The end of a turn sends what the turn changed; a turn sent back to work is
+  // not over. A session's start sends what an agent without such a hook left.
+  if (
+    command === "hook" &&
+    (argv[1] === "session-start" || (argv[1] === "stop" && !inner.stdout))
+  ) {
+    requestAutomaticSync(env, { reason: "turn-end" });
+  }
 
   // Automated hooks and setup/update stay silent — they either address the
   // staleness or must not pollute their output with unrelated warnings.
@@ -181,12 +216,32 @@ export async function runTraceCliAsync(
   return { ...inner, stderr: warning + inner.stderr };
 }
 
+/**
+ * What the login service of an earlier version runs. launchd starts it again
+ * whenever it exits, so when the package was replaced without `eqnx setup` or
+ * `eqnx update`, the service itself has to end that.
+ */
+function retiredLoginService(
+  env: Record<string, string | undefined>,
+): CommandResult {
+  const outcome = removeLoginService(env, [
+    resolveTraceCliPath(env, process.platform),
+  ]);
+  return {
+    exitCode: 0,
+    stdout:
+      describeLoginServiceRemoval(outcome) ||
+      "EQNX no longer runs a background service.\n",
+    stderr: "",
+  };
+}
+
 function failure(stderr: string, exitCode = 2): CommandResult {
   return { exitCode, stdout: "", stderr: `${stderr}\n` };
 }
 
 const COMPACT_USAGE =
-  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx pair [<code>|--open] | eqnx connection <install|status|restart|uninstall|run|pair [<code>|--open]|browsers|revoke <id>|reset> | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx key show | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
+  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
 
 function usage(): CommandResult {
   return failure(COMPACT_USAGE);
@@ -219,23 +274,19 @@ function humanHelp(version: string, colorsEnabled: boolean): CommandResult {
       `${style.heading("Get started")}\n` +
       row("eqnx setup", "Configure EQNX for your agent tools") +
       row("eqnx board", "Open the task board") +
-      row("eqnx serve", "Run the board in the foreground") +
+      row("eqnx board --local", "Run a board on this machine") +
       row("eqnx task list", "See this project's open tasks") +
       row('eqnx task create "Title"', "Create a task") +
       `\n${style.heading("Keep EQNX current")}\n` +
       row("eqnx update", "Update EQNX and refresh integrations") +
       row("eqnx update --yes", "Update without asking first") +
-      `\n${style.heading("The local connection")}\n` +
-      row("eqnx connection status", "Check the connection behind the board") +
-      row("eqnx pair <code>", "Approve the browser waiting for EQNX") +
-      row("eqnx connection restart", "Restart it after a failure") +
       `\n${style.heading("Cloud")}\n` +
       row("eqnx login", "Connect your EQNX account") +
       row("eqnx sync", "Sync local work") +
       row("eqnx whoami", "Show the signed-in account") +
       `\n${style.heading("More")}\n` +
       row("task, session, state", "Work and session history") +
-      row("config, key, project", "Local configuration") +
+      row("config, project", "Local configuration") +
       row("skill, hook", "Agent integration commands") +
       `\nRun ${style.command("eqnx <command> --help")} for command details.\n\n` +
       `${style.heading("Options")}\n` +
@@ -292,9 +343,13 @@ if (isDirectRun) {
     traceCliOptionsFor(process),
   )
     .then((result) => {
-      process.stdout.write(result.stdout);
-      process.stderr.write(result.stderr);
       process.exitCode = result.exitCode;
+      process.stderr.write(result.stderr);
+      process.stdout.write(result.stdout, () => {
+        // An abandoned request (a name lookup cannot be cancelled) would hold
+        // the process open, and with it the session that is starting.
+        if (pullsFirst(args)) process.exit();
+      });
     })
     .catch((error: unknown) => {
       process.stderr.write(

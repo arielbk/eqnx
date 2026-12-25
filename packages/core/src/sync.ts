@@ -1,11 +1,30 @@
 import type { SessionTool } from "./types.ts";
 
+/** The parts of a task that merge on their own clock. `project` covers the
+ * root path, remote URL and root commit together. */
+export type SyncTaskField =
+  | "title"
+  | "description"
+  | "archivedAt"
+  | "pinnedAt"
+  | "project";
+
+export const SYNC_TASK_FIELDS: readonly SyncTaskField[] = [
+  "title",
+  "description",
+  "archivedAt",
+  "pinnedAt",
+  "project",
+];
+
 export type SyncTaskRow = {
   id: string;
   title: string;
   slug: string;
   createdAt: string;
-  projectRoot: string;
+  // Null for a task that belongs to no project yet, such as one started in
+  // chat. It takes a project when a coding session picks it up.
+  projectRoot: string | null;
   // Optional on the wire: the project's git identity, used on merge to attach
   // the task to an existing local project even when projectRoot is a path
   // from another machine. Rows from older clients omit them and fall back to
@@ -19,7 +38,67 @@ export type SyncTaskRow = {
   pinnedAt?: string | null;
   updatedAt: string;
   machineId: string;
+  // When each field last changed, as ISO times. A missing entry falls back to
+  // `updatedAt`, which is always the newest of them.
+  fieldUpdatedAt?: Partial<Record<SyncTaskField, string>>;
 };
+
+/** Who last changed a synced doc. */
+export type SyncDocAuthor = {
+  kind: "machine" | "chat" | "board";
+  label: string;
+};
+
+export type SyncDoc = {
+  taskId: string;
+  /** Relative to the task's docs folder, with `/` separators. */
+  path: string;
+  title: string | null;
+  description: string | null;
+  mediaType: string;
+  /** `base64` only for content that is not text. */
+  encoding: "utf8" | "base64";
+  /** Empty when the doc was removed. */
+  content: string;
+  /** Assigned by the server: 1 on first write, +1 per accepted write. */
+  revision: number;
+  removed: boolean;
+  changedBy: SyncDocAuthor;
+  /** Server time. */
+  updatedAt: string;
+  /** When the file itself was last modified, never later than server time. */
+  modifiedAt: string;
+};
+
+export type SyncDocWrite = Pick<
+  SyncDoc,
+  | "taskId"
+  | "path"
+  | "title"
+  | "description"
+  | "mediaType"
+  | "encoding"
+  | "content"
+  | "removed"
+> & {
+  /** The revision this write started from; null means "I believe this path is new". */
+  baseRevision: number | null;
+  /** The file's own modified time. A write differing only in this is identical. */
+  modifiedAt?: string;
+};
+
+export type SyncDocWriteResult =
+  | { taskId: string; path: string; status: "saved"; revision: number }
+  | { taskId: string; path: string; status: "conflict"; current: SyncDoc }
+  | {
+      taskId: string;
+      path: string;
+      status: "rejected";
+      reason: "invalid-path" | "too-large" | "unknown-task" | "invalid-content";
+      message: string;
+    };
+
+export type SyncDocsPage = { docs: SyncDoc[]; cursor: string; more: boolean };
 
 export type SyncSessionRow = {
   id: string;
@@ -61,31 +140,68 @@ export type SyncPayload = {
   cursor?: string;
 };
 
-export type SyncDocManifest = {
+/** A doc whose cloud version is saved beside the local one until someone
+ * combines them and deletes the saved copy. */
+export type SyncDocConflict = {
   taskId: string;
-  filesCiphertext: string;
-  updatedAt: string;
-  machineId: string;
+  /** The doc, relative to the task's docs folder. */
+  path: string;
+  /** The saved cloud version, relative to the same folder. */
+  conflictPath: string;
+  /** True when the cloud removed the doc, so the saved file is a note. */
+  removedInCloud: boolean;
 };
 
-export type SyncBlob = { hash: string; content: Uint8Array };
+/** A doc that could not be synced, and why, in words for the user. */
+export type SyncDocProblem = { taskId: string; path: string; message: string };
 
-// A task's data-encryption key, sealed under the account master key (KEK). The
-// server stores and returns this opaque value verbatim; only a client holding
-// the master key can unwrap it. Paired with a manifest by `taskId`.
-export type SyncWrappedKey = { taskId: string; wrappedKey: string };
+/**
+ * What this machine remembers about one doc between syncs: the last cloud
+ * revision it saw and what that revision held. Comparing the file with it is
+ * how a local edit, a local removal and a conflict are told apart.
+ */
+export type SyncDocRecord = {
+  taskId: string;
+  path: string;
+  /** The last cloud revision seen; 0 when none has been. */
+  revision: number;
+  /** Hash of that revision's content; null when it was a removal. */
+  contentHash: string | null;
+  /** The prose stamp that revision carried, for a State Document. */
+  stamp: string | null;
+  title: string | null;
+  description: string | null;
+  removed: boolean;
+  /** Hash of a write whose answer has not been seen, to recognise it later. */
+  sentHash: string | null;
+  /** Set while the cloud version waits beside the local one. */
+  conflictPath: string | null;
+  /** The server holds this doc as conflicted until its next accepted write, so
+   * one is owed even when nothing differs. */
+  resend: boolean;
+  /** Set when a pull found the conflict, so the server has not refused
+   * anything and does not know. It is told by sending the local version on
+   * this, its outdated base: a revision, or 0 for none. */
+  refusedBase: number | null;
+};
 
+/** The local side of doc sync: the docs on disk plus what is remembered. */
 export interface SyncDocumentStore {
-  snapshot(): Promise<{
-    manifests: SyncDocManifest[];
-    blobs: SyncBlob[];
-    wrappedKeys: SyncWrappedKey[];
-  }>;
-  apply(
-    manifests: SyncDocManifest[],
-    wrappedKeys: SyncWrappedKey[],
-    download: (hash: string) => Promise<Uint8Array | null>,
-  ): Promise<{ pulled: number; downloaded: number; deferred?: number }>;
+  /** Get ready to pull. */
+  prepare(): void;
+  /** Take in cloud docs. `deferred` ones must be offered again later. */
+  apply(docs: SyncDoc[]): { pulled: number; deferred: number };
+  /** After the last page: bring anything derived from the docs up to date. */
+  finish(): void;
+  /** Batches of local changes, each small enough for one request. */
+  pending(): Iterable<SyncDocWrite[]>;
+  /** Take in the server's answers. True when something is left to send. */
+  settle(
+    writes: SyncDocWrite[],
+    results: SyncDocWriteResult[],
+  ): { saved: number; pulled: number; retry: boolean };
+  conflicts(): SyncDocConflict[];
+  problems(): SyncDocProblem[];
 }
 
 /**
@@ -110,18 +226,8 @@ export interface SyncStore {
 export interface SyncTransport {
   push(payload: SyncPayload): Promise<{ accepted: number }>;
   pull(since?: string): Promise<SyncPayload>;
-  pushDocuments?(
-    manifests: SyncDocManifest[],
-    blobs: SyncBlob[],
-    wrappedKeys: SyncWrappedKey[],
-  ): Promise<{ accepted: number; uploaded: number }>;
-  pullDocumentManifests?(since?: string): Promise<{
-    manifests: SyncDocManifest[];
-    wrappedKeys: SyncWrappedKey[];
-    cursor?: string;
-  }>;
-  missingBlobs?(hashes: string[]): Promise<string[]>;
-  downloadBlob?(hash: string): Promise<Uint8Array | null>;
+  pushDocs(writes: SyncDocWrite[]): Promise<SyncDocWriteResult[]>;
+  pullDocs(since?: string): Promise<SyncDocsPage>;
 }
 
 export function compareSyncRows(
@@ -132,66 +238,156 @@ export function compareSyncRows(
   return timestamp || left.machineId.localeCompare(right.machineId);
 }
 
+/** When `field` last changed on `row`. */
+export function syncFieldTime(row: SyncTaskRow, field: SyncTaskField): string {
+  return row.fieldUpdatedAt?.[field] ?? row.updatedAt;
+}
+
+/**
+ * Combine two copies of one task, field by field: the newer time wins and
+ * `machineId` breaks ties, so a rename here never undoes a pin made elsewhere.
+ * A missing project never replaces a known one. `stored` supplies what does not
+ * merge (its slug and creation date) and wins an exact tie.
+ */
+export function mergeSyncTaskRows(
+  stored: SyncTaskRow,
+  incoming: SyncTaskRow,
+): SyncTaskRow {
+  const winner = (field: SyncTaskField): SyncTaskRow => {
+    if (field === "project" && !stored.projectRoot !== !incoming.projectRoot) {
+      return stored.projectRoot ? stored : incoming;
+    }
+    const comparison = compareSyncRows(
+      {
+        updatedAt: syncFieldTime(incoming, field),
+        machineId: incoming.machineId,
+      },
+      { updatedAt: syncFieldTime(stored, field), machineId: stored.machineId },
+    );
+    return comparison > 0 ? incoming : stored;
+  };
+  const newest = compareSyncRows(incoming, stored) > 0 ? incoming : stored;
+  const project = winner("project");
+  return {
+    ...stored,
+    title: winner("title").title,
+    description: winner("description").description,
+    archivedAt: winner("archivedAt").archivedAt,
+    pinnedAt: winner("pinnedAt").pinnedAt ?? null,
+    projectRoot: project.projectRoot || null,
+    projectRemoteUrl: project.projectRemoteUrl ?? null,
+    projectRootCommit: project.projectRootCommit ?? null,
+    updatedAt: newest.updatedAt,
+    machineId: newest.machineId,
+    fieldUpdatedAt: Object.fromEntries(
+      SYNC_TASK_FIELDS.map((field) => [
+        field,
+        syncFieldTime(winner(field), field),
+      ]),
+    ),
+  };
+}
+
+export type SyncResult = {
+  pushed: number;
+  pulled: number;
+  docs?: {
+    pushed: number;
+    pulled: number;
+    /** Cloud docs this machine could not take yet; the next sync retries. */
+    deferred: number;
+    conflicts: SyncDocConflict[];
+    problems: SyncDocProblem[];
+  };
+};
+
+// Conflicting answers can leave something new to send (a label merged with the
+// cloud's). A few rounds settle that; anything left waits for the next sync.
+const MAX_PUSH_ROUNDS = 3;
+
+/**
+ * Bring this machine and the server into agreement. Pulling comes first, so an
+ * edit made elsewhere is known before local docs are sent over it. With
+ * `direction: "pull"` nothing is sent.
+ */
 export async function synchronize(
   store: SyncStore,
   transport: SyncTransport,
   documents?: SyncDocumentStore,
-  onDocumentPhase?: () => void,
-): Promise<{
-  pushed: number;
-  pulled: number;
-  pushedManifests?: number;
-  pulledManifests?: number;
-  uploadedBlobs?: number;
-  downloadedBlobs?: number;
-  deferredManifests?: number;
-}> {
-  const before = store.syncSnapshot();
-  const pushed = await transport.push(before);
+  options: {
+    direction?: "both" | "pull";
+    /** Rows are in; docs are next. */
+    onDocuments?: () => void;
+    /** Everything pulled is on disk and nothing has been sent. */
+    onPulled?: () => void;
+  } = {},
+): Promise<SyncResult> {
   const payload = await transport.pull(store.syncCursor("rows") ?? undefined);
-  const pulled = store.mergeSyncPayload(payload);
+  const { pulled } = store.mergeSyncPayload(payload);
   // Only after the merge landed, and only when the server actually sent one:
   // a server that predates incremental pull answers with full state and no
   // cursor, and must leave the watermark exactly where it was.
   if (payload.cursor !== undefined) store.setSyncCursor("rows", payload.cursor);
-  if (!documents) return { pushed: pushed.accepted, pulled: pulled.pulled };
-  if (
-    !transport.pushDocuments ||
-    !transport.pullDocumentManifests ||
-    !transport.missingBlobs ||
-    !transport.downloadBlob
-  ) {
-    throw new Error("sync transport does not support document synchronization");
+
+  const docs = { pushed: 0, pulled: 0, deferred: 0 };
+  if (documents) {
+    options.onDocuments?.();
+    documents.prepare();
+    try {
+      let since = store.syncCursor("documents") ?? undefined;
+      for (;;) {
+        const page = await transport.pullDocs(since);
+        const applied = documents.apply(page.docs);
+        docs.pulled += applied.pulled;
+        docs.deferred += applied.deferred;
+        // Once anything is deferred the saved cursor stays put, so the server
+        // offers it again. Later pages still land.
+        if (docs.deferred === 0) store.setSyncCursor("documents", page.cursor);
+        if (!page.more) break;
+        if (page.cursor === since) {
+          throw new Error("the sync server repeated a page of docs");
+        }
+        since = page.cursor;
+      }
+    } finally {
+      documents.finish();
+    }
+  }
+  options.onPulled?.();
+
+  let pushed = 0;
+  if (options.direction !== "pull") {
+    pushed = (await transport.push(store.syncSnapshot())).accepted;
+    for (let round = 0; documents && round < MAX_PUSH_ROUNDS; round += 1) {
+      let retry = false;
+      try {
+        for (const writes of documents.pending()) {
+          const settled = documents.settle(
+            writes,
+            await transport.pushDocs(writes),
+          );
+          docs.pushed += settled.saved;
+          docs.pulled += settled.pulled;
+          retry ||= settled.retry;
+        }
+      } finally {
+        documents.finish();
+      }
+      if (!retry) break;
+    }
   }
 
-  onDocumentPhase?.();
-  const snapshot = await documents.snapshot();
-  const missing = new Set(
-    await transport.missingBlobs(snapshot.blobs.map((blob) => blob.hash)),
-  );
-  const pushedDocuments = await transport.pushDocuments(
-    snapshot.manifests,
-    snapshot.blobs.filter((blob) => missing.has(blob.hash)),
-    snapshot.wrappedKeys,
-  );
-  const remote = await transport.pullDocumentManifests(
-    store.syncCursor("documents") ?? undefined,
-  );
-  const pulledDocuments = await documents.apply(
-    remote.manifests,
-    remote.wrappedKeys,
-    (hash) => transport.downloadBlob!(hash),
-  );
-  if (remote.cursor !== undefined && !pulledDocuments.deferred) {
-    store.setSyncCursor("documents", remote.cursor);
-  }
   return {
-    pushed: pushed.accepted,
-    pulled: pulled.pulled,
-    pushedManifests: pushedDocuments.accepted,
-    pulledManifests: pulledDocuments.pulled,
-    uploadedBlobs: pushedDocuments.uploaded,
-    downloadedBlobs: pulledDocuments.downloaded,
-    ...(pulledDocuments.deferred ? { deferredManifests: pulledDocuments.deferred } : {}),
+    pushed,
+    pulled,
+    ...(documents
+      ? {
+          docs: {
+            ...docs,
+            conflicts: documents.conflicts(),
+            problems: documents.problems(),
+          },
+        }
+      : {}),
   };
 }

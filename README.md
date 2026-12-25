@@ -47,8 +47,8 @@ bun install -g @eqnx/cli
 ```
 
 You can run one-off commands with `npx @eqnx/cli --help`. Setup requires the
-persistent installation above because agent hooks and the login service must
-keep working after npm clears its temporary cache.
+persistent installation above because agent hooks must keep
+working after npm clears its temporary cache.
 
 ### Wire up your agents
 
@@ -99,20 +99,13 @@ so `eqnx update` can reconcile them later.
 eqnx board
 ```
 
-`eqnx setup` also installs a small background connection that starts at login
-and serves the board from your own machine, so opening it is never "first,
-start a server". `eqnx board` opens `https://app.eqnx.ai` against that connection
-(`eqnx board --local` opens the bundled board). Custom hosting can override
-the exact allowed origin with `TRACE_WEB_ORIGIN`. A browser is let in
-one at a time by running the pairing command shown on the hosted page; that
-same page then connects automatically. A browser is shut out again with
-`eqnx connection revoke`; `eqnx connection status` says what is holding the
-connection when a board will not load. The managed connection is macOS-only —
-elsewhere, run `eqnx serve` to serve a board in the foreground.
+Signed in, this opens your board at [app.eqnx.ai](https://app.eqnx.ai), which
+shows what your machines have synced and works in any browser. Signed out, it
+runs a board on your own machine and opens that. `eqnx board --local` runs the
+local board even when you are signed in.
 
-See [docs/local-connection.md](docs/local-connection.md) for the whole
-lifecycle: pairing, reboots, second browsers, revocation, upgrades, uninstall,
-and what to run when something is wrong.
+The local board uses any free port, answers only to your own machine, and stops
+when you press Ctrl-C. Nothing keeps running in the background.
 
 ### Update
 
@@ -144,8 +137,9 @@ it would ask for.
 ### Show the current task in Claude Code
 
 EQNX can show the task a session is bound to at the right of Claude Code's
-footer: `EQNX · Checkout flow`, linked to the task on your board, or
-`EQNX · unbound`. `EQNX` is green while a task is bound. It is off by default. Say yes when `eqnx setup` asks, or:
+footer: `EQNX · Checkout flow`, or `EQNX · unbound`. When you are signed in, the
+task links to its page on your board. `EQNX` is green while a task is bound. It
+is off by default. Say yes when `eqnx setup` asks, or:
 
 ```sh
 eqnx setup --tool claude --label --yes      # add it
@@ -230,17 +224,35 @@ It's a loop:
 If you ever start real work in a session that _isn't_ tracked, EQNX notices and
 offers to bind it, so you don't have to remember to.
 
-### Encrypted sync keys
+### Cloud sync
 
-Task documents are encrypted before cloud sync. The first `eqnx login` for an
-empty account generates a document encryption key and shows it once; save that
-key somewhere secure. On another machine, `eqnx login` asks for the same key
-and verifies it against your synced documents. Run `eqnx key show` on a
-configured machine when you need to copy it.
+Sign in with `eqnx login` to keep your tasks and their docs the same on every
+machine you sign in on. Without an account EQNX stays local and sends nothing.
 
-If every copy of the key is lost, generate a fresh key during login and re-upload
-from a machine that still has the plaintext task documents. Existing encrypted
-cloud copies cannot be recovered without the old key.
+`eqnx login` prints a code and opens a page in your browser. Type the code there
+to approve the machine. A second machine needs only the same command. To use
+your own sync server, run `eqnx config set server-url <url>` first.
+
+Docs are sent over HTTPS and stored so that EQNX Cloud can read them, which is
+what lets it show and edit them for you elsewhere. Do not put anything in a
+task's docs that you would not want the service to hold. Conversations and
+transcripts never sync, and neither does a doc over 1 MiB.
+
+EQNX syncs on its own: a session takes in changes as it starts, and what you or
+your agent changed goes up when a turn ends or a command finishes. Offline, work
+carries on as usual and syncs later. `eqnx sync` does it now and reports
+anything that could not sync. To sync only when you ask:
+
+```sh
+eqnx config set auto-sync false
+```
+
+If a doc changed in two places at once, your local file is left alone and the
+cloud version is saved beside it, for example as
+`spec.eqnx-cloud-conflict.md`. Your agent is told about it when it picks up the
+task. Combine the two, then delete the conflict file: the doc starts syncing
+again with your version on top. If the doc was removed elsewhere while you were
+editing it, the conflict file says so instead.
 
 ### Kept conversations
 
@@ -288,7 +300,7 @@ yours to keep or replace.
 | **eqnx-recall**         | gesture vaguely at past work ("that archiving thing") | figures out _which_ task you mean, then re-enters it                                                         |
 | **eqnx-state**          | wrap up, hand off, or EQNX reports state drift       | distills the session into the task's living `state.md`; also runs when EQNX detects the docs moved ahead    |
 | **eqnx-doc-placement**  | write a spec, PRD, plan, or note                      | lands the file in the current task's docs directory                                                          |
-| **eqnx-board**          | ask to open the board                                 | starts the local web UI for browsing tasks                                                                   |
+| **eqnx-board**          | ask to open the board                                 | opens your cloud board, or runs a local one                                                                  |
 
 ## Status
 
@@ -325,8 +337,8 @@ children, development, and releasing.
 
 The client repository is [arielbk/eqnx](https://github.com/arielbk/eqnx).
 The published package is `@eqnx/cli` and the command is `eqnx`. Internal
-`@trace/*` packages, `~/.trace`, `TRACE_*` overrides, integration identifiers
-and cryptographic protocol labels remain compatible with existing installs.
+`@trace/*` packages, `~/.trace`, `TRACE_*` overrides and integration identifiers
+remain compatible with existing installs.
 The local checkout directory does not need to be renamed.
 
 See [the release checklist](docs/releasing.md) for validation and publication.

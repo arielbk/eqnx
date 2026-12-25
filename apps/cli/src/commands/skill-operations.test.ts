@@ -8,7 +8,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { openTraceStore, resolveTaskDocsDir } from "@trace/core";
+import {
+  openTraceStore,
+  resolveProjectRootArg,
+  resolveTaskDocsDir,
+} from "@trace/core";
 import { expect, test, vi } from "vitest";
 import {
   skillDocsDirOperation,
@@ -16,6 +20,7 @@ import {
   skillWorkOnTaskOperation,
 } from "./skill-operations.ts";
 import { stateReflectOperation } from "./state-operations.ts";
+import { taskListOperation } from "./task-operations.ts";
 import type { Env } from "./seam.ts";
 
 // The CLI's identity composition root (identity.ts) wires the real
@@ -462,3 +467,62 @@ test("skill docs-dir reports an unbound session with re-enter guidance", () => {
     });
   });
 });
+
+test.each(["re-enter", "work-on-task"] as const)(
+  "%s takes a task with no project into the session's project, and until then every project lists it",
+  (verb) => {
+    withTempContext((ctx) => {
+      const store = openTraceStore(ctx.env.TRACE_DB as string);
+      store.mergeSyncPayload({
+        tasks: [
+          {
+            id: "chat-task",
+            title: "Started in chat",
+            slug: "started-in-chat",
+            createdAt: "2026-07-18T00:00:00.000Z",
+            projectRoot: null,
+            archivedAt: null,
+            description: null,
+            updatedAt: "2026-07-18T00:00:00.000Z",
+            machineId: "chat",
+          },
+        ],
+        sessions: [],
+      });
+      store.close();
+      expect(taskListOperation([], ctx).stdout).toBe(
+        "started-in-chat\tStarted in chat\tno project\n",
+      );
+      expect(JSON.parse(taskListOperation(["--json"], ctx).stdout)).toMatchObject(
+        [{ slug: "started-in-chat", project: null }],
+      );
+
+      const env = { ...ctx.env, CLAUDE_CODE_SESSION_ID: "claude-chat" };
+      const result =
+        verb === "re-enter"
+          ? skillReEnterOperation(["started-in-chat"], { ...ctx, env })
+          : skillWorkOnTaskOperation(
+              [
+                "started-in-chat",
+                "--id",
+                "claude-chat",
+                "--transcript",
+                join(ctx.cwd, "t.jsonl"),
+                "--tool",
+                "claude",
+              ],
+              { ...ctx, env },
+            );
+      expect(result.exitCode).toBe(0);
+
+      const after = openTraceStore(ctx.env.TRACE_DB as string);
+      expect(after.getTask("chat-task")?.projectRoot).toBe(
+        resolveProjectRootArg(undefined, ctx.cwd),
+      );
+      after.close();
+      expect(taskListOperation([], ctx).stdout).toBe(
+        "started-in-chat\tStarted in chat\n",
+      );
+    });
+  },
+);

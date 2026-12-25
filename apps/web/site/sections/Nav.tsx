@@ -4,8 +4,10 @@ import { APP_URL, GITHUB_URL } from "../links.ts";
 export function Nav() {
   return (
     <header className="flex h-(--top-bar-height) items-center justify-between pr-5 pl-5 md:pl-7">
+      {/* Back to this page's own address: `/` sends people who use the app
+          there, and `/home` is how they still reach the page. */}
       <a
-        href="/"
+        href=""
         className="font-mono text-[13px] leading-4 font-bold text-heading no-underline rounded-[2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       >
         EQNX

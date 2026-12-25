@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { writeAuthToken } from "../auth-service.ts";
 import { taskCreateOperation } from "./task-operations.ts";
 import {
   sessionActiveTaskOperation,
@@ -15,7 +16,7 @@ import type { Env } from "./seam.ts";
 
 function withTempContext(run: (ctx: { env: Env; cwd: string; stdin: string }) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "trace-session-ops-"));
-  const env: Env = { ...process.env, TRACE_DB: join(dir, "trace.sqlite") };
+  const env: Env = { ...process.env, HOME: dir, TRACE_DB: join(dir, "trace.sqlite") };
 
   try {
     mkdirSync(join(dir, ".git"));
@@ -69,13 +70,13 @@ test("session active-task resolves a bound task", () => {
 
     expect(sessionActiveTaskOperation(["--id", "session-2"], ctx)).toEqual({
       exitCode: 0,
-      stdout: '{"kind":"bound","task":{"title":"Active target","slug":"active-target","url":"https://app.eqnx.ai/task/active-target"}}\n',
+      stdout: '{"kind":"bound","task":{"title":"Active target","slug":"active-target"}}\n',
       stderr: "",
     });
   });
 });
 
-test("session active-task links to the local board when the hosted one is off", () => {
+test("session active-task links to the cloud board when signed in", () => {
   withTempContext((ctx) => {
     const taskRef = taskCreateOperation(["Active target"], ctx).stdout.trim();
     sessionRegisterOperation(
@@ -84,12 +85,11 @@ test("session active-task links to the local board when the hosted one is off", 
     );
     sessionAssignOperation(["s", taskRef], ctx);
 
-    const result = sessionActiveTaskOperation(["--id", "s"], {
-      ...ctx,
-      env: { ...ctx.env, TRACE_WEB_ORIGIN: "" },
-    });
+    writeAuthToken(ctx.env, { accessToken: "token" });
+
+    const result = sessionActiveTaskOperation(["--id", "s"], ctx);
     expect(JSON.parse(result.stdout).task.url).toBe(
-      "http://127.0.0.1:4317/task/active-target",
+      "https://app.eqnx.ai/task/active-target",
     );
   });
 });

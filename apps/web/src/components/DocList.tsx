@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TaskTimeline, TaskTimelineItem } from "@trace/core/browser";
 import type { usePanel } from "../lib/motion.ts";
+import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { SIDEBAR_ID } from "../lib/use-sidebar.ts";
 import { cn } from "../lib/utils.ts";
 import { BackToTask } from "./DocViewer.tsx";
@@ -55,6 +56,7 @@ export function DocList({
   onBack: () => void;
   onOpenDoc: (path: string) => void;
 }) {
+  const { remote } = useTraceDataSource();
   const { docs, listed, hidden, showAll } = useListedDocs(
     timeline,
     selected,
@@ -94,7 +96,7 @@ export function DocList({
             item.doc.path === selected
               ? "bg-[var(--color-sidebar-row-selected)] text-heading"
               : "text-chip-text hover:bg-[var(--color-sidebar-row-hover)]",
-            isDocUnavailable(item) && "line-through",
+            !remote && isDocUnavailable(item) && "line-through",
           )}
         >
           <span className="min-w-0 flex-1 truncate">{docListTitle(item)}</span>

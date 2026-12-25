@@ -2,7 +2,7 @@ import { defineCommand } from "citty";
 import type { CommandDef } from "citty";
 import { runInit } from "./installer.ts";
 import { openBrowser } from "./open-browser.ts";
-import { startForegroundServe } from "./connection-endpoint.ts";
+import { startTraceServe } from "./serve.ts";
 import { runClaudeSessionStartHook } from "./claude-session-start-hook-runner.ts";
 import { runClaudeStopHook } from "./claude-stop-hook-runner.ts";
 import { runClaudeSubagentStopHook } from "./claude-subagent-stop-hook-runner.ts";
@@ -57,7 +57,6 @@ import {
   stateCheckOperation,
   stateReflectOperation,
 } from "./commands/state-operations.ts";
-import { keyShowOperation } from "./commands/key.ts";
 import { setupOperation } from "./commands/setup-operations.ts";
 import { exportOperation } from "./commands/export-operations.ts";
 
@@ -89,13 +88,10 @@ export function buildTraceCittyRoot(
       serve: defineCommand({
         meta: { description: "Start the EQNX web UI" },
         run(): CommandResult {
-          startForegroundServe(env, { fetch: globalThis.fetch })
-            .then(({ url, pairingUrl }) => {
+          startTraceServe(env)
+            .then(({ url }) => {
               process.stdout.write(`eqnx serve listening on ${url}\n`);
-              if (pairingUrl) {
-                process.stdout.write(`eqnx serve pairing at ${pairingUrl}\n`);
-              }
-              openBrowser(pairingUrl ?? url);
+              openBrowser(url);
             })
             .catch((error: unknown) => {
               process.stderr.write(
@@ -113,18 +109,6 @@ export function buildTraceCittyRoot(
         meta: { description: "Export a task as a zip bundle" },
         run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
           return exportOperation(args, { env, cwd, stdin });
-        },
-      }),
-
-      key: defineCommand({
-        meta: { description: "Manage the document encryption key" },
-        subCommands: {
-          show: defineCommand({
-            meta: { description: "Print the document encryption key" },
-            run(): CommandResult {
-              return keyShowOperation(env);
-            },
-          }),
         },
       }),
 

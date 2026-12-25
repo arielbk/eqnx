@@ -32,6 +32,7 @@ export function filterByProjectSlug(
 export function getProjectCounts(tasks: TaskSummary[]): ProjectCount[] {
   const map = new Map<string, ProjectCount>();
   for (const task of tasks) {
+    if (!task.projectSlug) continue;
     const existing = map.get(task.projectId);
     if (existing) {
       existing.count += 1;

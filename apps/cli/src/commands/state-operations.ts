@@ -7,10 +7,8 @@ import {
   type StateFreshness,
 } from "@trace/core";
 import { recordSessionWorkContext } from "./bind.ts";
-import {
-  buildManifestEntries,
-  renderTaskDocManifest,
-} from "./task-operations.ts";
+import { buildManifestEntries, renderTaskDocManifest } from "./state-footer.ts";
+import { requestAutomaticSync } from "./sync.ts";
 import {
   failure,
   isHelpFlag,
@@ -21,7 +19,12 @@ import {
   type Store,
 } from "./seam.ts";
 
-export type CommandContext = { env: Env; cwd: string; stdin: string };
+export type CommandContext = {
+  env: Env;
+  cwd: string;
+  stdin: string;
+  triggerSync?: (env: Env) => void;
+};
 
 // `eqnx state check` and the re-entry manifest share one freshness verdict,
 // owned by `computeStateFreshness` in core. Re-exported here so CLI callers keep
@@ -134,7 +137,7 @@ export function stateReflectOperation(
   const ref = rawArgs[0];
   if (!ref) return failure("Task id is required");
 
-  return withStore(ctx.env, (store, databasePath) => {
+  const result = withStore(ctx.env, (store, databasePath) => {
     const task = store.getTaskByRef(ref);
     if (!task) return failure(`Task not found: ${ref}`, 1);
 
@@ -170,6 +173,8 @@ export function stateReflectOperation(
       })}\n`,
     );
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 // The live session (resolved from env) when it exists and is explicitly bound

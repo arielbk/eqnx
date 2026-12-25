@@ -1,3 +1,4 @@
+import { requestAutomaticSync } from "./sync.ts";
 import {
   failure,
   isHelpFlag,
@@ -7,7 +8,10 @@ import {
   type Env,
 } from "./seam.ts";
 
-type ProjectCommandContext = { env: Env };
+type ProjectCommandContext = {
+  env: Env;
+  triggerSync?: (env: Env) => void;
+};
 
 export function projectMergeUsage(): string {
   return "Usage: eqnx project merge <duplicate-slug> <canonical-slug>";
@@ -28,7 +32,7 @@ export function projectMergeOperation(
   const canonicalSlug = rawArgs[1];
   if (!duplicateSlug || !canonicalSlug) return failure(projectMergeUsage());
 
-  return withStore(ctx.env, (store) => {
+  const result = withStore(ctx.env, (store) => {
     const result = store.mergeProjects(duplicateSlug, canonicalSlug);
     return success(
       [
@@ -39,4 +43,6 @@ export function projectMergeOperation(
       ].join("\n"),
     );
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }

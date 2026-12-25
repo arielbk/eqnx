@@ -37,20 +37,9 @@ test("config set/get/unset round-trips server-url beside the database", () => {
       stdout: "server-url unset\n",
       stderr: "",
     });
-    expect(configGetOperation(["server-url"], { env }).exitCode).toBe(1);
-  } finally {
-    cleanup();
-  }
-});
-
-test("config get reports an unset key on exit code 1", () => {
-  const { home, cleanup } = tempHome();
-  try {
-    expect(configGetOperation(["server-url"], { env: { HOME: home } })).toEqual({
-      exitCode: 1,
-      stdout: "",
-      stderr: "server-url is not set\n",
-    });
+    expect(configGetOperation(["server-url"], { env }).stdout).toBe(
+      "https://api.eqnx.ai\n",
+    );
   } finally {
     cleanup();
   }

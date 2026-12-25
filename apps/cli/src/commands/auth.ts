@@ -1,35 +1,29 @@
 import {
-  assertLegacyStoreAccount,
+  ACCOUNT_CONFLICT_GUIDANCE,
   assertStoreAccount,
   commitAccountCredentials,
+  ownershipQuestion,
   resolveSyncAccount,
 } from "../account-binding.ts";
 import { createInterface } from "node:readline/promises";
 import {
-  generateTaskKey,
   resolveDatabasePath,
+  resolveServerUrl,
   updateSyncStatusFile,
-  REPLACEMENT_KEY_CONFIRMATION,
-  REPLACEMENT_KEY_WARNING,
 } from "@trace/core";
 import {
   clearStoredCredentials,
-  fetchDocManifests,
   fetchSession,
   identityFromSession,
   pollForAccessToken,
   readAuthToken,
   requestDeviceAuthorization,
-  requireServerUrl,
-  validateDocumentKey,
   type AuthFetch,
 } from "../auth-service.ts";
 import { openBrowser } from "../open-browser.ts";
-import { readStoredDocCryptoKey } from "./key.ts";
 import type { CommandResult, Env } from "./seam.ts";
 
 export { readAuthToken } from "../auth-service.ts";
-export { NO_SERVER_CONFIGURED_MESSAGE } from "../auth-service.ts";
 
 /**
  * The terminal adapter over the machine-local auth service (`auth-service.ts`).
@@ -45,11 +39,13 @@ export interface AuthDependencies {
   onOutput?: (output: string) => void;
   onLoginComplete: () => void;
   prompt: (message: string) => Promise<string>;
+  exit: (code: number) => void;
 }
 
 const defaultDependencies: AuthDependencies = {
   fetch: globalThis.fetch,
   onLoginComplete: () => {},
+  exit: (code) => process.exit(code),
   openBrowser,
   sleep: (milliseconds) =>
     new Promise((resolve) => {
@@ -75,7 +71,11 @@ export async function runAuthCommand(
 ): Promise<CommandResult> {
   const resolvedDependencies = { ...defaultDependencies, ...dependencies };
   try {
-    if (command === "login") return await login(env, resolvedDependencies);
+    if (command === "login") {
+      return await stoppable(resolvedDependencies, () =>
+        login(env, resolvedDependencies),
+      );
+    }
     if (command === "logout") return logout(env);
     return await whoami(env, resolvedDependencies);
   } catch (error) {
@@ -87,22 +87,55 @@ export async function runAuthCommand(
   }
 }
 
+/**
+ * Let Ctrl+C end a login. Handling it here, rather than letting it kill the
+ * process, means it can only land while login waits and never between the
+ * files that saving a sign-in writes.
+ */
+async function stoppable<T>(
+  { onOutput, exit }: AuthDependencies,
+  run: () => Promise<T>,
+): Promise<T> {
+  const stop = (): void => {
+    onOutput?.("\nNot signed in.\n");
+    exit(130);
+  };
+  process.once("SIGINT", stop);
+  try {
+    return await run();
+  } finally {
+    process.removeListener("SIGINT", stop);
+  }
+}
+
 async function login(
   env: Env,
   { fetch, sleep, openBrowser, onOutput, prompt: ask, onLoginComplete }: AuthDependencies,
 ): Promise<CommandResult> {
-  const serverUrl = requireServerUrl(env);
+  const serverUrl = resolveServerUrl(env);
   const device = await requestDeviceAuthorization(serverUrl, fetch);
 
-  const prompt = `Visit ${device.verificationUrl}\nCode: ${device.userCode}\n`;
+  const prompt =
+    `Sign in at ${device.verificationPage}\n` +
+    "If your browser does not open, open that page yourself.\n\n" +
+    `Type this code there:\n\n  ${device.userCode}\n\n` +
+    "If the browser says EQNX Cloud isn't open yet, press Ctrl+C. EQNX still works on this computer without an account.\n\n";
   onOutput?.(prompt);
-  openBrowser(device.verificationUrl);
+  openBrowser(device.verificationPage);
 
   const accessToken = await pollForAccessToken(serverUrl, fetch, sleep, device);
   const account = await resolveSyncAccount(serverUrl, fetch, accessToken);
   assertStoreAccount(env, serverUrl, account);
-  const key = await ensureDocCryptoKey(env, serverUrl, fetch, accessToken, ask);
-  commitAccountCredentials(env, serverUrl, account, accessToken, key.masterKey);
+  const question = ownershipQuestion(env, serverUrl, account);
+  if (question) {
+    const answer = await ask(`${question} Type yes to continue: `);
+    if (answer.trim().toLowerCase() !== "yes") {
+      throw new Error(`Not signed in. ${ACCOUNT_CONFLICT_GUIDANCE}`);
+    }
+  }
+  commitAccountCredentials(env, serverUrl, account, accessToken, {
+    confirmed: question !== null,
+  });
   try {
     updateSyncStatusFile(resolveDatabasePath(env), {
       loggedIn: true,
@@ -115,71 +148,7 @@ async function login(
     /* The header is best-effort after credentials commit. */
   }
   onLoginComplete();
-  return success(`${onOutput ? "" : prompt}Signed in.\n${key.output}`);
-}
-
-async function ensureDocCryptoKey(
-  env: Env,
-  serverUrl: string,
-  fetch: AuthFetch,
-  accessToken: string,
-  ask: AuthDependencies["prompt"],
-): Promise<{ masterKey?: string; output: string }> {
-  const stored = readStoredDocCryptoKey(env);
-  const { manifests, wrappedKeys } = await fetchDocManifests(
-    serverUrl,
-    fetch,
-    accessToken,
-  );
-
-  assertLegacyStoreAccount(env, wrappedKeys);
-  if (stored) {
-    if (wrappedKeys.length > 0) validateDocumentKey(stored, wrappedKeys);
-    return { output: "" };
-  }
-  if (manifests.length === 0) {
-    const masterKey = generateTaskKey();
-    return {
-      masterKey,
-      output:
-        "Save this document encryption key somewhere safe. It will only be shown once during setup:\n" +
-        `${masterKey}\n`,
-    };
-  }
-
-  const entered = (
-    await ask(
-      "Enter your 64-character document encryption key, or type NEW to create a fresh key: ",
-    )
-  ).trim();
-  if (entered.toUpperCase() === "NEW") {
-    return generateFreshKeyForExistingAccount(ask);
-  }
-
-  // Validated against the account's own wrapped key, by the same helper the
-  // board's login uses, so neither surface can be the lenient one.
-  return {
-    masterKey: validateDocumentKey(entered, wrappedKeys),
-    output: "Document encryption key saved.\n",
-  };
-}
-
-async function generateFreshKeyForExistingAccount(
-  ask: AuthDependencies["prompt"],
-): Promise<{ masterKey: string; output: string }> {
-  const confirmation = await ask(
-    `Warning: ${REPLACEMENT_KEY_WARNING} Type ${REPLACEMENT_KEY_CONFIRMATION} to continue: `,
-  );
-  if (confirmation.trim() !== REPLACEMENT_KEY_CONFIRMATION) {
-    throw new Error("Fresh document encryption key generation cancelled");
-  }
-  const masterKey = generateTaskKey();
-  return {
-    masterKey,
-    output:
-      "Save this new document encryption key somewhere safe. Existing synced documents require the old key:\n" +
-      `${masterKey}\n`,
-  };
+  return success(`${onOutput ? "" : prompt}Signed in.\n`);
 }
 
 function logout(env: Env): CommandResult {
@@ -191,7 +160,7 @@ async function whoami(
   env: Env,
   { fetch }: AuthDependencies,
 ): Promise<CommandResult> {
-  const serverUrl = requireServerUrl(env);
+  const serverUrl = resolveServerUrl(env);
   const token = readAuthToken(env);
   if (!token) {
     clearStoredCredentials(env);

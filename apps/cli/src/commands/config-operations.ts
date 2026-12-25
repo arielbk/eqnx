@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import {
-  readConfigFile,
   resolveAutoSyncEnabled,
   resolveDatabasePath,
   resolveKeepConversations,
+  resolveServerUrl,
   transcriptCopiesDir,
   updateConfigFile,
 } from "@trace/core";
@@ -51,8 +51,7 @@ export function configGetOperation(
   if (typeof key !== "string") return key;
   if (rawArgs.length !== 1) return failure(configUsage("get"));
 
-  // auto-sync always has an effective value (default on), so it reports that
-  // rather than the "not set" failure a missing server-url gets.
+  // Every key has a default, so this reports the value in effect.
   if (key === "auto-sync") {
     return success(`${resolveAutoSyncEnabled(ctx.env)}\n`);
   }
@@ -61,9 +60,7 @@ export function configGetOperation(
     return success(`${resolveKeepConversations(resolveDatabasePath(ctx.env))}\n`);
   }
 
-  const value = readConfigFile(resolveDatabasePath(ctx.env))?.[CONFIG_KEYS[key]];
-  if (!value) return failure(`${key} is not set`, 1);
-  return success(`${value}\n`);
+  return success(`${resolveServerUrl(ctx.env)}\n`);
 }
 
 export function configSetOperation(
@@ -117,7 +114,7 @@ export function configUnsetOperation(
   return success(`${key} unset\n`);
 }
 
-export function validateServerUrl(value: string): CommandResult | null {
+function validateServerUrl(value: string): CommandResult | null {
   let parsed: URL;
   try {
     parsed = new URL(value);

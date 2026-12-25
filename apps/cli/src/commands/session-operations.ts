@@ -8,7 +8,7 @@ import {
   scanClaudeCodeSessions,
   scanCodexSessions,
 } from "@trace/core";
-import { boardOrigin } from "./board-operations.ts";
+import { taskUrl } from "./board-operations.ts";
 import { recordSessionWorkContext } from "./bind.ts";
 import {
   parseClaudeScanArgs,
@@ -20,6 +20,7 @@ import {
   parseSessionTailLimit,
 } from "./parsers.ts";
 import { formatActiveTask, formatSessionSummary } from "./formatters.ts";
+import { requestAutomaticSync } from "./sync.ts";
 import {
   attempt,
   failure,
@@ -30,7 +31,12 @@ import {
   type Env,
 } from "./seam.ts";
 
-export type CommandContext = { env: Env; cwd: string; stdin: string };
+export type CommandContext = {
+  env: Env;
+  cwd: string;
+  stdin: string;
+  triggerSync?: (env: Env) => void;
+};
 
 export function sessionRegisterOperation(
   rawArgs: string[],
@@ -55,15 +61,21 @@ export function sessionAssignOperation(
   if (!sessionId) return failure("Session id is required");
   if (!taskId) return failure("Task id is required");
 
-  return withStore(ctx.env, (store) => {
+  const result = withStore(ctx.env, (store) => {
     // The plumbing bind: an already-registered session, an explicit task, and
     // no project resolution or footer reconcile. It still samples the Git work
     // context, so `lastWorkedOn` is populated the same way the skill seams
     // populate it.
     const assigned = store.assignSession(sessionId, taskId);
+    const projectRoot = resolveProjectRoot(undefined, ctx.cwd, store);
+    if (projectRoot.ok && assigned.taskId) {
+      store.attachTaskToProject(assigned.taskId, projectRoot.value);
+    }
     const session = recordSessionWorkContext(store, assigned.id, ctx.cwd);
     return success(formatSessionSummary(session ?? assigned));
   });
+  if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
+  return result;
 }
 
 export function sessionSetParentOperation(
@@ -94,7 +106,7 @@ export function sessionActiveTaskOperation(
     const projectRoot = projectRootAttempt.value;
     const activeTask = store.resolveActiveTask(parsed.id, projectRoot);
     return success(
-      `${JSON.stringify(formatActiveTask(activeTask, boardOrigin(ctx.env)))}\n`,
+      `${JSON.stringify(formatActiveTask(activeTask, (slug) => taskUrl(ctx.env, slug)))}\n`,
     );
   });
 }

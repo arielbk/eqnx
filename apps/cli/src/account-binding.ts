@@ -2,7 +2,6 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import {
   isSameSyncAccount,
   openTraceStore,
-  type SyncWrappedKey,
   readSyncIdentity,
   resolveDatabasePath,
   resolveSyncIdentityPath,
@@ -10,18 +9,14 @@ import {
 } from "@trace/core";
 import {
   fetchSession,
+  AccountNotOpenError,
   AuthenticationRequiredError,
-  validateDocumentKey,
+  ServerUnreachableError,
   identityFromSession,
   resolveAuthTokenPath,
   writeAuthToken,
   type AuthFetch,
 } from "./auth-service.ts";
-import {
-  readStoredDocCryptoKey,
-  resolveStoredDocCryptoKeyPath,
-  writeStoredDocCryptoKey,
-} from "./commands/key.ts";
 import type { Env } from "./commands/seam.ts";
 
 export interface SyncAccount {
@@ -40,9 +35,15 @@ export async function resolveSyncAccount(
   let session;
   try {
     session = await fetchSession(serverUrl, fetch, accessToken);
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof AccountNotOpenError ||
+      error instanceof ServerUnreachableError
+    ) {
+      throw error;
+    }
     throw new Error(
-      "Could not confirm which account signed in. Try signing in again when the sync service is available.",
+      "Could not confirm which account signed in, because the sync server had a problem. Try again later.",
     );
   }
   if (session === null) throw new AuthenticationRequiredError();
@@ -56,6 +57,7 @@ export async function resolveSyncAccount(
   return { accountId, ...(identity ? { identity } : {}) };
 }
 
+/** Refuse an account other than the one this store already syncs with. */
 export function assertStoreAccount(
   env: Env,
   serverUrl: string,
@@ -63,13 +65,39 @@ export function assertStoreAccount(
 ): void {
   const bound = readSyncIdentity(resolveDatabasePath(env));
   if (
-    bound &&
-    !isSameSyncAccount(bound, { serverUrl, accountId: account.accountId })
+    !bound ||
+    bound.serverUrl !== serverUrl ||
+    isSameSyncAccount(bound, { serverUrl, ...account })
   ) {
-    throw new Error(
-      `This machine already holds work synced from ${bound.identity ?? bound.accountId}. ${ACCOUNT_CONFLICT_GUIDANCE}`,
-    );
+    return;
   }
+  throw new Error(
+    `This machine already holds work synced from ${bound.identity ?? bound.accountId}. ${ACCOUNT_CONFLICT_GUIDANCE}`,
+  );
+}
+
+/**
+ * What to ask before this store's work may go to `account`, or null when the
+ * record already says it is that account's. A server at a new address may have
+ * issued new ids; only the exact id counts as the same account, because a name
+ * or email can be reused by someone else.
+ */
+export function ownershipQuestion(
+  env: Env,
+  serverUrl: string,
+  account: SyncAccount,
+): string | null {
+  const name = account.identity ?? account.accountId;
+  const bound = readSyncIdentity(resolveDatabasePath(env));
+  if (!bound) {
+    return hasSyncHistory(env)
+      ? `The tasks on this machine were synced before, and there is no record of the account they belong to. Sync them to ${name}?`
+      : null;
+  }
+  if (bound.serverUrl === serverUrl || bound.accountId === account.accountId) {
+    return null;
+  }
+  return `The tasks on this machine were synced as ${bound.identity ?? bound.accountId} on ${bound.serverUrl}. This is a different server, and it does not recognise that account. Sync them to ${name}?`;
 }
 
 /** Commit with no await points. Failure rolls back already-written files; a
@@ -79,23 +107,29 @@ export function commitAccountCredentials(
   serverUrl: string,
   account: SyncAccount,
   accessToken: string,
-  masterKey?: string,
+  { confirmed = false }: { confirmed?: boolean } = {},
 ): void {
   assertStoreAccount(env, serverUrl, account);
+  if (!confirmed && ownershipQuestion(env, serverUrl, account)) {
+    throw new Error(UNCONFIRMED_ACCOUNT_MESSAGE);
+  }
   const databasePath = resolveDatabasePath(env);
+  const bound = readSyncIdentity(databasePath);
+  if (!bound || bound.serverUrl !== serverUrl) {
+    // Cursors and revisions belong to the server that issued them. Before the
+    // writes, so a crash can only cost a full download.
+    const store = openTraceStore(databasePath);
+    try {
+      store.resetSync();
+    } finally {
+      store.close();
+    }
+  }
   const writes = [
     {
       path: resolveSyncIdentityPath(databasePath),
       write: () => writeSyncIdentity(databasePath, { serverUrl, ...account }),
     },
-    ...(masterKey
-      ? [
-          {
-            path: resolveStoredDocCryptoKeyPath(env),
-            write: () => writeStoredDocCryptoKey(env, masterKey),
-          },
-        ]
-      : []),
     {
       path: resolveAuthTokenPath(env),
       write: () => writeAuthToken(env, { accessToken }),
@@ -141,27 +175,14 @@ export function commitAccountCredentials(
   }
 }
 
-/** A legacy store with sync history needs cryptographic evidence of ownership
- * before its first account binding; an empty remote account supplies none. */
-export function assertLegacyStoreAccount(
-  env: Env,
-  wrappedKeys: SyncWrappedKey[],
-): void {
-  const databasePath = resolveDatabasePath(env);
-  if (readSyncIdentity(databasePath)) return;
-  const stored = readStoredDocCryptoKey(env);
-  if (stored && wrappedKeys.length > 0) {
-    validateDocumentKey(stored, wrappedKeys);
-    return;
-  }
-  const store = openTraceStore(databasePath);
+function hasSyncHistory(env: Env): boolean {
+  const store = openTraceStore(resolveDatabasePath(env));
   try {
-    if (store.syncCursor("rows") !== null) {
-      throw new Error(
-        `This legacy store's account could not be proven from its document key. ${ACCOUNT_CONFLICT_GUIDANCE}`,
-      );
-    }
+    return store.syncCursor("rows") !== null;
   } finally {
     store.close();
   }
 }
+
+export const UNCONFIRMED_ACCOUNT_MESSAGE =
+  "This machine holds work that was synced before, and nothing here shows that it belongs to this account. Run eqnx login in a terminal to confirm it is yours.";

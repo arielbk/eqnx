@@ -2,638 +2,695 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { expect, test } from "vitest";
+import { dirname, join } from "node:path";
 import {
-  compareSyncRows,
-  createKeyWrapper,
-  createTaskDocCrypto,
+  computeStateFreshness,
   openTraceStore,
   resolveTaskDocsDir,
-  synchronize,
-  type SyncBlob,
-  type SyncDocManifest,
-  type SyncPayload,
-  type SyncTransport,
-  type SyncWrappedKey,
+  type SyncDocWrite,
 } from "@trace/core";
-import { FileSystemDocumentStore } from "./doc-sync.ts";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { deviceName } from "../device-name.ts";
+import { FakeCloud } from "../fake-sync-server.ts";
+import {
+  machine,
+  signInDirectly,
+  type Machine,
+} from "../second-machine-fixtures.ts";
+import type { Store } from "./seam.ts";
+import { pullQuietly, runSyncCommand } from "./sync.ts";
 
-class DocumentTransport implements SyncTransport {
-  rows: SyncPayload = { tasks: [], sessions: [] };
-  manifests: SyncDocManifest[] = [];
-  wrappedKeys = new Map<string, string>();
-  blobs = new Map<string, Uint8Array>();
-  async missingBlobs(hashes: string[]) { return hashes.filter((hash) => !this.blobs.has(hash)); }
+const CHAT = { kind: "chat", label: "Claude" } as const;
 
-  async push(payload: SyncPayload) {
-    for (const task of payload.tasks) {
-      if (!this.rows.tasks.some((item) => item.id === task.id)) this.rows.tasks.push(task);
-    }
-    return { accepted: payload.tasks.length };
+let root: string;
+let cloud: FakeCloud;
+let laptop: Device;
+let desktop: Device;
+let taskId: string;
+
+/** One machine as a person sees it: a docs folder, and `eqnx sync`. */
+class Device {
+  readonly machine: Machine;
+  constructor(machine: Machine) {
+    this.machine = machine;
+    signInDirectly(machine, "token");
   }
-  async pull() { return structuredClone(this.rows); }
-  async pushDocuments(
-    manifests: SyncDocManifest[],
-    blobs: SyncBlob[],
-    wrappedKeys: SyncWrappedKey[],
-  ) {
-    let accepted = 0;
-    for (const manifest of manifests) {
-      const index = this.manifests.findIndex((item) => item.taskId === manifest.taskId);
-      if (index < 0) { this.manifests.push(structuredClone(manifest)); accepted += 1; }
-      else if (compareSyncRows(manifest, this.manifests[index]!) > 0) { this.manifests[index] = structuredClone(manifest); accepted += 1; }
-    }
-    for (const { taskId, wrappedKey } of wrappedKeys) this.wrappedKeys.set(taskId, wrappedKey);
-    let uploaded = 0;
-    for (const blob of blobs) {
-      if (!this.blobs.has(blob.hash)) { this.blobs.set(blob.hash, blob.content.slice()); uploaded += 1; }
-    }
-    return { accepted, uploaded };
+
+  async sync() {
+    return runSyncCommand(this.machine.env, { fetch: cloud.fetch });
   }
-  async pullDocumentManifests() {
-    return {
-      manifests: structuredClone(this.manifests),
-      wrappedKeys: [...this.wrappedKeys].map(([taskId, wrappedKey]) => ({ taskId, wrappedKey })),
-    };
+
+  store<T>(use: (store: Store) => T): T {
+    const store = openTraceStore(this.machine.db);
+    try {
+      return use(store);
+    } finally {
+      store.close();
+    }
   }
-  async downloadBlob(hash: string) { return this.blobs.get(hash)?.slice() ?? null; }
+
+  get docs(): string {
+    return resolveTaskDocsDir(
+      this.machine.db,
+      this.store((store) => store.getTask(taskId)!.slug),
+    );
+  }
+
+  path(name: string): string {
+    return join(this.docs, name);
+  }
+
+  write(name: string, content: string | Buffer): void {
+    mkdirSync(dirname(this.path(name)), { recursive: true });
+    writeFileSync(this.path(name), content);
+  }
+
+  read(name: string): string {
+    return readFileSync(this.path(name), "utf8");
+  }
+
+  has(name: string): boolean {
+    return existsSync(this.path(name));
+  }
+
+  remove(name: string): void {
+    rmSync(this.path(name));
+  }
+
+  files(): string[] {
+    return readdirSync(this.docs, { recursive: true }).map(String).sort();
+  }
+
+  listed(): string[] {
+    return this.store((store) =>
+      store
+        .listDocsForTask(taskId)
+        .map((doc) => doc.path.slice(this.docs.length + 1))
+        .sort(),
+    );
+  }
+
+  label(name: string, labels: { title?: string; description?: string }): void {
+    this.store((store) => store.updateTaskDoc(taskId, this.path(name), labels));
+  }
+
+  labels(name: string) {
+    const doc = this.store((store) =>
+      store.listDocsForTask(taskId).find((doc) => doc.path === this.path(name)),
+    );
+    return { title: doc?.title, description: doc?.description };
+  }
+
+  conflicts() {
+    return this.store((store) => store.listDocConflicts(taskId));
+  }
 }
 
-test("registered doc titles and descriptions travel with the manifest", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Labelled docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("12".repeat(32));
-  let tick = 0;
-  const clock = () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString();
-  const docsAccessor = (store: typeof first) => ({
-    list: (taskId: string) => store.listDocsForTask(taskId),
-    remove: (taskId: string, path: string) => store.removeTaskDoc(taskId, path),
-    update: (
-      taskId: string,
-      path: string,
-      fields: { title?: string; description?: string },
-    ) => void store.updateTaskDoc(taskId, path, fields),
+function chat(
+  path: string,
+  write: string | Partial<SyncDocWrite>,
+): ReturnType<FakeCloud["sync"]["write"]> {
+  return cloud.sync.write(CHAT, {
+    taskId,
+    path,
+    ...(typeof write === "string" ? { content: write } : write),
   });
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper, now: clock, docs: docsAccessor(first) });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, now: clock, docs: docsAccessor(second) });
-
-  const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-  mkdirSync(firstDir, { recursive: true });
-  writeFileSync(join(firstDir, "spec.md"), "the spec");
-  writeFileSync(join(firstDir, "scratch.md"), "unregistered scratch notes");
-  first.addTaskDoc(task.id, join(firstDir, "spec.md"), {
-    title: "PRD: Labelled docs",
-    description: "What we are building and why",
-  });
-
-  await synchronize(first, server, firstDocs);
-  expect(server.manifests[0]).toMatchObject({
-    taskId: task.id,
-    filesCiphertext: expect.any(String),
-  });
-  expect(server.manifests[0]).not.toHaveProperty("files");
-  expect(Buffer.from(server.blobs.values().next().value!)).not.toContain(
-    Buffer.from("the spec"),
-  );
-  await synchronize(second, server, secondDocs);
-
-  const pulledDocs = second.listDocsForTask(task.id);
-  const secondDir = resolveTaskDocsDir(secondDb, task.slug);
-  expect(pulledDocs.find((doc) => doc.path === join(secondDir, "spec.md"))).toMatchObject({
-    title: "PRD: Labelled docs",
-    description: "What we are building and why",
-  });
-  // The unregistered file arrives as content only — no metadata row invented.
-  const scratch = pulledDocs.find((doc) => doc.path === join(secondDir, "scratch.md"));
-  expect(scratch?.title).toBeUndefined();
-  expect(scratch?.description).toBeUndefined();
-
-  // A manifest entry without metadata never strips labels the pulling
-  // machine already has: a legacy client (no docs accessor) on the second
-  // machine edits the file and pushes a metadata-less manifest, yet first's
-  // registered row keeps its title through the round trip.
-  const legacySecondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, now: clock });
-  writeFileSync(join(secondDir, "spec.md"), "the spec, revised");
-  await synchronize(second, server, legacySecondDocs);
-  await synchronize(first, server, firstDocs);
-  expect(readFileSync(join(firstDir, "spec.md"), "utf8")).toBe("the spec, revised");
-  expect(first.listDocsForTask(task.id).find((doc) => doc.path === join(firstDir, "spec.md")))
-    .toMatchObject({ title: "PRD: Labelled docs" });
-
-  first.close();
-  second.close();
-});
-
-test("two filesystem document stores converge additions, modifications, and removals without re-uploading blobs", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Cloud docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("34".repeat(32));
-  let tick = 0;
-  const clock = () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString();
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper, now: clock });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, now: clock });
-
-  const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-  mkdirSync(firstDir, { recursive: true });
-  writeFileSync(join(firstDir, "state.md"), "version one");
-  await synchronize(first, server, firstDocs);
-  const initialPull = await synchronize(second, server, secondDocs);
-  expect(readFileSync(join(resolveTaskDocsDir(secondDb, task.slug), "state.md"), "utf8")).toBe("version one");
-  expect(initialPull).toMatchObject({ downloadedBlobs: 1, pulledManifests: 1 });
-
-  writeFileSync(join(resolveTaskDocsDir(secondDb, task.slug), "state.md"), "version two");
-  writeFileSync(join(resolveTaskDocsDir(secondDb, task.slug), "notes.md"), "temporary note");
-  await synchronize(second, server, secondDocs);
-  await synchronize(first, server, firstDocs);
-  expect(readFileSync(join(firstDir, "state.md"), "utf8")).toBe("version two");
-  expect(readFileSync(join(firstDir, "notes.md"), "utf8")).toBe("temporary note");
-
-  rmSync(join(firstDir, "notes.md"));
-  const removalPush = await synchronize(first, server, firstDocs);
-  await synchronize(second, server, secondDocs);
-  expect(() => readFileSync(join(resolveTaskDocsDir(secondDb, task.slug), "notes.md"))).toThrow();
-  expect(removalPush).toMatchObject({ uploadedBlobs: 0, pushedManifests: 1 });
-  expect(await synchronize(first, server, firstDocs)).toMatchObject({ uploadedBlobs: 0, pushedManifests: 0 });
-
-  first.close();
-  second.close();
-});
-
-test("a document store with a different master key rejects the manifest before touching local files", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Private docs");
-  const server = new DocumentTransport();
-  const firstDocs = new FileSystemDocumentStore(
-    firstDb,
-    () => first.syncSnapshot().tasks,
-    { keyWrapper: createKeyWrapper("56".repeat(32)) },
-  );
-  const secondDocs = new FileSystemDocumentStore(
-    secondDb,
-    () => second.syncSnapshot().tasks,
-    { keyWrapper: createKeyWrapper("78".repeat(32)) },
-  );
-  const docsDir = resolveTaskDocsDir(firstDb, task.slug);
-  mkdirSync(docsDir, { recursive: true });
-  writeFileSync(join(docsDir, "state.md"), "private state");
-
-  try {
-    await synchronize(first, server, firstDocs);
-    await expect(synchronize(second, server, secondDocs)).rejects.toThrow(
-      "could not decrypt document manifest",
-    );
-    // The wrong master key fails at unwrap, before any file is materialised.
-    expect(existsSync(resolveTaskDocsDir(secondDb, task.slug))).toBe(false);
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-type StoredMetadata = {
-  tasks: Record<string, { fingerprint: string; wrappedKey: string }>;
-};
-
-function readDocSyncMetadata(databasePath: string): StoredMetadata {
-  return JSON.parse(
-    readFileSync(join(dirname(databasePath), "doc-sync.json"), "utf8"),
-  ) as StoredMetadata;
 }
 
-test("the first push mints and persists a task wrapped key that the server stores verbatim", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const db = join(root, "trace.sqlite");
-  const store = openTraceStore(db);
-  const task = store.createTask("Keyed docs");
-  const server = new DocumentTransport();
-  const docs = new FileSystemDocumentStore(db, () => store.syncSnapshot().tasks, {
-    keyWrapper: createKeyWrapper("9a".repeat(32)),
-  });
-  const docsDir = resolveTaskDocsDir(db, task.slug);
-  mkdirSync(docsDir, { recursive: true });
-  writeFileSync(join(docsDir, "state.md"), "first version");
+const inCloud = (path: string) => cloud.sync.doc(taskId, path);
 
-  try {
-    await synchronize(store, server, docs);
-    const persisted = readDocSyncMetadata(db).tasks[task.id]!;
-    expect(persisted.wrappedKey).toEqual(expect.any(String));
-    expect(persisted.wrappedKey.length).toBeGreaterThan(0);
-    // The server holds exactly the client's wrapped key, byte for byte.
-    expect(server.wrappedKeys.get(task.id)).toBe(persisted.wrappedKey);
-  } finally {
-    store.close();
-    rmSync(root, { recursive: true, force: true });
-  }
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), "eqnx-doc-sync-"));
+  cloud = new FakeCloud({
+    token: "token",
+    user: { id: "user", name: "Ada", email: "ada@example.test" },
+  });
+  laptop = new Device(machine(root, "laptop", cloud.url));
+  desktop = new Device(machine(root, "desktop", cloud.url));
+  taskId = laptop.store((store) => store.createTask("Checkout").id);
+  laptop.write("spec.md", "# Spec\n\nv1\n");
+  expect(await laptop.sync()).toMatchObject({ exitCode: 0 });
+  expect(await desktop.sync()).toMatchObject({ exitCode: 0 });
 });
 
-test("unchanged content keeps the wrapped key and manifest stable across pushes (no re-wrap churn)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const db = join(root, "trace.sqlite");
-  const store = openTraceStore(db);
-  const task = store.createTask("Stable docs");
-  const server = new DocumentTransport();
-  let tick = 0;
-  const docs = new FileSystemDocumentStore(db, () => store.syncSnapshot().tasks, {
-    keyWrapper: createKeyWrapper("ab".repeat(32)),
-    now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString(),
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("ordinary edits", () => {
+  test("a doc travels between machines and chat, each building on the last", async () => {
+    expect(desktop.read("spec.md")).toBe("# Spec\n\nv1\n");
+
+    desktop.write("spec.md", "v2");
+    await desktop.sync();
+    chat("spec.md", "v3");
+    await laptop.sync();
+    expect(laptop.read("spec.md")).toBe("v3");
+    laptop.write("spec.md", "v4");
+    await laptop.sync();
+    await desktop.sync();
+
+    expect(desktop.read("spec.md")).toBe("v4");
+    expect(inCloud("spec.md")).toMatchObject({ revision: 4, content: "v4" });
+    expect(laptop.files()).toEqual(["spec.md"]);
   });
-  const docsDir = resolveTaskDocsDir(db, task.slug);
-  mkdirSync(docsDir, { recursive: true });
-  writeFileSync(join(docsDir, "state.md"), "steady content");
 
-  try {
-    await synchronize(store, server, docs);
-    const first = readDocSyncMetadata(db).tasks[task.id]!;
-    const firstManifest = structuredClone(server.manifests[0]);
+  test("nested, binary and oddly named docs arrive byte for byte", async () => {
+    const image = Buffer.from([0x89, 0x50, 0, 0xff, 0xfe]);
+    const marked = Buffer.from("\ufeffwith a byte order mark\r\n");
+    laptop.write("shots/one.png", image);
+    laptop.write("notes/ünïcode name.txt", marked);
+    expect(await laptop.sync()).toMatchObject({ exitCode: 0 });
+    await desktop.sync();
 
-    // A second sync with no content change must not re-wrap or re-seal.
-    const second = await synchronize(store, server, docs);
-    const after = readDocSyncMetadata(db).tasks[task.id]!;
-    expect(after.wrappedKey).toBe(first.wrappedKey);
-    expect(after.fingerprint).toBe(first.fingerprint);
-    expect(server.manifests[0]).toEqual(firstManifest);
-    expect(server.wrappedKeys.get(task.id)).toBe(first.wrappedKey);
-    expect(second).toMatchObject({ pushedManifests: 0, uploadedBlobs: 0 });
-  } finally {
-    store.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("pulled docs keep the source machine's modified dates", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Dated docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("ef".repeat(32));
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper });
-
-  try {
-    const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-    mkdirSync(join(firstDir, "notes"), { recursive: true });
-    writeFileSync(join(firstDir, "spec.md"), "the spec");
-    writeFileSync(join(firstDir, "notes", "log.md"), "the log");
-    const specDate = new Date("2025-03-05T12:34:56.000Z");
-    const logDate = new Date("2025-04-01T08:00:00.000Z");
-    utimesSync(join(firstDir, "spec.md"), specDate, specDate);
-    utimesSync(join(firstDir, "notes", "log.md"), logDate, logDate);
-
-    await synchronize(first, server, firstDocs);
-    await synchronize(second, server, secondDocs);
-
-    const secondDir = resolveTaskDocsDir(secondDb, task.slug);
-    expect(statSync(join(secondDir, "spec.md")).mtime.toISOString()).toBe(
-      specDate.toISOString(),
-    );
-    expect(statSync(join(secondDir, "notes", "log.md")).mtime.toISOString()).toBe(
-      logDate.toISOString(),
-    );
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("the doc reader reports pulled docs at their source timestamps", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Timestamped docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("7c".repeat(32));
-  const docsAccessor = (store: typeof first) => ({
-    list: (taskId: string) => store.listDocsForTask(taskId),
-    remove: (taskId: string, path: string) => store.removeTaskDoc(taskId, path),
-    update: (
-      taskId: string,
-      path: string,
-      fields: { title?: string; description?: string; createdAt?: string },
-    ) => void store.updateTaskDoc(taskId, path, fields),
-  });
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper, docs: docsAccessor(first) });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, docs: docsAccessor(second) });
-
-  try {
-    const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-    mkdirSync(firstDir, { recursive: true });
-    writeFileSync(join(firstDir, "spec.md"), "the spec");
-    writeFileSync(join(firstDir, "scratch.md"), "loose notes");
-    first.addTaskDoc(task.id, join(firstDir, "spec.md"), { title: "PRD" });
-    const specDate = new Date("2025-02-11T10:20:30.000Z");
-    const scratchDate = new Date("2025-02-12T18:00:00.000Z");
-    utimesSync(join(firstDir, "spec.md"), specDate, specDate);
-    utimesSync(join(firstDir, "scratch.md"), scratchDate, scratchDate);
-
-    await synchronize(first, server, firstDocs);
-    await synchronize(second, server, secondDocs);
-
-    // Both the registered doc and the bare one report the day they were last
-    // written on the source machine, not the moment this machine received them.
-    const secondDir = resolveTaskDocsDir(secondDb, task.slug);
-    const pulled = second.listDocsForTask(task.id);
-    expect(pulled.find((doc) => doc.path === join(secondDir, "spec.md"))).toMatchObject({
-      title: "PRD",
-      createdAt: specDate.toISOString(),
+    expect(readFileSync(desktop.path("shots/one.png"))).toEqual(image);
+    expect(readFileSync(desktop.path("notes/ünïcode name.txt"))).toEqual(marked);
+    expect(inCloud("shots/one.png")).toMatchObject({
+      encoding: "base64",
+      mediaType: "image/png",
     });
-    expect(pulled.find((doc) => doc.path === join(secondDir, "scratch.md"))).toMatchObject({
-      createdAt: scratchDate.toISOString(),
+  });
+
+  test("a sync that finds nothing new sends no docs", async () => {
+    cloud.sync.requests.length = 0;
+    await laptop.sync();
+    await desktop.sync();
+    expect(cloud.sync.requests).not.toContain("POST /api/sync/docs");
+  });
+
+  test("the first pull reads every page", async () => {
+    for (let index = 0; index < 7; index += 1) chat(`doc-${index}.md`, "text");
+    cloud.sync.pageSize = 2;
+    await desktop.sync();
+    expect(desktop.files()).toHaveLength(8);
+  });
+
+  test("a task started in chat arrives with its docs", async () => {
+    cloud.sync.addTask({ id: "chat-task", title: "Started in chat" });
+    cloud.sync.write(CHAT, {
+      taskId: "chat-task",
+      path: "idea.md",
+      content: "An idea",
     });
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a manifest entry without a modified date is stamped with the manifest's updatedAt", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Legacy docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("21".repeat(32));
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper });
-
-  try {
-    const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-    mkdirSync(firstDir, { recursive: true });
-    writeFileSync(join(firstDir, "spec.md"), "the spec");
-    const oldDate = new Date("2025-03-05T12:34:56.000Z");
-    utimesSync(join(firstDir, "spec.md"), oldDate, oldDate);
-    await synchronize(first, server, firstDocs);
-
-    // Simulate a manifest sealed by an older client: same files list, minus
-    // the modified dates.
-    const crypto = createTaskDocCrypto(
-      keyWrapper.unwrapTaskKey(server.wrappedKeys.get(task.id)!),
-    );
-    const legacyFiles = crypto
-      .openFilesList(server.manifests[0]!.filesCiphertext)
-      .map(({ path, blobHash }) => ({ path, blobHash }));
-    const sealedAt = "2024-11-02T09:15:00.000Z";
-    server.manifests[0] = {
-      ...server.manifests[0]!,
-      filesCiphertext: crypto.sealFilesList(legacyFiles),
-      updatedAt: sealedAt,
-    };
-
-    await synchronize(second, server, secondDocs);
-    const pulled = join(resolveTaskDocsDir(secondDb, task.slug), "spec.md");
-    expect(readFileSync(pulled, "utf8")).toBe("the spec");
-    // No per-file date → the manifest's own seal time, which is still the
-    // truth about the source machine, rather than this machine's clock.
-    expect(statSync(pulled).mtime.toISOString()).toBe(sealedAt);
-    expect(
-      second.listDocsForTask(task.id).find((doc) => doc.path === pulled),
-    ).toMatchObject({ createdAt: sealedAt });
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("an unparseable manifest date lands the bundle at the local write time", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Undated docs");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("35".repeat(32));
-  const docsAccessor = (store: typeof first) => ({
-    list: (taskId: string) => store.listDocsForTask(taskId),
-    remove: (taskId: string, path: string) => store.removeTaskDoc(taskId, path),
-    update: (
-      taskId: string,
-      path: string,
-      fields: { title?: string; description?: string; createdAt?: string },
-    ) => void store.updateTaskDoc(taskId, path, fields),
+    await laptop.sync();
+    const docs = resolveTaskDocsDir(laptop.machine.db, "chat-task");
+    expect(readFileSync(join(docs, "idea.md"), "utf8")).toBe("An idea");
   });
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper, docs: docsAccessor(first) });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, docs: docsAccessor(second) });
 
-  try {
-    const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-    mkdirSync(firstDir, { recursive: true });
-    writeFileSync(join(firstDir, "spec.md"), "the spec");
-    first.addTaskDoc(task.id, join(firstDir, "spec.md"), { title: "PRD" });
-    await synchronize(first, server, firstDocs);
-
-    // `updatedAt` rides the wire in the clear, so unlike the sealed per-file
-    // dates it can arrive as anything at all.
-    const crypto = createTaskDocCrypto(
-      keyWrapper.unwrapTaskKey(server.wrappedKeys.get(task.id)!),
-    );
-    const undatedFiles = crypto
-      .openFilesList(server.manifests[0]!.filesCiphertext)
-      .map(({ path, blobHash, title }) => ({ path, blobHash, title }));
-    server.manifests[0] = {
-      ...server.manifests[0]!,
-      filesCiphertext: crypto.sealFilesList(undatedFiles),
-      updatedAt: "whenever",
-    };
-
-    const beforePull = Date.now();
-    await synchronize(second, server, secondDocs);
-    const pulled = join(resolveTaskDocsDir(secondDb, task.slug), "spec.md");
-    expect(readFileSync(pulled, "utf8")).toBe("the spec");
-    expect(statSync(pulled).mtime.getTime()).toBeGreaterThanOrEqual(beforePull - 1000);
-    // The doc row it mints must not carry the junk either — every consumer
-    // sorts and renders on this field.
-    const doc = second.listDocsForTask(task.id).find((item) => item.path === pulled);
-    expect(Date.parse(doc!.createdAt)).not.toBeNaN();
-    expect(Date.parse(doc!.createdAt)).toBeGreaterThanOrEqual(beforePull - 1000);
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("converged duplicate-slug tasks decrypt under the surviving task id's key", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  // Both machines mint the same slug independently before ever syncing.
-  const fromFirst = first.createTask("Shared plan", "/project-a");
-  second.createTask("Shared plan", "/project-b");
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("cd".repeat(32));
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper });
-
-  try {
-    const firstDir = resolveTaskDocsDir(firstDb, fromFirst.slug);
-    mkdirSync(firstDir, { recursive: true });
-    writeFileSync(join(firstDir, "plan.md"), "the surviving plan");
-
-    await synchronize(first, server, firstDocs);
-    await synchronize(second, server, secondDocs);
-
-    // The pulled twin lands under a local suffix, but the wrapped key is keyed
-    // by task id — so the second machine decrypts it under the surviving id.
-    const survivingSlug = second.getTask(fromFirst.id)!.slug;
-    expect(survivingSlug).toBe("shared-plan-2");
-    const materialised = join(resolveTaskDocsDir(secondDb, survivingSlug), "plan.md");
-    expect(readFileSync(materialised, "utf8")).toBe("the surviving plan");
-    // The second machine adopts the minting machine's wrapped key verbatim.
-    expect(readDocSyncMetadata(secondDb).tasks[fromFirst.id]!.wrappedKey).toBe(
-      server.wrappedKeys.get(fromFirst.id),
-    );
-
-    // Editing on the second machine re-sends the same envelope — one stable row.
-    const beforeEdit = server.wrappedKeys.get(fromFirst.id);
-    writeFileSync(materialised, "the surviving plan, revised");
-    await synchronize(second, server, secondDocs);
-    expect(server.wrappedKeys.get(fromFirst.id)).toBe(beforeEdit);
-  } finally {
-    first.close();
-    second.close();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a document arriving between row and manifest pulls is retried after its task arrives", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-cursor-race-"));
-  const sourceDb = join(root, "source", "trace.sqlite");
-  const targetDb = join(root, "target", "trace.sqlite");
-  const source = openTraceStore(sourceDb);
-  const target = openTraceStore(targetDb);
-  try {
-    const task = source.createTask("Arriving task");
-    const docsDir = resolveTaskDocsDir(sourceDb, task.slug);
-    mkdirSync(docsDir, { recursive: true });
-    writeFileSync(join(docsDir, "state.md"), "must arrive");
-    const keyWrapper = createKeyWrapper("12".repeat(32));
-    const sourceDocs = new FileSystemDocumentStore(sourceDb, () => source.syncSnapshot().tasks, { keyWrapper });
-    const targetDocs = new FileSystemDocumentStore(targetDb, () => target.syncSnapshot().tasks, { keyWrapper });
-    const snapshot = await sourceDocs.snapshot();
-    let taskVisible = false;
-    const transport: SyncTransport = {
-      push: async () => ({ accepted: 0 }),
-      pull: async () => taskVisible ? source.syncSnapshot() : { tasks: [], sessions: [] },
-      pushDocuments: async () => ({ accepted: 0, uploaded: 0 }),
-      missingBlobs: async () => [],
-      pullDocumentManifests: async (since) => ({
-        manifests: since ? [] : snapshot.manifests,
-        wrappedKeys: snapshot.wrappedKeys,
-        cursor: "docs-1",
-      }),
-      downloadBlob: async (hash) => snapshot.blobs.find((blob) => blob.hash === hash)?.content ?? null,
-    };
-    await synchronize(target, transport, targetDocs);
-    expect(target.syncCursor("documents")).toBeNull();
-    taskVisible = true;
-    await synchronize(target, transport, targetDocs);
-    expect(readFileSync(join(resolveTaskDocsDir(targetDb, task.slug), "state.md"), "utf8")).toBe("must arrive");
-    expect(target.syncCursor("documents")).toBe("docs-1");
-  } finally {
-    source.close(); target.close(); rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("a promoted doc's pointer and its labels reach another machine", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trace-doc-sync-"));
-  const firstDb = join(root, "first", "trace.sqlite");
-  const secondDb = join(root, "second", "trace.sqlite");
-  const repo = join(root, "repo");
-  mkdirSync(repo, { recursive: true });
-  const first = openTraceStore(firstDb);
-  const second = openTraceStore(secondDb);
-  const task = first.createTask("Promoted docs", repo);
-  const server = new DocumentTransport();
-  const keyWrapper = createKeyWrapper("12".repeat(32));
-  let tick = 0;
-  const clock = () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString();
-  const docsAccessor = (store: typeof first) => ({
-    list: (taskId: string) => store.listDocsForTask(taskId),
-    remove: (taskId: string, path: string) => store.removeTaskDoc(taskId, path),
-    update: (
-      taskId: string,
-      path: string,
-      fields: { title?: string; description?: string },
-    ) => void store.updateTaskDoc(taskId, path, fields),
+  test("a pointer to a doc in the repo syncs as the file it is", async () => {
+    const pointer = '{"repoPath":"docs/spec.md"}\n';
+    laptop.write("api.md.eqnx-pointer.json", pointer);
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("api.md.eqnx-pointer.json")).toBe(pointer);
   });
-  const firstDocs = new FileSystemDocumentStore(firstDb, () => first.syncSnapshot().tasks, { keyWrapper, now: clock, docs: docsAccessor(first) });
-  const secondDocs = new FileSystemDocumentStore(secondDb, () => second.syncSnapshot().tasks, { keyWrapper, now: clock, docs: docsAccessor(second) });
 
-  const firstDir = resolveTaskDocsDir(firstDb, task.slug);
-  mkdirSync(firstDir, { recursive: true });
-  writeFileSync(join(firstDir, "spec.md"), "# The spec\n");
-  first.addTaskDoc(task.id, join(firstDir, "spec.md"), {
-    description: "What we build",
+  test("each write names this computer, and never the machine id", async () => {
+    const author = inCloud("spec.md")!.changedBy;
+    expect(author.kind).toBe("machine");
+    expect(author.label).toBe(deviceName());
+    const id = laptop.store((store) => store.syncSnapshot().tasks[0]!.machineId);
+    expect(author.label).not.toContain(id);
   });
-  first.moveTaskDoc(task.id, join(firstDir, "spec.md"), { to: "repo" });
+});
 
-  await synchronize(first, server, firstDocs);
-  await synchronize(second, server, secondDocs);
+describe("file dates", () => {
+  const then = new Date("2026-01-02T03:04:05.000Z");
 
-  // The body stays in the repo — only the pointer travels — and the second
-  // machine lists the doc through it, labels intact.
-  expect(second.listDocsForTask(task.id)).toEqual([
-    expect.objectContaining({
-      path: join(repo, "docs", "spec.md"),
-      description: "What we build",
-      promoted: expect.objectContaining({ repoPath: "docs/spec.md", missing: false }),
-    }),
-  ]);
+  test("a pulled doc keeps the date it was written, not the date it arrived", async () => {
+    laptop.write("old.md", "written long ago");
+    utimesSync(laptop.path("old.md"), then, then);
+    await laptop.sync();
+    await desktop.sync();
+    expect(inCloud("old.md")!.modifiedAt).toBe(then.toISOString());
+    expect(statSync(desktop.path("old.md")).mtime).toEqual(then);
+  });
 
-  writeFileSync(join(repo, "docs", "spec.md"), "# Edited in repository\n");
-  first.moveTaskDoc(task.id, "spec.md", { to: "task" });
-  await synchronize(first, server, firstDocs);
-  await synchronize(second, server, secondDocs);
-  expect(
-    readFileSync(
-      join(resolveTaskDocsDir(secondDb, task.slug), "spec.md"),
-      "utf8",
-    ),
-  ).toBe("# Edited in repository\n");
-  expect(second.listDocsForTask(task.id)).toEqual([
-    expect.objectContaining({
-      path: join(resolveTaskDocsDir(secondDb, task.slug), "spec.md"),
-      description: "What we build",
-    }),
-  ]);
-  expect(second.listDocsForTask(task.id)[0]?.promoted).toBeUndefined();
+  test("a new date alone is neither an edit nor a conflict", async () => {
+    utimesSync(laptop.path("spec.md"), then, then);
+    cloud.sync.requests.length = 0;
+    await laptop.sync();
+    expect(cloud.sync.requests).not.toContain("POST /api/sync/docs");
 
-  first.close();
-  second.close();
-  rmSync(root, { recursive: true, force: true });
+    chat("spec.md", "from chat");
+    utimesSync(laptop.path("spec.md"), then, then);
+    await laptop.sync();
+    expect(laptop.files()).toEqual(["spec.md"]);
+    expect(laptop.read("spec.md")).toBe("from chat");
+  });
+});
+
+describe("titles and descriptions", () => {
+  test("changes to different labels on two machines both survive", async () => {
+    laptop.label("spec.md", { title: "The spec" });
+    desktop.label("spec.md", { description: "What to build" });
+    await laptop.sync();
+    await desktop.sync();
+    await laptop.sync();
+    const both = { title: "The spec", description: "What to build" };
+    expect(laptop.labels("spec.md")).toEqual(both);
+    expect(desktop.labels("spec.md")).toEqual(both);
+    expect(laptop.files()).toEqual(["spec.md"]);
+  });
+
+  test("a label cleared elsewhere is cleared here", async () => {
+    laptop.label("spec.md", { title: "The spec" });
+    await laptop.sync();
+    await desktop.sync();
+    desktop.label("spec.md", { title: "" });
+    await desktop.sync();
+    await laptop.sync();
+    expect(laptop.labels("spec.md").title).toBeUndefined();
+  });
+});
+
+describe("conflicts", () => {
+  const COPY = "spec.eqnx-cloud-conflict.md";
+
+  async function conflict(): Promise<void> {
+    laptop.write("spec.md", "from the laptop");
+    chat("spec.md", "from chat");
+    await laptop.sync();
+  }
+
+  test("both versions are kept, the local one in place", async () => {
+    laptop.write("spec.md", "from the laptop");
+    chat("spec.md", "from chat");
+    const result = await laptop.sync();
+
+    expect(laptop.read("spec.md")).toBe("from the laptop");
+    expect(laptop.read(COPY)).toBe("from chat");
+    expect(inCloud("spec.md")!.content).toBe("from chat");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("checkout/spec.md");
+    expect(result.stdout).toContain(COPY);
+  });
+
+  test("the conflict file is never listed or sent, and the doc stops syncing", async () => {
+    await conflict();
+    laptop.write("spec.md", "edited again");
+    laptop.write("other.md", "still syncs");
+    await laptop.sync();
+
+    expect(laptop.listed()).toEqual(["other.md", "spec.md"]);
+    expect(cloud.sync.paths(taskId)).toEqual(["other.md", "spec.md"]);
+    expect(inCloud("spec.md")).toMatchObject({ revision: 2 });
+    expect(laptop.conflicts()).toEqual([
+      {
+        path: laptop.path("spec.md"),
+        conflictPath: laptop.path(COPY),
+        removedInCloud: false,
+      },
+    ]);
+  });
+
+  test("the server is told, so it can show the conflict elsewhere", async () => {
+    await conflict();
+    expect(inCloud("spec.md")!.conflictedAt).not.toBeNull();
+  });
+
+  test("a conflict first met while only pulling is reported by the next sync", async () => {
+    laptop.write("spec.md", "from the laptop");
+    chat("spec.md", "from chat");
+    await pullQuietly(laptop.machine.env, { fetch: cloud.fetch });
+    expect(laptop.has(COPY)).toBe(true);
+    expect(inCloud("spec.md")!.conflictedAt).toBeNull();
+
+    await laptop.sync();
+    expect(inCloud("spec.md")!.conflictedAt).not.toBeNull();
+    expect(inCloud("spec.md")!.content).toBe("from chat");
+  });
+
+  test("deleting the conflict file saves the local version on top of the cloud's", async () => {
+    await conflict();
+    laptop.write("spec.md", "both combined");
+    laptop.remove(COPY);
+    expect(laptop.conflicts()).toEqual([]);
+    await laptop.sync();
+    await desktop.sync();
+
+    expect(inCloud("spec.md")).toMatchObject({
+      revision: 3,
+      content: "both combined",
+      conflictedAt: null,
+    });
+    expect(desktop.read("spec.md")).toBe("both combined");
+    expect(desktop.files()).toEqual(["spec.md"]);
+  });
+
+  test("settling on the cloud's own text still tells the server it is settled", async () => {
+    await conflict();
+    laptop.write("spec.md", "from chat");
+    laptop.remove(COPY);
+    cloud.sync.requests.length = 0;
+    await laptop.sync();
+
+    expect(cloud.sync.requests).toContain("POST /api/sync/docs");
+    expect(inCloud("spec.md")).toMatchObject({
+      revision: 2,
+      content: "from chat",
+      conflictedAt: null,
+    });
+    // Once, not on every sync from here on.
+    cloud.sync.requests.length = 0;
+    await laptop.sync();
+    expect(cloud.sync.requests).not.toContain("POST /api/sync/docs");
+  });
+
+  test("settling on the cloud's text after it moved on takes the newer text and clears the marker", async () => {
+    await conflict();
+    chat("spec.md", "chat went further");
+    await laptop.sync();
+    laptop.write("spec.md", "from chat");
+    laptop.remove(COPY);
+    await laptop.sync();
+    expect(laptop.read("spec.md")).toBe("chat went further");
+    expect(laptop.files()).toEqual(["spec.md"]);
+    expect(inCloud("spec.md")!.conflictedAt).toBeNull();
+  });
+
+  test("a newer cloud version during a conflict is met as a new conflict, not overwritten", async () => {
+    await conflict();
+    chat("spec.md", "chat went further");
+    await laptop.sync();
+    expect(laptop.read(COPY)).toBe("from chat");
+
+    laptop.write("spec.md", "both combined");
+    laptop.remove(COPY);
+    await laptop.sync();
+    expect(laptop.read("spec.md")).toBe("both combined");
+    expect(laptop.read(COPY)).toBe("chat went further");
+    expect(inCloud("spec.md")!.content).toBe("chat went further");
+  });
+
+  test("a file that already has the conflict name is left alone", async () => {
+    laptop.write(COPY, "mine, by coincidence");
+    await conflict();
+    expect(laptop.read(COPY)).toBe("mine, by coincidence");
+    expect(laptop.read("spec.eqnx-cloud-conflict-2.md")).toBe("from chat");
+  });
+
+  test("the same edit made in two places is not a conflict", async () => {
+    laptop.write("spec.md", "agreed");
+    chat("spec.md", "agreed");
+    await laptop.sync();
+    expect(laptop.files()).toEqual(["spec.md"]);
+  });
+
+  test("two docs created under one name are both kept", async () => {
+    laptop.write("plan.md", "laptop plan");
+    desktop.write("plan.md", "desktop plan");
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("plan.md")).toBe("desktop plan");
+    expect(desktop.read("plan.eqnx-cloud-conflict.md")).toBe("laptop plan");
+  });
+
+  test("a change that lands between the pull and the push is caught by the server", async () => {
+    laptop.write("spec.md", "from the laptop");
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith("/api/sync/push")) chat("spec.md", "just now");
+      return cloud.fetch(input, init);
+    };
+    await runSyncCommand(laptop.machine.env, { fetch });
+    expect(laptop.read("spec.md")).toBe("from the laptop");
+    expect(laptop.read(COPY)).toBe("just now");
+    expect(inCloud("spec.md")!.content).toBe("just now");
+  });
+});
+
+describe("removals", () => {
+  test("a doc removed on one machine goes from the other", async () => {
+    laptop.write("nested/old.md", "old");
+    laptop.label("nested/old.md", { title: "Old" });
+    await laptop.sync();
+    await desktop.sync();
+    laptop.remove("nested/old.md");
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.files()).toEqual(["spec.md"]);
+    expect(desktop.listed()).toEqual(["spec.md"]);
+    expect(laptop.listed()).toEqual(["spec.md"]);
+    expect(inCloud("nested/old.md")).toMatchObject({
+      removed: true,
+      content: "",
+    });
+  });
+
+  test("a renamed doc moves", async () => {
+    renameSync(laptop.path("spec.md"), laptop.path("design.md"));
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.files()).toEqual(["design.md"]);
+  });
+
+  test("an edit here outlives a removal elsewhere, with a note about it", async () => {
+    laptop.write("spec.md", "still needed");
+    desktop.remove("spec.md");
+    await desktop.sync();
+    const result = await laptop.sync();
+
+    expect(laptop.read("spec.md")).toBe("still needed");
+    expect(laptop.read("spec.eqnx-cloud-conflict.md")).toContain("was removed");
+    expect(result.stdout).toContain("removed in the cloud");
+    expect(laptop.conflicts()).toMatchObject([{ removedInCloud: true }]);
+    expect(inCloud("spec.md")!.conflictedAt).not.toBeNull();
+
+    laptop.remove("spec.eqnx-cloud-conflict.md");
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("spec.md")).toBe("still needed");
+    expect(inCloud("spec.md")!.conflictedAt).toBeNull();
+  });
+
+  test("accepting the removal clears the conflict", async () => {
+    laptop.write("spec.md", "still needed");
+    desktop.remove("spec.md");
+    await desktop.sync();
+    await laptop.sync();
+    laptop.remove("spec.md");
+    laptop.remove("spec.eqnx-cloud-conflict.md");
+    await laptop.sync();
+    expect(inCloud("spec.md")).toMatchObject({
+      removed: true,
+      conflictedAt: null,
+    });
+    expect(laptop.files()).toEqual([]);
+  });
+
+  test("an edit elsewhere outlives a removal here", async () => {
+    laptop.remove("spec.md");
+    chat("spec.md", "still needed");
+    await laptop.sync();
+    expect(laptop.read("spec.md")).toBe("still needed");
+    expect(inCloud("spec.md")).toMatchObject({ removed: false });
+  });
+
+  test("the same, when the edit lands just before the removal is sent", async () => {
+    laptop.remove("spec.md");
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith("/api/sync/push")) chat("spec.md", "just now");
+      return cloud.fetch(input, init);
+    };
+    await runSyncCommand(laptop.machine.env, { fetch });
+    expect(laptop.read("spec.md")).toBe("just now");
+    // Refused, then settled without anybody's help.
+    expect(inCloud("spec.md")!.conflictedAt).toBeNull();
+  });
+
+  test("a doc made again after its removal is a new doc", async () => {
+    laptop.remove("spec.md");
+    await laptop.sync();
+    laptop.write("spec.md", "second life");
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("spec.md")).toBe("second life");
+  });
+
+  test("losing the whole docs folder downloads it again and removes nothing", async () => {
+    laptop.write("two.md", "two");
+    await laptop.sync();
+    rmSync(laptop.docs, { recursive: true });
+    await laptop.sync();
+    expect(laptop.files()).toEqual(["spec.md", "two.md"]);
+    expect(cloud.sync.paths(taskId)).toEqual(["spec.md", "two.md"]);
+  });
+});
+
+describe("offline and interrupted", () => {
+  test("work goes on offline and arrives later", async () => {
+    cloud.sync.offline = true;
+    laptop.write("spec.md", "written on a train");
+    expect(await laptop.sync()).toMatchObject({
+      exitCode: 1,
+      stderr: "Sync failed: could not reach the sync server\n",
+    });
+    expect(laptop.read("spec.md")).toBe("written on a train");
+    cloud.sync.offline = false;
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("spec.md")).toBe("written on a train");
+  });
+
+  test("a lost answer is recognised as this machine's own write", async () => {
+    cloud.sync.loseNextAnswer = true;
+    laptop.write("spec.md", "sent once");
+    expect((await laptop.sync()).exitCode).toBe(1);
+    laptop.write("spec.md", "and edited since");
+    expect((await laptop.sync()).exitCode).toBe(0);
+    expect(laptop.files()).toEqual(["spec.md"]);
+    expect(inCloud("spec.md")).toMatchObject({
+      revision: 3,
+      content: "and edited since",
+    });
+  });
+
+  test("a server that lost a doc gets it back", async () => {
+    const fresh = new FakeCloud({
+      token: "token",
+      user: { id: "user", name: "Ada", email: "ada@example.test" },
+    });
+    laptop.write("spec.md", "v2");
+    await runSyncCommand(laptop.machine.env, { fetch: fresh.fetch });
+    expect(fresh.sync.doc(taskId, "spec.md")).toMatchObject({
+      revision: 1,
+      content: "v2",
+    });
+  });
+});
+
+describe("paths from the cloud", () => {
+  test.each(["../escape.md", "/tmp/escape.md", "a/../../escape.md", "a\\b.md"])(
+    "%s is refused and reported, and the rest still arrives",
+    async (path) => {
+      cloud.sync.plant({ taskId, path, content: "bad" });
+      chat("good.md", "good");
+      const result = await laptop.sync();
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(path);
+      expect(laptop.files()).toEqual(["good.md", "spec.md"]);
+      expect(existsSync(join(laptop.docs, "..", "escape.md"))).toBe(false);
+    },
+  );
+
+  test("nothing is written through a link out of the docs folder", async () => {
+    const outside = join(root, "outside");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "secret.md"), "secret");
+    symlinkSync(outside, laptop.path("linked"));
+    symlinkSync(join(outside, "secret.md"), laptop.path("file.md"));
+    cloud.sync.plant({ taskId, path: "linked/new.md", content: "bad" });
+    cloud.sync.plant({ taskId, path: "file.md", content: "bad" });
+    const result = await laptop.sync();
+
+    expect(result.stderr).toContain("is a link");
+    expect(readdirSync(outside)).toEqual(["secret.md"]);
+    expect(readFileSync(join(outside, "secret.md"), "utf8")).toBe("secret");
+    // Nor is anything behind a link sent.
+    expect(cloud.stored).not.toContain('"secret"');
+
+    // Once the link is out of the way the doc is taken.
+    rmSync(laptop.path("linked"));
+    rmSync(laptop.path("file.md"));
+    await laptop.sync();
+    expect(laptop.read("linked/new.md")).toBe("bad");
+  });
+
+  test("the cloud cannot plant a conflict file", async () => {
+    cloud.sync.plant({
+      taskId,
+      path: "spec.eqnx-cloud-conflict.md",
+      content: "bad",
+    });
+    await laptop.sync();
+    expect(laptop.files()).toEqual(["spec.md"]);
+  });
+});
+
+test("a doc over the limit stays here and is reported, without holding up the rest", async () => {
+  laptop.write("huge.log", "x".repeat(1024 * 1024 + 1));
+  laptop.write("small.md", "small");
+  const result = await laptop.sync();
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("checkout/huge.log: it is larger than 1 MiB");
+  expect(cloud.sync.paths(taskId)).toEqual(["small.md", "spec.md"]);
+});
+
+test("many large docs go up in requests the server accepts", async () => {
+  for (let index = 0; index < 10; index += 1) {
+    laptop.write(`big-${index}.txt`, `${index}`.repeat(1024 * 1024));
+  }
+  expect((await laptop.sync()).exitCode).toBe(0);
+  expect(cloud.sync.paths(taskId)).toHaveLength(11);
+});
+
+describe("state.md", () => {
+  const prose = "# Checkout\n\n## Next step\n\nShip it.";
+
+  test("prose from chat gets this machine's footer and a current stamp, and is not sent back", async () => {
+    chat("state.md", prose);
+    await laptop.sync();
+    const text = laptop.read("state.md");
+    expect(text).toContain("Ship it.");
+    expect(text).toContain("(spec.md)");
+    const fresh = laptop.store((store) =>
+      computeStateFreshness(laptop.docs, store.listDocsForTask(taskId)),
+    );
+    expect(fresh.needsProsePass).toBe(false);
+    expect(fresh.stamp?.writtenAt).toBe(inCloud("state.md")!.modifiedAt);
+
+    await laptop.sync();
+    expect(inCloud("state.md")).toMatchObject({ revision: 1 });
+  });
+
+  test("a footer that differs between machines is not an edit", async () => {
+    laptop.write("state.md", `${prose}\n`);
+    await laptop.sync();
+    await desktop.sync();
+    chat("extra.md", "one more doc");
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.read("state.md")).toContain("(extra.md)");
+    expect(inCloud("state.md")).toMatchObject({ revision: 1 });
+  });
+
+  test("an empty one made on bind neither syncs nor stands in the way", async () => {
+    laptop.write("state.md", "# Checkout\n");
+    await laptop.sync();
+    expect(inCloud("state.md")).toBeUndefined();
+    chat("state.md", prose);
+    await laptop.sync();
+    expect(laptop.read("state.md")).toContain("Ship it.");
+    expect(laptop.files()).toEqual(["spec.md", "state.md"]);
+  });
+
+  test("prose changed in two places is a conflict like any other", async () => {
+    laptop.write("state.md", `${prose}\n`);
+    await laptop.sync();
+    laptop.write("state.md", "# Checkout\n\nLaptop prose.\n");
+    chat("state.md", "# Checkout\n\nChat prose.\n");
+    await laptop.sync();
+    expect(laptop.read("state.md")).toContain("Laptop prose.");
+    expect(laptop.read("state.eqnx-cloud-conflict.md")).toContain("Chat prose.");
+  });
+});
+
+test("a store synced by an older version keeps its docs and starts afresh", async () => {
+  // No revision has ever been seen, but the files are there on both sides.
+  laptop.store((store) => store.resetSync());
+  desktop.store((store) => store.resetSync());
+  desktop.write("spec.md", "changed before updating");
+  await laptop.sync();
+  await desktop.sync();
+  expect(laptop.files()).toEqual(["spec.md"]);
+  expect(desktop.read("spec.md")).toBe("changed before updating");
+  expect(desktop.read("spec.eqnx-cloud-conflict.md")).toBe("# Spec\n\nv1\n");
 });

@@ -46,7 +46,7 @@ test("terminal help leads with human workflows instead of the exhaustive command
   expect(result.stdout).toContain("EQNX v1.2.3");
   expect(result.stdout).toContain("Get started");
   expect(result.stdout).toContain("eqnx setup");
-  expect(result.stdout).toContain("eqnx serve");
+  expect(result.stdout).toContain("eqnx board --local");
   expect(result.stdout).toContain("eqnx task list");
   expect(result.stdout).toContain("eqnx <command> --help");
   expect(result.stdout).not.toContain("eqnx init | eqnx setup");
@@ -84,19 +84,25 @@ test("bare terminal invocation shows human help successfully", async () => {
   expect(result.stderr).toBe("");
 });
 
-test("eqnx connection is routed and listed among the commands", async () => {
-  const result = await runTraceCliAsync(
-    ["connection"],
-    { TRACE_CURRENT_VERSION: "1.2.3" },
-    process.cwd(),
-  );
+test.each([["pair"], ["connection"], ["connection", "status"]])(
+  "the retired command eqnx %s is unknown and unlisted",
+  async (...argv) => {
+    const result = await runTraceCliAsync(argv, { HOME: "/nonexistent" });
 
-  expect(result.exitCode).toBe(2);
-  expect(result.stderr).toContain("Usage: eqnx connection");
-  expect(
-    runTraceCli(["--help"], { TRACE_CURRENT_VERSION: "1.2.3" }, process.cwd())
-      .stdout,
-  ).toContain("eqnx connection");
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).not.toMatch(/eqnx (pair|connection)/);
+  },
+);
+
+test("a login service left by an earlier version is told it is retired", async () => {
+  const result = await runTraceCliAsync(["connection", "run"], {
+    HOME: "/nonexistent",
+  });
+
+  expect(result).toMatchObject({
+    exitCode: 0,
+    stdout: "EQNX no longer runs a background service.\n",
+  });
 });
 
 test("eqnx board is routed and offered as the way to open the board", async () => {
@@ -121,28 +127,4 @@ test("eqnx board is routed and offered as the way to open the board", async () =
     { humanReadable: true },
   );
   expect(humanReadableHelp.stdout).toContain("eqnx board");
-});
-
-test("terminal help points at the connection commands that recover a board", async () => {
-  const result = await runTraceCliAsync(
-    ["--help"],
-    { TRACE_CURRENT_VERSION: "1.2.3" },
-    process.cwd(),
-    "",
-    { humanReadable: true },
-  );
-
-  // Someone whose hosted board stopped connecting has one question — what do I
-  // run? — and `eqnx --help` is where they ask it.
-  expect(result.stdout).toContain("eqnx connection status");
-});
-
-
-test("pair help and invalid arguments use the short command without contacting a service", async () => {
-  const help = await runTraceCliAsync(["pair", "--help"], {});
-  expect(help.exitCode).toBe(0);
-  expect(help.stdout).toContain("Usage: eqnx pair [<code>|--open]");
-  const invalid = await runTraceCliAsync(["pair", "--unknown"], {});
-  expect(invalid.exitCode).toBe(2);
-  expect(invalid.stderr).toContain("Usage: eqnx pair [<code>|--open]");
 });

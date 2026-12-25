@@ -6,17 +6,12 @@ import {
   screen,
   waitFor,
   waitForElementToBeRemoved,
-  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import {
-  REPLACEMENT_KEY_CONFIRMATION,
-  type KeyTransferInspection,
-  type KeyTransferRequestView,
   type LoginAttemptView,
-  type PendingKeyTransfer,
   type SyncStatusResponse,
 } from "@trace/core/browser";
 import { SameOriginTraceSource, TraceDataSourceProvider, type TraceDataSource } from "../lib/trace-data-source.ts";
@@ -77,17 +72,8 @@ function localAuthServer(options: {
   status?: SyncStatusResponse;
   started?: LoginAttemptView;
   polled?: LoginAttemptView;
-  /** The key this account's documents are encrypted under, for the
-   * `waiting-for-existing-key` path: anything else is refused. */
-  masterKey?: string;
   /** How `POST /logout` refuses, for hosts that serve no auth routes at all. */
   logoutFailure?: { status: number; body: string };
-  /** What `POST .../transfer` answers with, and what the approving machine's
-   * routes report. */
-  transfer?: KeyTransferRequestView;
-  pendingTransfers?: PendingKeyTransfer[];
-  inspection?: KeyTransferInspection;
-  transferFailure?: { action: "open" | "approve" | "deny"; message: string };
   /** Serve `polled` as the machine's outstanding login from the outset, as a
    * serving process does when an earlier popover walked away from one. */
   outstanding?: boolean;
@@ -140,60 +126,6 @@ function localAuthServer(options: {
         return logoutFailure
           ? new Response(logoutFailure.body, { status: logoutFailure.status })
           : jsonResponse({ ok: true });
-      }
-      if (url.endsWith("/acknowledge-key")) {
-        polled = { ...polled, state: "complete", generatedKey: undefined };
-        return jsonResponse(polled);
-      }
-      if (url.endsWith("/existing-key")) {
-        const { key } = JSON.parse(String(init?.body)) as { key: string };
-        polled =
-          key === options.masterKey
-            ? { ...polled, state: "complete", error: undefined }
-            : {
-                ...polled,
-                error:
-                  "That document encryption key could not decrypt your synced documents.",
-              };
-        return jsonResponse(polled);
-      }
-      if (url.endsWith("/replacement-key")) {
-        const { confirmation } = JSON.parse(String(init?.body)) as {
-          confirmation: string;
-        };
-        polled =
-          confirmation === REPLACEMENT_KEY_CONFIRMATION
-            ? {
-                ...polled,
-                state: "showing-generated-key",
-                generatedKey: GENERATED_KEY,
-                error: undefined,
-              }
-            : {
-                ...polled,
-                error: `Type ${REPLACEMENT_KEY_CONFIRMATION} to confirm.`,
-              };
-        return jsonResponse(polled);
-      }
-      if (url.endsWith("/transfer")) {
-        polled = { ...polled, transfer: options.transfer ?? PENDING_TRANSFER };
-        return jsonResponse(polled);
-      }
-      if (url.endsWith("/transfer/cancel")) {
-        polled = { ...polled, transfer: undefined };
-        return jsonResponse(polled);
-      }
-      if (url === "/api/local-auth/transfers") {
-        return jsonResponse(options.pendingTransfers ?? []);
-      }
-      if (options.transferFailure && url.endsWith(`/transfers/request-1/${options.transferFailure.action}`)) {
-        return new Response(JSON.stringify({ error: options.transferFailure.message }), { status: 400 });
-      }
-      if (url.endsWith("/open") || url.endsWith("/approve")) {
-        return jsonResponse(options.inspection ?? COMPARING_INSPECTION);
-      }
-      if (url.endsWith("/deny")) {
-        return jsonResponse({ ...COMPARING_INSPECTION, state: "gone" });
       }
       if (url.endsWith("/cancel")) {
         polled = { ...polled, state: "cancelled" };
@@ -442,11 +374,8 @@ test("manual mode is reported as read-only state, with no way to sync or switch"
   // is not, so there is no toggle and no field beside it.
   expect(menu.querySelectorAll("input, [role='switch']")).toHaveLength(0);
   expect(
-    // The theme switch's radios are display preferences, not sync actions.
-    [...menu.querySelectorAll("button:not([role='radio'])")].map(
-      (el) => el.textContent,
-    ),
-  ).toEqual(["Sign out"]);
+    [...menu.querySelectorAll("a, button")].map((el) => el.textContent),
+  ).toEqual(["About EQNX", "Sign out"]);
   expect(menu).not.toHaveTextContent(/sync now/i);
   expect(menu).not.toHaveTextContent(/autosync.*(on|off)\s*$/i);
   expect(
@@ -531,26 +460,6 @@ test("a machine with no sync server says Cloud Sync is unavailable rather than o
   // screen, not in the docs the user would have to go and find.
   expect(menu).toHaveTextContent("eqnx config set server-url");
   expect(menu).not.toHaveTextContent("eqnx login");
-});
-
-test("the menu ends with a theme switch that changes the board theme", async () => {
-  const user = userEvent.setup();
-  localStorage.removeItem("trace.theme");
-  document.documentElement.dataset.theme = "light";
-  renderMenu({ state: "logged-out", serverConfigured: true, autoSync: true });
-
-  await user.click(await findTrigger());
-  const menu = await screen.findByRole("dialog", { name: /account/i });
-  const group = within(menu).getByRole("radiogroup", { name: "Theme" });
-  expect(within(group).getByRole("radio", { name: "System" })).toBeChecked();
-
-  await user.click(within(group).getByRole("radio", { name: "Dark" }));
-  expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(localStorage.getItem("trace.theme")).toBe("dark");
-
-  await user.click(within(group).getByRole("radio", { name: "System" }));
-  expect(localStorage.getItem("trace.theme")).toBeNull();
-  expect(document.documentElement.dataset.theme).toBe("light");
 });
 
 test("the bare variant renders a borderless trigger that keeps the sync badge", async () => {
@@ -654,172 +563,9 @@ test("signing in with GitHub opens the hosted approval page and watches the atte
   expect(server.calls).toContain("GET /api/local-auth/login/attempt-1");
 });
 
-const GENERATED_KEY = "ab".repeat(32);
-
-test("a newly generated key is shown once, kept out of storage, and acknowledged in place", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: {
-      ...WAITING,
-      state: "showing-generated-key",
-      generatedKey: GENERATED_KEY,
-    },
-  });
-  renderWithLocalAuth(server);
-
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-  await user.click(
-    await screen.findByRole("button", { name: /sign in with github/i }),
-  );
-
-  expect(await screen.findByTestId("generated-key")).toHaveTextContent(
-    GENERATED_KEY,
-  );
-  expect(screen.getByRole("dialog", { name: /account/i })).toHaveTextContent(
-    /shown only once/i,
-  );
-  // The key exists in component memory and nowhere a later reader could find it.
-  expect(JSON.stringify(localStorage)).not.toContain(GENERATED_KEY);
-  expect(JSON.stringify(sessionStorage)).not.toContain(GENERATED_KEY);
-  expect(window.location.href).not.toContain(GENERATED_KEY);
-
-  await user.click(screen.getByRole("button", { name: /i have saved it/i }));
-
-  await waitFor(() =>
-    expect(screen.queryByTestId("generated-key")).not.toBeInTheDocument(),
-  );
-  expect(server.calls).toContain(
-    "POST /api/local-auth/login/attempt-1/acknowledge-key",
-  );
-  // A brand-new account has no documents to unlock — saving the key it was just
-  // handed is not the same beat, and claiming otherwise would be a lie.
-  expect(screen.queryByTestId("unlock-confirmation")).not.toBeInTheDocument();
-});
-
-const EXISTING_KEY = "cd".repeat(32);
-
-/** Start a login that lands on the existing-key prompt. */
-async function signInToKeyPrompt(server: LocalAuthFake): Promise<void> {
-  const user = userEvent.setup();
-  renderWithLocalAuth(server);
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-  await user.click(
-    await screen.findByRole("button", { name: /sign in with github/i }),
-  );
-  await screen.findByLabelText(/document encryption key/i);
-}
-
-const WAITING_FOR_KEY: LoginAttemptView = {
-  ...WAITING,
-  state: "waiting-for-existing-key",
-};
-
-const PENDING_TRANSFER: KeyTransferRequestView = {
-  requestId: "request-1",
-  locator: "K3M9QZ",
-  machineName: "Studio Mac",
-  state: "waiting-for-approval",
-};
-
-const COMPARING_INSPECTION: KeyTransferInspection = {
-  requestId: "request-1",
-  locator: "K3M9QZ",
-  machineName: "Studio Mac",
-  state: "comparing",
-  verificationCode: "8H2K-4RTQ",
-};
-
-test("an account with synced documents asks for its key and signs in once it validates", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  await user.type(
-    screen.getByLabelText(/document encryption key/i),
-    EXISTING_KEY,
-  );
-  await user.click(screen.getByRole("button", { name: /^continue$/i }));
-
-  await waitFor(() =>
-    expect(server.calls).toContain(
-      "POST /api/local-auth/login/attempt-1/existing-key",
-    ),
-  );
-  expect(server.bodies).toContainEqual({ key: EXISTING_KEY });
-  // A completed login is no longer an attempt: the prompt goes away.
-  await waitFor(() =>
-    expect(
-      screen.queryByLabelText(/document encryption key/i),
-    ).not.toBeInTheDocument(),
-  );
-});
-
-test("an accepted key confirms the documents unlocked before the menu settles", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  await user.type(
-    screen.getByLabelText(/document encryption key/i),
-    EXISTING_KEY,
-  );
-  await user.click(screen.getByRole("button", { name: /^continue$/i }));
-
-  // The step that used to end in silence: the prompt vanished and the user was
-  // left guessing whether the key had been accepted.
-  const beat = await screen.findByTestId("unlock-confirmation");
-  expect(beat).toHaveTextContent(/unlocked/i);
-  // Animated by the class the stylesheet silences under reduced motion, the
-  // same way the sync spinner is (see styles.test.ts).
-  expect(beat.querySelector(".t-success-check")).toBeTruthy();
-  // Non-blocking: the signed-in state is already behind it, not waiting on it.
-  expect(
-    await screen.findByRole("button", { name: /sign out/i }),
-  ).toBeInTheDocument();
-
-  // And it is a beat, not a state: it clears itself.
-  await waitForElementToBeRemoved(
-    () => screen.queryByTestId("unlock-confirmation"),
-    { timeout: 3000 },
-  );
-  expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument();
-});
-
-test("closing the popover at the key prompt does not strand the login behind it", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  // The reported trap: the popover's handle on the attempt was the only one, so
-  // dismissing it left the serving process holding an approved token the board
-  // could no longer finish — and offering only to start the whole thing again.
-  await user.keyboard("{Escape}");
-  await waitForElementToBeRemoved(() =>
-    screen.queryByRole("dialog", { name: /account/i }),
-  );
-
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-
-  expect(
-    await screen.findByLabelText(/document encryption key/i),
-  ).toBeInTheDocument();
-  expect(server.calls).toContain("GET /api/local-auth/login/current");
-  // And it is the same attempt, not a second device approval.
-  expect(server.calls.filter((call) => call === "POST /api/local-auth/login")).toHaveLength(1);
-});
-
 test("a reloaded board picks up the login already in flight rather than offering another", async () => {
   const user = userEvent.setup();
-  // A tab reloaded mid-unlock has no memory of the attempt, but the serving
+  // A tab reloaded mid-login has no memory of the attempt, but the serving
   // process it reloaded against is still holding one.
   const server = localAuthServer({ outstanding: true });
   renderWithLocalAuth(server);
@@ -834,67 +580,6 @@ test("a reloaded board picks up the login already in flight rather than offering
   expect(menu).toHaveTextContent("ABCD-EFGH");
   // Starting a second device approval here is the mistake this prevents.
   expect(menu).not.toHaveTextContent(/sign in with github/i);
-});
-
-test("a key that cannot decrypt the account is reported without losing the prompt", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  await user.type(
-    screen.getByLabelText(/document encryption key/i),
-    "ef".repeat(32),
-  );
-  await user.click(screen.getByRole("button", { name: /^continue$/i }));
-
-  expect(await screen.findByTestId("existing-key-error")).toHaveTextContent(
-    /could not decrypt/i,
-  );
-  // Still on the prompt, so the user can try the right key.
-  expect(screen.getByLabelText(/document encryption key/i)).toBeInTheDocument();
-  // And nothing was unlocked, so nothing says it was.
-  expect(screen.queryByTestId("unlock-confirmation")).not.toBeInTheDocument();
-});
-
-test("a fresh key is offered only behind the same warning and confirmation the CLI demands", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  await user.click(screen.getByRole("button", { name: /use a new key/i }));
-
-  const menu = screen.getByRole("dialog", { name: /account/i });
-  expect(menu).toHaveTextContent(
-    /cannot decrypt your existing synced documents/i,
-  );
-  const generate = screen.getByRole("button", { name: /generate new key/i });
-  // The warning is not enough on its own: the phrase must be typed.
-  expect(generate).toBeDisabled();
-
-  await user.type(
-    screen.getByLabelText(/confirm/i),
-    REPLACEMENT_KEY_CONFIRMATION,
-  );
-  await user.click(generate);
-
-  await waitFor(() =>
-    expect(server.calls).toContain(
-      "POST /api/local-auth/login/attempt-1/replacement-key",
-    ),
-  );
-  expect(server.bodies).toContainEqual({
-    confirmation: REPLACEMENT_KEY_CONFIRMATION,
-  });
-  // The replacement is shown once, exactly as a new account's key is.
-  expect(await screen.findByTestId("generated-key")).toHaveTextContent(
-    GENERATED_KEY,
-  );
 });
 
 test("an expired attempt explains itself and can be started again", async () => {
@@ -962,8 +647,6 @@ test("a signed-in machine can be signed out from the menu", async () => {
     expect(server.calls).toContain("POST /api/local-auth/logout"),
   );
   expect(await screen.findByRole("button", { name: /sign in with github/i })).toBeEnabled();
-  expect(screen.getByText("Local connection")).toBeVisible();
-  expect(screen.getByText(/This board shows work stored on this Mac/)).toBeVisible();
 });
 
 // A host that serves the board without the `/api/local-auth` routes — the Vite
@@ -990,101 +673,9 @@ test("a refused sign-out is reported instead of silently doing nothing", async (
   expect(screen.getByRole("button", { name: /sign out/i })).toBeEnabled();
 });
 
-test("the key prompt offers being unlocked by another machine, and keeps the key field", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
-  });
-  await signInToKeyPrompt(server);
-
-  await user.click(
-    screen.getByRole("button", { name: /approve from another machine/i }),
-  );
-
-  // A short handle for finding this request on the other machine — not a
-  // secret, and never presented as one.
-  expect(await screen.findByTestId("transfer-locator")).toHaveTextContent(
-    "K3M9QZ",
-  );
-  expect(server.calls).toContain(
-    "POST /api/local-auth/login/attempt-1/transfer",
-  );
-  // The other machine may never answer, so the key stays one field away.
-  expect(screen.getByLabelText(/document encryption key/i)).toBeInTheDocument();
-});
-
-test("the code to compare is shown on the requesting machine, and can be given up on", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    polled: {
-      ...WAITING_FOR_KEY,
-      transfer: {
-        ...PENDING_TRANSFER,
-        state: "comparing",
-        verificationCode: "8H2K-4RTQ",
-      },
-    },
-    outstanding: true,
-  });
-  renderWithLocalAuth(server);
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-
-  expect(await screen.findByTestId("transfer-code")).toHaveTextContent(
-    "8H2K-4RTQ",
-  );
-
-  await user.click(screen.getByRole("button", { name: /stop waiting/i }));
-  await waitFor(() =>
-    expect(server.calls).toContain(
-      "POST /api/local-auth/login/attempt-1/transfer/cancel",
-    ),
-  );
-});
-
-test("a signed-in machine reviews a waiting request and approves it after comparing codes", async () => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    status: SIGNED_IN,
-    pendingTransfers: [
-      {
-        requestId: "request-1",
-        locator: "K3M9QZ",
-        machineName: "Studio Mac",
-        expiresAt: new Date(NOW.getTime() + 300_000).toISOString(),
-      },
-    ],
-  });
-  renderWithLocalAuth(server);
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-
-  // The machine name is what the request calls itself; the code is what the
-  // user actually checks.
-  expect(await screen.findByText(/Studio Mac/)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: /review request/i }));
-
-  expect(await screen.findByTestId("approval-code")).toHaveTextContent(
-    "8H2K-4RTQ",
-  );
-  // Nothing is sent by opening the request: the key goes only on the user's
-  // word that the two codes match.
-  expect(server.calls).not.toContain(
-    "POST /api/local-auth/transfers/request-1/approve",
-  );
-
-  await user.click(screen.getByRole("button", { name: /codes match/i }));
-  await waitFor(() =>
-    expect(server.calls).toContain(
-      "POST /api/local-auth/transfers/request-1/approve",
-    ),
-  );
-});
-
 test("a login the machine has forgotten is reported, not polled forever", async () => {
   const restarted: { go?: () => void } = {};
   const server = localAuthServer({
-    polled: WAITING_FOR_KEY,
-    masterKey: EXISTING_KEY,
     get restart() {
       return restarted.go;
     },
@@ -1104,20 +695,18 @@ test("a login the machine has forgotten is reported, not polled forever", async 
   await user.click(
     await screen.findByRole("button", { name: /sign in with github/i }),
   );
-  await screen.findByLabelText(/document encryption key/i);
+  await screen.findByText("ABCD-EFGH");
 
   // `eqnx serve` restarts. Attempts live in that process's memory, so the one
   // this popover is watching is simply gone — and the board was still showing
-  // its key prompt, against a machine that could no longer accept a key.
+  // its code, against a machine that was no longer waiting for it.
   restarted.go?.();
   await poll();
 
   expect(await screen.findByTestId("login-outcome")).toHaveTextContent(
     /interrupted/i,
   );
-  expect(
-    screen.queryByLabelText(/document encryption key/i),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("ABCD-EFGH")).not.toBeInTheDocument();
 
   // And it stopped asking: a machine that has forgotten an attempt will not
   // remember it on the next poll, and a board still polling one is a board
@@ -1139,47 +728,3 @@ test("a login the machine has forgotten is reported, not polled forever", async 
 });
 
 
-test.each(["open", "approve", "deny"] as const)("a refused %s tells the user why and drops the stale approval code", async (action) => {
-  const user = userEvent.setup();
-  const server = localAuthServer({
-    status: SIGNED_IN,
-    pendingTransfers: [{ requestId: "request-1", locator: "K3M9QZ", machineName: "Studio Mac", expiresAt: new Date(NOW.getTime() + 300_000).toISOString() }],
-    transferFailure: { action, message: "This transfer request is already cancelled. Start a new one." },
-  });
-  renderWithLocalAuth(server);
-  await user.click(await screen.findByRole("button", { name: /account/i }));
-  await user.click(await screen.findByRole("button", { name: /review request/i }));
-  if (action !== "open") {
-    await screen.findByTestId("approval-code");
-    await user.click(screen.getByRole("button", { name: action === "approve" ? /codes match/i : /^deny$/i }));
-  }
-  expect(await screen.findByRole("alert")).toHaveTextContent(/already cancelled/i);
-  expect(screen.queryByTestId("approval-code")).not.toBeInTheDocument();
-});
-
-test("older hosted runtimes explain local work and offer Terminal sign-out without a broken button", async () => {
-  const server = localAuthServer({ status: SIGNED_IN });
-  const base = new SameOriginTraceSource();
-  const source: TraceDataSource = {
-    key: "older-hosted-runtime",
-    protocolVersion: base.protocolVersion,
-    connectAutomatically: false,
-    capabilities: {
-      ...base.capabilities,
-      requiresConnection: true,
-      accountSignOut: false,
-    },
-    request: base.request.bind(base),
-    connect: base.connect.bind(base),
-  };
-  renderWithLocalAuth(server, source);
-  await userEvent.click(
-    await screen.findByRole("button", { name: /account/i }),
-  );
-  expect(await screen.findByText("eqnx logout")).toBeVisible();
-  expect(screen.getByText("Local connection")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: /sign out/i }),
-  ).not.toBeInTheDocument();
-  expect(server.calls).not.toContain("POST /api/local-auth/logout");
-});

@@ -85,6 +85,16 @@ export const migrationJournal = {
       tag: "0016_task_archive_suggestion_dismissal",
       breakpoints: false,
     },
+    {
+      when: 1798200000000,
+      tag: "0017_task_field_times",
+      breakpoints: true,
+    },
+    {
+      when: 1798200100000,
+      tag: "0018_doc_sync",
+      breakpoints: true,
+    },
   ],
 } as const;
 
@@ -127,4 +137,13 @@ export const migrationSqlByTag: Record<string, string> = {
   // moves the row's last-write-wins clock nor travels to other machines.
   "0016_task_archive_suggestion_dismissal":
     "ALTER TABLE `tasks` ADD `archive_suggestion_dismissed_at` text;\n",
+  // When each mergeable task field last changed, as a JSON object. Every
+  // existing field takes the row's own time, so nothing already stored looks
+  // newer or older than it did before.
+  "0017_task_field_times":
+    "ALTER TABLE `tasks` ADD `field_updated_at` text DEFAULT '{}' NOT NULL;\n--> statement-breakpoint\nUPDATE `tasks` SET `field_updated_at` = json_object('title', `updated_at`, 'description', `updated_at`, 'archivedAt', `updated_at`, 'pinnedAt', `updated_at`, 'project', `updated_at`);\n",
+  // What each doc looked like at the last cloud revision this machine saw. The
+  // old docs cursor came from a different endpoint and means nothing now.
+  "0018_doc_sync":
+    "CREATE TABLE `doc_sync` (\n\t`task_id` text NOT NULL,\n\t`path` text NOT NULL,\n\t`revision` integer NOT NULL,\n\t`content_hash` text,\n\t`stamp` text,\n\t`title` text,\n\t`description` text,\n\t`removed` integer DEFAULT 0 NOT NULL,\n\t`sent_hash` text,\n\t`conflict_path` text,\n\t`resend` integer DEFAULT 0 NOT NULL,\n\t`refused_base` integer,\n\tPRIMARY KEY(`task_id`, `path`)\n);\n--> statement-breakpoint\nDELETE FROM `sync_meta` WHERE `key` = 'sync_docs_cursor';\n",
 };

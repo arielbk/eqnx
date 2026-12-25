@@ -1,0 +1,45 @@
+/* The project menu's surface and rows, narrower. */
+.account-menu {
+  width: 180px;
+}
+
+/* On this machine it also says how sync is going, in sentences. */
+.account-menu.is-local {
+  width: 256px;
+}
+
+.account-menu-name {
+  flex: none;
+  padding: 6px 10px 6px 8px;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu .project-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu .project-menu-item:is(:hover, :focus-visible) {
+  background: var(--color-sidebar-row-hover);
+}
+
+.account-menu .project-menu-item:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (hover: none) {
+  .account-menu .project-menu-item {
+    height: 44px;
+  }
+}

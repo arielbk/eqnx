@@ -96,6 +96,14 @@ export function readStateDocument(
   };
 }
 
+/** The authored prose and the stamp in `raw`, without the docs footer. */
+export function splitStateDocument(raw: string): {
+  prose: string;
+  stamp: ProseStamp | null;
+} {
+  return { prose: extractProse(raw), stamp: readProseStamp(raw) };
+}
+
 /** Isolate the authored prose: drop the docs fence, then any prose stamp. */
 function extractProse(raw: string): string {
   return stripProseMarkers(stripFence(raw)).replace(/\s+$/, "");

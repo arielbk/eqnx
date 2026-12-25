@@ -1,5 +1,36 @@
 # Changelog
 
+## @eqnx/cli 0.27.0
+
+EQNX Cloud is invite-only for now. Everything on your computer works without an
+account. If you already sync, update every machine and run `eqnx login` again on
+each.
+
+- Sync docs one at a time, so changes made in different places no longer
+  replace each other. If one doc changed in two places, your file stays as it is
+  and the cloud version is saved beside it, for example as
+  `spec.eqnx-cloud-conflict.md`. Combine them and delete that file to settle it.
+- Sync more often: a session takes in changes as it starts, and sends them when
+  a turn or a command ends. `eqnx sync` lists any doc it could not sync.
+- Merge changes to different fields of the same task, and accept tasks with no
+  project.
+- Remove document encryption, its keys and `eqnx key show`. EQNX Cloud can read
+  the docs you sync. Docs from before this change upload again from your
+  machine at the next sync.
+- `eqnx board` opens [app.eqnx.ai](https://app.eqnx.ai) when you are signed in.
+  Signed out, or with `--local`, it runs a board on your machine, on any free
+  port, until you stop it.
+- Remove browser pairing, `eqnx pair`, `eqnx connection` and the background
+  service. `eqnx setup` and `eqnx update` remove a service that is already
+  installed. When you update from 0.26.1, the old version may say that the local
+  connection would not restart. The update did work, and nothing needs fixing.
+- `eqnx login` needs no server address: it uses EQNX Cloud unless you set
+  `server-url`. Type the code it prints into the page it opens.
+- When a sync server at a new address knows you by a different account id,
+  `eqnx login` asks before sending it this machine's work.
+- The task in Claude Code's footer links to the board only when you are signed
+  in.
+
 ## @eqnx/cli 0.26.1
 
 - Keep other tools' Claude Code hooks when you run `eqnx setup` or `eqnx update`.

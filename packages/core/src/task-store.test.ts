@@ -94,6 +94,7 @@ test("store opens in WAL mode and applies migrations idempotently", () => {
         (name) => !name.startsWith("__drizzle"),
       );
       expect(userTables).toEqual([
+        "doc_sync",
         "project_roots",
         "projects",
         "sessions",
@@ -115,6 +116,7 @@ test("store opens in WAL mode and applies migrations idempotently", () => {
         "updated_at",
         "machine_id",
         "archive_suggestion_dismissed_at",
+        "field_updated_at",
       ]);
 
       expect(sessionColumnNames(database)).toEqual([

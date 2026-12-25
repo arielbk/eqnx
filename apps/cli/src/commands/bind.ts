@@ -5,7 +5,7 @@ import {
   type Task,
 } from "@trace/core";
 import { inferCliSessionIdentity } from "./identity.ts";
-import { reconcileStateFooter } from "./task-operations.ts";
+import { reconcileStateFooter } from "./state-footer.ts";
 import type { Env, Store } from "./seam.ts";
 
 /**
@@ -31,6 +31,8 @@ export type BindRequest = {
   task: Task;
   /** Where the session is working right now; the Git context is read from it. */
   cwd: string;
+  /** The project the session is in; a task that has none yet joins it. */
+  projectRoot: string;
 };
 
 /**
@@ -50,7 +52,8 @@ export function bindSessionToTask(
   request: BindRequest,
   registration: RegisterSessionInput,
 ): Session {
-  const { store, databasePath, task, cwd } = request;
+  const { store, databasePath, cwd, projectRoot } = request;
+  const task = store.attachTaskToProject(request.task.id, projectRoot);
 
   reconcileStateFooter(store, databasePath, task);
 

@@ -3,9 +3,11 @@ import {
   keepTranscriptCopies,
   openTraceStore,
   resolveDatabasePath,
+  type TaskDocConflict,
 } from "@trace/core";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { formatDocConflicts } from "./commands/formatters.ts";
 import { runTraceCli } from "./trace.ts";
 
 // How long one session start may spend catching up on transcript copies.
@@ -168,12 +170,29 @@ function resolveSessionNudge(
   const active = JSON.parse(result.stdout) as ActiveTaskResult;
 
   if (active.kind === "bound") {
-    return `✓ EQNX tracking: ${active.task.title}\n`;
+    const conflicts = formatDocConflicts(
+      docConflictsOf(env, active.task.slug),
+    );
+    return [`✓ EQNX tracking: ${active.task.title}`, ...conflicts, ""].join(
+      "\n",
+    );
   }
   if (active.kind === "re-enter") {
     return `EQNX: no task is bound to this session yet — the most recent task in this project is "${active.task.title}". If the user continues that work, use the eqnx-reenter skill. When they name other work to build, change, or plan, use the eqnx skill first to start tracking it.\n`;
   }
   return "EQNX: no task is bound to this session and this project has none yet. When the user names work to build, change, or plan, use the eqnx skill first to start tracking it.\n";
+}
+
+function docConflictsOf(
+  env: Record<string, string | undefined>,
+  slug: string,
+): TaskDocConflict[] {
+  const store = openTraceStore(resolveDatabasePath(env));
+  try {
+    return store.listDocConflicts(slug);
+  } finally {
+    store.close();
+  }
 }
 
 function recordHookFailure(
