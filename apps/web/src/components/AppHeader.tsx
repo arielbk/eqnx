@@ -78,7 +78,13 @@ export function AppHeader({
           <ThemeButton />
         </div>
       </header>
-      <div className="pb-3 empty:hidden">
+      {/* A failure turns up later, so it takes no room: it fits in the gap above
+          the page. */}
+      <div
+        className={
+          freshness === "failures" ? "relative -top-2 h-0" : "pb-3 empty:hidden"
+        }
+      >
         {freshness !== "never" && (
           <CloudFreshness failuresOnly={freshness === "failures"} />
         )}
