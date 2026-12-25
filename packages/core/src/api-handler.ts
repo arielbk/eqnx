@@ -5,7 +5,7 @@ import { buildTaskExportZip } from "./export-input.ts";
 import { renderMarkdown, toggleTaskListCheckbox } from "./markdown.ts";
 import { openTraceStore, resolveTaskDocsDir } from "./store.ts";
 import { readSyncStatus } from "./sync-status.ts";
-import { traceConnection, type TraceClientScope } from "./connection.ts";
+import { traceConnection } from "./connection.ts";
 import {
   partitionStateDocument,
   reconcileStateDocumentManifest,
@@ -49,9 +49,6 @@ export interface TraceApiRequestOptions {
    * connection handshake. The host resolves it, since only it knows whether it
    * is a packaged CLI, a dev server, or a pinned test double. */
   runtimeVersion?: string;
-  /** The authority this request arrived with, which decides the capabilities
-   * the handshake advertises. Absent means the bundled same-origin board. */
-  clientScope?: TraceClientScope;
   /** The effective `auto-sync` policy for the serving process
    * (`resolveAutoSyncEnabled`), reported with the sync status so the board can
    * show the mode without reading `config.json` itself. Resolved per request,
@@ -88,7 +85,6 @@ export function handleTraceApiRequest(
     return json(
       traceConnection({
         runtimeVersion: options?.runtimeVersion,
-        scope: options?.clientScope,
       }),
     );
   }
@@ -127,12 +123,7 @@ export function handleTraceApiRequest(
       if (method !== "GET") return methodNotAllowed();
       const store = openTraceStore(databasePath);
       try {
-        // Keep the bulk preview of state prose on the local board.
-        return json(
-          store.listTaskSummaries({
-            includeNextStep: options?.clientScope !== "hosted",
-          }),
-        );
+        return json(store.listTaskSummaries());
       } finally {
         store.close();
       }

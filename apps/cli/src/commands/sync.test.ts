@@ -73,18 +73,6 @@ test("an automatic sync request spawns nothing while auto-sync is disabled", () 
   expect(spawn).not.toHaveBeenCalled();
 });
 
-test("sync no-ops with a config hint when no server is configured", async () => {
-  const home = mkdtempSync(join(tmpdir(), "trace-sync-cli-"));
-  const fetch = vi.fn<typeof globalThis.fetch>();
-  const result = await runSyncCommand({ HOME: home }, { fetch });
-  expect(result).toEqual({
-    exitCode: 0,
-    stdout: "No sync server configured. Run eqnx config set server-url <url>.\n",
-    stderr: "",
-  });
-  expect(fetch).not.toHaveBeenCalled();
-});
-
 test("sync exits with a login hint without making a network call", async () => {
   const home = mkdtempSync(join(tmpdir(), "trace-sync-cli-"));
   const fetch = vi.fn<typeof globalThis.fetch>();

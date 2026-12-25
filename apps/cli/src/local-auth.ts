@@ -7,6 +7,7 @@ import {
   type LocalAuthService,
   type LoginAttemptView,
   resolveDatabasePath,
+  resolveServerUrl,
   type LoginProvider,
   updateSyncStatusFile,
 } from "@trace/core";
@@ -15,7 +16,6 @@ import {
   DeviceCodeExpiredError,
   pollForAccessToken,
   requestDeviceAuthorization,
-  requireServerUrl,
   type AuthFetch,
   type DeviceAuthorization,
 } from "./auth-service.ts";
@@ -79,7 +79,7 @@ export function createLocalAuthService(
 
   return {
     async startLogin(provider: LoginProvider): Promise<LoginAttemptView> {
-      const serverUrl = requireServerUrl(env);
+      const serverUrl = resolveServerUrl(env);
       const device = await requestDeviceAuthorization(
         serverUrl,
         fetch,

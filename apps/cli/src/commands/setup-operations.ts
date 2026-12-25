@@ -27,10 +27,10 @@ import {
 } from "./setup-candidates.ts";
 import { checkManagedCliPath, resolveTraceCliPath } from "../cli-path.ts";
 import {
-  describeConnectionServiceOutcome,
-  installConnectionService,
-  type ConnectionServiceDependencies,
-} from "../connection-service.ts";
+  describeLoginServiceRemoval,
+  removeLoginService,
+  type LoginServiceDependencies,
+} from "../login-service-removal.ts";
 import { failure, success, type CommandResult, type Env } from "./seam.ts";
 
 /** The `<claude|codex|...>` fragment used in usage strings and flag errors. */
@@ -805,25 +805,31 @@ type ReconcileOptions = {
   format?: ReconcileFormat;
   /** The host platform whose conventions the install must satisfy. */
   platform?: NodeJS.Platform;
-  /** launchd boundary for the managed connection, injected by tests. */
-  service?: ConnectionServiceDependencies;
+  /** launchd boundary for removing the old login service, injected by tests. */
+  service?: LoginServiceDependencies;
   /** The footer label choice for Claude Code; undefined changes nothing. */
   label?: boolean;
 };
 
 /**
- * Reconciles the managed local connection once per applied setup, independent
- * of which agent integrations were selected. Never fails the run: the
- * integrations already landed, so a launchd problem is reported with its own
- * recovery rather than rolled into the setup's exit code.
+ * Removes the login service earlier versions installed, once per applied setup.
+ * Never fails the run: a launchd problem comes with its own way to finish.
  */
-function connectionNote(
+function loginServiceNote(
   env: Env,
+  registry: IntegrationRegistry,
   platform: NodeJS.Platform,
-  service: ConnectionServiceDependencies | undefined,
+  service: LoginServiceDependencies | undefined,
 ): string {
-  const described = describeConnectionServiceOutcome(
-    installConnectionService(env, { platform, ...service }),
+  const described = describeLoginServiceRemoval(
+    removeLoginService(
+      env,
+      [
+        resolveTraceCliPath(env, platform),
+        ...registry.targets().map(({ cliPath }) => cliPath),
+      ],
+      { platform, ...service },
+    ),
   );
   return described ? `\n${described}` : "";
 }
@@ -866,11 +872,9 @@ function reconcileInstalledTargets(
   const format = options.format ?? {};
   const platform = options.platform ?? process.platform;
   const previewFooter = format.previewFooter ?? "\nRe-run with --yes to apply.\n";
-  // Reconciling no integration at all is still a request to have EQNX working
-  // on this machine, so an applied run installs the connection either way.
   if (targets.length === 0) {
     return success(
-      `Nothing to reconcile.\n${apply ? connectionNote(env, platform, options.service) : ""}`,
+      `Nothing to reconcile.\n${apply ? loginServiceNote(env, registry, platform, options.service) : ""}`,
     );
   }
 
@@ -972,19 +976,18 @@ function reconcileInstalledTargets(
   }
 
   const roots = installable.map(({ options }) => options.configRoot).join(", ");
-  // The connection is reconciled after every gate the integrations passed, and
-  // its note sits above the action-required block so that block stays last.
-  const connection = connectionNote(env, platform, options.service);
+  // Above the action-required block, so that block stays last.
+  const serviceNote = loginServiceNote(env, registry, platform, options.service);
   if (format.planInSummary === false) {
     // The caller already displayed this plan for review; only report the outcome.
     return {
-      ...success(`Installed EQNX into ${roots}.\n${connection}${skippedBlock}`),
+      ...success(`Installed EQNX into ${roots}.\n${serviceNote}${skippedBlock}`),
       skippedTargets: skipped,
     };
   }
   return {
     ...success(
-      `${plan}\nInstalled EQNX into ${roots}.\n${connection}${skippedBlock}`,
+      `${plan}\nInstalled EQNX into ${roots}.\n${serviceNote}${skippedBlock}`,
     ),
     skippedTargets: skipped,
   };
@@ -1003,7 +1006,7 @@ export function reconcileSelectedTargets(
     env: Env;
     registry: IntegrationRegistry;
     format?: ReconcileFormat;
-    service?: ConnectionServiceDependencies;
+    service?: LoginServiceDependencies;
     label?: boolean;
   },
 ): ReconcileResult {
@@ -1036,13 +1039,21 @@ export function setupOperation(
     cwd: string;
     stdin: string;
     platform?: NodeJS.Platform;
-    /** launchd boundary for the managed connection, injected by tests. */
-    service?: ConnectionServiceDependencies;
+    /** launchd boundary for removing the old login service, injected by tests. */
+    service?: LoginServiceDependencies;
   },
 ): CommandResult {
   const platform = ctx.platform ?? process.platform;
   if (rawArgs.includes("--remove")) {
-    return removeOperation(rawArgs, ctx);
+    const removed = removeOperation(rawArgs, ctx);
+    if (removed.exitCode !== 0 || !rawArgs.includes("--yes")) return removed;
+    const note = loginServiceNote(
+      ctx.env,
+      IntegrationRegistry.fromEnv(ctx.env),
+      platform,
+      ctx.service,
+    );
+    return { ...removed, stdout: removed.stdout + note };
   }
 
   const apply = rawArgs.includes("--yes");

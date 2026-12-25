@@ -40,8 +40,6 @@ export type SetupPrompt = ConfirmPrompt & {
   selectTargets(
     request: TargetSelectionRequest,
   ): Promise<PromptResult<string[]>>;
-  /** An empty answer keeps this installation local-only. */
-  serverUrl(): Promise<PromptResult<string>>;
 };
 
 /**

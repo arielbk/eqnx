@@ -32,8 +32,8 @@ function findWindowsShim(env: Env): string | undefined {
 }
 
 /**
- * Absolute path to the persistent EQNX CLI. Both agent hook commands and the
- * managed connection's LaunchAgent record it, so it must outlive this process.
+ * Absolute path to the persistent EQNX CLI. Agent hook
+ * commands record it, so it must outlive this process.
  */
 export function resolveTraceCliPath(
   env: Env,
@@ -58,8 +58,7 @@ export function resolveTraceCliPath(
 /**
  * Refuses to record an executable that will not still be there tomorrow: an
  * npx cache entry is deleted, and a source checkout is not what the user
- * installed. Both would leave a hook — or a login service — pointing at
- * nothing.
+ * installed. Both would leave a hook pointing at nothing.
  */
 export function checkManagedCliPath(cliPath: string): CliPathCheck {
   const normalized = cliPath.replaceAll("\\", "/");

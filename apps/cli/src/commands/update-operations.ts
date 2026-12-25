@@ -11,10 +11,10 @@ import {
   resolvePackagedVersion,
 } from "./setup-operations.ts";
 import {
-  readInstalledConnectionCli,
-  restartConnectionService,
-  type ConnectionLifecycleOutcome,
-} from "../connection-service.ts";
+  describeLoginServiceRemoval,
+  removeLoginService,
+  type LoginServiceRemoval,
+} from "../login-service-removal.ts";
 
 export type SpawnResult = { status: number | null; stderr: string };
 
@@ -36,12 +36,8 @@ export type UpdateDeps = {
    * Spawns the newly installed CLI to reconcile every registered target.
    */
   spawnReconcile: (cliPath: string) => SpawnResult;
-  /**
-   * Restarts the managed login service onto the executable just installed. A
-   * same-path upgrade leaves the old process holding the endpoint, so nothing
-   * but an explicit restart moves the connection onto the new version.
-   */
-  restartConnection: (env: Env) => ConnectionLifecycleOutcome;
+  /** Removes the login service earlier versions installed. */
+  removeLoginService: (env: Env, cliPath?: string) => LoginServiceRemoval;
 };
 
 /** Returns the install args for the given package manager. */
@@ -90,8 +86,8 @@ export function createDefaultDeps(
     spawnReconcile(cliPath) {
       return run(cliPath, ["setup", "--registered", "--yes"]);
     },
-    restartConnection(env) {
-      return restartConnectionService(env);
+    removeLoginService(env, cliPath) {
+      return removeLoginService(env, [cliPath]);
     },
   };
 }
@@ -116,19 +112,15 @@ export async function updateOperation(
   } catch (err) {
     return failure(err instanceof Error ? err.message : String(err));
   }
-  // A machine can carry the managed connection and no agent integration at
-  // all, and that install still has to be updatable.
-  const serviceCliPath = readInstalledConnectionCli(ctx.env);
-  if (!registry && serviceCliPath === undefined) {
+  if (!registry) {
     return failure(
       "No EQNX integrations registered. Run `eqnx setup` first.",
     );
   }
 
-  const cliPath = registry?.cliPath ?? serviceCliPath;
+  const { cliPath } = registry;
   const packageManager =
-    registry?.packageManager ??
-    detectPackageManager(ctx.env, serviceCliPath ?? "");
+    registry.packageManager ?? detectPackageManager(ctx.env, "");
 
   // Fetch latest version.
   let latestVersion: string;
@@ -143,9 +135,14 @@ export async function updateOperation(
   // Resolve current version (injectable via env for tests, otherwise from package.json).
   const currentVersion = ctx.env.TRACE_CURRENT_VERSION ?? resolvePackagedVersion();
 
+  const serviceNote = (): string =>
+    describeLoginServiceRemoval(deps.removeLoginService(ctx.env, cliPath));
+
   // No-op when already current.
   if (currentVersion === latestVersion) {
-    return success(`EQNX is already at v${currentVersion}. Nothing to update.\n`);
+    return success(
+      `EQNX is already at v${currentVersion}. Nothing to update.\n${serviceNote()}`,
+    );
   }
 
   const planLine = `EQNX v${currentVersion} → v${latestVersion} (via ${packageManager})\n`;
@@ -172,6 +169,9 @@ export async function updateOperation(
     return failure(`Install failed: ${detail}`);
   }
 
+  // Reported here because the new CLI's own output is not shown.
+  const note = serviceNote();
+
   // Reconcile the complete registry in one invocation so the new CLI can
   // preflight every target before mutating any of them.
   if (cliPath) {
@@ -192,27 +192,9 @@ export async function updateOperation(
     }
   }
 
-  // The upgrade replaced the executable underneath a login service that is
-  // still running the previous one, and launchd will not notice on its own.
-  if (serviceCliPath !== undefined) {
-    const restarted = deps.restartConnection(ctx.env);
-    if (restarted.kind === "failed") {
-      const indented = restarted.reason
-        .split("\n")
-        .map((line) => `  ${line}`)
-        .join("\n");
-      return failure(
-        `EQNX was upgraded to v${latestVersion}, but the local connection would not restart:\n` +
-          `${indented}\n` +
-          `The previous connection is still running. Once the above is resolved, ` +
-          `run \`eqnx connection restart\` to finish.`,
-      );
-    }
-  }
-
   // The terminal already displayed the plan above the question, so the closing
   // summary does not repeat it — the same treatment interactive setup gives its
   // own plan.
   const summaryPlan = asked ? "" : `${planLine}\n`;
-  return success(`${summaryPlan}Updated to v${latestVersion} and reconciled registered targets.\n`);
+  return success(`${summaryPlan}Updated to v${latestVersion} and reconciled registered targets.\n${note}`);
 }

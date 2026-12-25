@@ -1,13 +1,9 @@
+/** The cloud board. */
 export const DEFAULT_HOSTED_WEB_ORIGIN = "https://app.eqnx.ai";
 
 export const TRACE_PROTOCOL_VERSION = 1;
 
-/**
- * The named operations a client may perform against the local API. The names
- * are the handshake's vocabulary: the runtime advertises the subset a given
- * client's authority actually permits, and the client gates both its calls and
- * its visible affordances on that subset rather than on its own assumptions.
- */
+/** The operations the handshake says a client may perform. */
 export type TraceCapability =
   | "taskDetails"
   | "taskMutations"
@@ -19,15 +15,8 @@ export type TraceCapability =
   /** @deprecated Never advertised; the board still asks about it. */
   | "keyTransfer";
 
-/**
- * Which authority a request arrived with. `same-origin` is the bundled board
- * served by this process; `hosted` is the configured remote board reaching the
- * loopback API cross-origin with a paired browser credential.
- */
-export type TraceClientScope = "same-origin" | "hosted";
-
 /** Everything the bundled board, served by this very process, may do. */
-export const SAME_ORIGIN_CAPABILITIES: readonly TraceCapability[] = [
+const SAME_ORIGIN_CAPABILITIES: readonly TraceCapability[] = [
   "taskDetails",
   "taskMutations",
   "docEdits",
@@ -37,18 +26,7 @@ export const SAME_ORIGIN_CAPABILITIES: readonly TraceCapability[] = [
   "sync",
 ];
 
-/**
- * What the hosted board may do. This must stay identical to the server-side
- * cross-origin allowlist, because a capability the runtime advertises but
- * refuses is a broken affordance, and a capability it grants but never
- * advertised is unreviewed authority.
- *
- * `account` and `sync` are narrower than their names suggest, and deliberately
- * so: the hosted board may run the sign-in that recovers existing work and read
- * how this machine's sync is doing, but it may not command a sync run. `accountSignOut` separately
- * permits signing this machine out while keeping local work. The
- * server-side allowlist is where that narrowing is written down.
- */
+/** @deprecated Nothing advertises this; the web app's tests still use it. */
 export const HOSTED_CAPABILITIES: readonly TraceCapability[] = [
   "taskDetails",
   "taskMutations",
@@ -57,14 +35,7 @@ export const HOSTED_CAPABILITIES: readonly TraceCapability[] = [
   "sync",
 ];
 
-/**
- * What a client must assume of a runtime that answers protocol 1 but advertises
- * no capabilities — one built before capability negotiation existed. Such a
- * runtime serves the original fixed cross-origin allowlist and nothing more, so
- * this set is frozen at what that allowlist was and must never track
- * {@link HOSTED_CAPABILITIES} again: widening the modern grant would otherwise
- * teach a client to call routes an old runtime answers with 403.
- */
+/** @deprecated The web app still reads it for runtimes older than the handshake. */
 export const LEGACY_HOSTED_CAPABILITIES: readonly TraceCapability[] = [
   "taskDetails",
   "taskMutations",
@@ -84,15 +55,11 @@ export type TraceConnection = {
 
 export function traceConnection(options?: {
   runtimeVersion?: string;
-  scope?: TraceClientScope;
 }): TraceConnection {
   return {
     service: "trace",
     protocolVersion: TRACE_PROTOCOL_VERSION,
     runtimeVersion: options?.runtimeVersion ?? "0.0.0",
-    capabilities:
-      options?.scope === "hosted"
-        ? HOSTED_CAPABILITIES
-        : SAME_ORIGIN_CAPABILITIES,
+    capabilities: SAME_ORIGIN_CAPABILITIES,
   };
 }

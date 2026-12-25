@@ -2,7 +2,7 @@ import { defineCommand } from "citty";
 import type { CommandDef } from "citty";
 import { runInit } from "./installer.ts";
 import { openBrowser } from "./open-browser.ts";
-import { startForegroundServe } from "./connection-endpoint.ts";
+import { startTraceServe } from "./serve.ts";
 import { runClaudeSessionStartHook } from "./claude-session-start-hook-runner.ts";
 import { runClaudeStopHook } from "./claude-stop-hook-runner.ts";
 import { runClaudeSubagentStopHook } from "./claude-subagent-stop-hook-runner.ts";
@@ -88,13 +88,10 @@ export function buildTraceCittyRoot(
       serve: defineCommand({
         meta: { description: "Start the EQNX web UI" },
         run(): CommandResult {
-          startForegroundServe(env, { fetch: globalThis.fetch })
-            .then(({ url, pairingUrl }) => {
+          startTraceServe(env)
+            .then(({ url }) => {
               process.stdout.write(`eqnx serve listening on ${url}\n`);
-              if (pairingUrl) {
-                process.stdout.write(`eqnx serve pairing at ${pairingUrl}\n`);
-              }
-              openBrowser(pairingUrl ?? url);
+              openBrowser(url);
             })
             .catch((error: unknown) => {
               process.stderr.write(

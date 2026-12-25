@@ -9,6 +9,7 @@ import {
 } from "@trace/core";
 import { runTraceCli } from "../trace.ts";
 import { readAuthToken, writeAuthToken } from "../auth-service.ts";
+import { openBrowser } from "../open-browser.ts";
 import { runAuthCommand } from "./auth.ts";
 
 function tmp(prefix: string): string {
@@ -81,12 +82,11 @@ test("login polls the device flow and persists its bearer token privately", asyn
     expect(result).toEqual({
       exitCode: 0,
       stdout:
-        "Visit https://auth.test/device?user_code=ABCD-EFGH\nCode: ABCD-EFGH\nSigned in.\n",
+        "Sign in at https://auth.test/device\nIf your browser does not open, open that page yourself.\n\nType this code there:\n\n  ABCD-EFGH\n\nSigned in.\n",
       stderr: "",
     });
-    expect(openedUrls).toEqual([
-      "https://auth.test/device?user_code=ABCD-EFGH",
-    ]);
+    // The page does not take a code from its address, so none is put there.
+    expect(openedUrls).toEqual(["https://auth.test/device"]);
     expect(requests).toEqual([
       {
         url: "http://auth.test/api/auth/device/code",
@@ -351,23 +351,56 @@ test("a fresh login does not inherit an abandoned sync run", async () => {
   }
 });
 
-test("login and whoami refuse to run with no server configured", async () => {
+test("login needs no server address on a new machine", async () => {
   const home = tmp("trace-auth-home-");
-  const expected = {
-    exitCode: 1,
-    stdout: "",
-    stderr: "No sync server configured. Run eqnx config set server-url <url>.\n",
-  };
+  const requests: string[] = [];
+  const fetch = (async (input, init) => {
+    requests.push(String(input));
+    return loginFetch()(input, init);
+  }) as typeof globalThis.fetch;
 
   try {
-    const fetch = async (): Promise<Response> => {
-      throw new Error("no request should be made");
-    };
-    expect(await runAuthCommand("login", { HOME: home }, { fetch })).toEqual(
-      expected,
+    const result = await runAuthCommand(
+      "login",
+      { HOME: home },
+      { fetch, openBrowser: () => {}, sleep: async () => {} },
     );
-    expect(await runAuthCommand("whoami", { HOME: home }, { fetch })).toEqual(
-      expected,
+
+    expect(result.exitCode).toBe(0);
+    expect(new Set(requests.map((url) => new URL(url).origin))).toEqual(
+      new Set(["https://api.eqnx.ai"]),
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test.each([
+  ["is missing", (): never => { throw new Error("spawn xdg-open ENOENT"); }],
+  ["fails later", () => ({ unref: () => {}, on: (_: string, failed: () => void) => failed() })],
+])("login finishes when the browser opener %s", async (_, spawn) => {
+  const home = tmp("trace-auth-home-");
+  const printed: string[] = [];
+
+  try {
+    const result = await runAuthCommand(
+      "login",
+      { HOME: home, TRACE_SERVER_URL: "http://auth.test" },
+      {
+        fetch: loginFetch(),
+        openBrowser: (url) => openBrowser(url, "linux", spawn),
+        onOutput: (output) => printed.push(output),
+        sleep: async () => {},
+      },
+    );
+
+    expect(result).toMatchObject({ exitCode: 0, stdout: "Signed in.\n" });
+    // Printed before waiting, with the code alone on its line.
+    expect(printed.join("").split("\n").map((line) => line.trim())).toEqual(
+      expect.arrayContaining([
+        "Sign in at https://github.com/login/device",
+        "ABCD-EFGH",
+      ]),
     );
   } finally {
     rmSync(home, { recursive: true, force: true });

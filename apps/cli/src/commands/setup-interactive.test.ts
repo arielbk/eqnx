@@ -59,7 +59,6 @@ function fakePrompt(answers: {
     selectRequests: [],
     confirmRequests: [],
     notes: [],
-    async serverUrl() { return { cancelled: false, value: "" } as const; },
     selectTargets(request) {
       prompt.selectRequests.push(request);
       const answer = answers.select?.(request) ?? {
@@ -203,10 +202,7 @@ test.each(["darwin", "linux"] as const)("confirming installs the reviewed select
     expect(existsSync(join(codexRoot, "skills"))).toBe(false);
     expect(registeredIdentities(dir)).toEqual([`claude=${claudeRoot}`]);
     // The plan was already reviewed in the terminal; the result is the outcome.
-    const connectionNotice = platform === "linux"
-      ? "\nLocal connection: A managed background connection needs launchd, which linux does not have.\n  Run `eqnx serve` to connect a board on this machine.\n"
-      : "";
-    expect(result.stdout).toBe(`Installed EQNX into ${claudeRoot}.\n${connectionNotice}`);
+    expect(result.stdout).toBe(`Installed EQNX into ${claudeRoot}.\n`);
   } finally {
     cleanup();
   }

@@ -9,9 +9,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  resolveConfiguredServerUrl,
   resolveDatabasePath,
-  updateSyncStatusFile,
   writeSyncStatusFile,
 } from "@trace/core";
 import type { Env } from "./commands/seam.ts";
@@ -33,27 +31,15 @@ export const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 // grant us an immortal polling loop; Better Auth's default lifetime is 30min.
 export const DEVICE_CODE_LIFETIME_FALLBACK_SECONDS = 30 * 60;
 
-/**
- * Cloud features are flagged off until a server URL is configured
- * (`TRACE_SERVER_URL` or `eqnx config set server-url`); auth entry points fail
- * with this message rather than guessing at a server.
- */
-export const NO_SERVER_CONFIGURED_MESSAGE =
-  "No sync server configured. Run eqnx config set server-url <url>.";
-
-export function requireServerUrl(env: Env): string {
-  const serverUrl = resolveConfiguredServerUrl(env);
-  if (!serverUrl) throw new Error(NO_SERVER_CONFIGURED_MESSAGE);
-  return serverUrl;
-}
-
 export type AuthFetch = typeof globalThis.fetch;
 
 export interface DeviceAuthorization {
   deviceCode: string;
   userCode: string;
-  /** The URL the user must visit — `verification_uri_complete` when the server
-   * offers it, so the code is pre-filled. */
+  /** The page where the user types the code. */
+  verificationPage: string;
+  /** The same page with whatever else the server put in the link, such as the
+   * sign-in provider the board asked for. */
   verificationUrl: string;
   intervalSeconds: number;
   expiresInSeconds: number;
@@ -83,6 +69,7 @@ export async function requestDeviceAuthorization(
   return {
     deviceCode: code.device_code,
     userCode: code.user_code,
+    verificationPage: code.verification_uri,
     verificationUrl: code.verification_uri_complete ?? code.verification_uri,
     // RFC 8628: poll no faster than every 5 seconds.
     intervalSeconds: Math.max(code.interval ?? 5, 5),
@@ -227,41 +214,6 @@ export async function fetchSession(
   if (response.status === 401 || response.status === 403) return null;
   if (!response.ok) throw new Error("Could not check sign-in status. Try again when the sync service is available.");
   return session;
-}
-
-/**
- * Record the signed-in state (and, best-effort, the provider identity) for the
- * board's sync header. Login has already succeeded by this point, so any
- * failure here — an unreachable session endpoint, an unresolvable database
- * path — must be swallowed rather than surfaced to the user. Returns the
- * identity it managed to resolve, for adapters that want to show it.
- */
-export async function recordSignedIn(
-  env: Env,
-  serverUrl: string,
-  fetch: AuthFetch,
-  accessToken: string,
-): Promise<string | null> {
-  let identity: string | null = null;
-  try {
-    const session = await fetchSession(serverUrl, fetch, accessToken);
-    identity = session ? identityFromSession(session) : null;
-  } catch {
-    // Identity is a nice-to-have; fall through to recording just the login.
-  }
-  try {
-    updateSyncStatusFile(resolveDatabasePath(env), {
-      loggedIn: true,
-      ...(identity ? { identity } : {}),
-      lastError: undefined,
-      // A run left behind by an earlier session belongs to that session, not to
-      // this one: signing in must not open on a spinner.
-      activeRun: undefined,
-    });
-  } catch {
-    // No usable database path — the board simply won't show a header yet.
-  }
-  return identity;
 }
 
 export async function readJson<T>(response: Response): Promise<T & ErrorResponse> {

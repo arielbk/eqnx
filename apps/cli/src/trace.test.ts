@@ -131,7 +131,6 @@ test("all --project commands resolve an existing slug before a same-named path",
       task: {
         title: "Bound by slug",
         slug: "bound-by-slug",
-        url: "https://app.eqnx.ai/task/bound-by-slug",
       },
     });
 
@@ -651,7 +650,6 @@ test("skill re-enter binds the current session to the task it re-enters", () => 
       task: {
         title: "Reentry binds",
         slug: "reentry-binds",
-        url: "https://app.eqnx.ai/task/reentry-binds",
       },
     });
   } finally {
@@ -766,7 +764,6 @@ test("session active-task reports a bound session's task as JSON", () => {
       task: {
         title: "Checkout flow",
         slug: "checkout-flow",
-        url: "https://app.eqnx.ai/task/checkout-flow",
       },
     });
   } finally {
@@ -811,7 +808,6 @@ test("session active-task offers re-entry for an unbound session in a known proj
       task: {
         title: "Prior work",
         slug: "prior-work",
-        url: "https://app.eqnx.ai/task/prior-work",
       },
     });
   } finally {
@@ -1154,12 +1150,4 @@ test("skill re-enter output includes taskDocsDir even when the task has no docs"
     rmSync(home, { recursive: true, force: true });
     rmSync(repoParent, { recursive: true, force: true });
   }
-});
-
-test("the compact usage names the connection lifecycle subcommands", () => {
-  const result = runTraceCli(["frobnicate"], { HOME: "/tmp" });
-
-  expect(result.stderr).toContain(
-    "eqnx connection <install|status|restart|uninstall|run|pair [<code>|--open]|browsers|revoke <id>|reset>",
-  );
 });

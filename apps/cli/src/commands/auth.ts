@@ -6,7 +6,11 @@ import {
   resolveSyncAccount,
 } from "../account-binding.ts";
 import { createInterface } from "node:readline/promises";
-import { resolveDatabasePath, updateSyncStatusFile } from "@trace/core";
+import {
+  resolveDatabasePath,
+  resolveServerUrl,
+  updateSyncStatusFile,
+} from "@trace/core";
 import {
   clearStoredCredentials,
   fetchSession,
@@ -14,14 +18,12 @@ import {
   pollForAccessToken,
   readAuthToken,
   requestDeviceAuthorization,
-  requireServerUrl,
   type AuthFetch,
 } from "../auth-service.ts";
 import { openBrowser } from "../open-browser.ts";
 import type { CommandResult, Env } from "./seam.ts";
 
 export { readAuthToken } from "../auth-service.ts";
-export { NO_SERVER_CONFIGURED_MESSAGE } from "../auth-service.ts";
 
 /**
  * The terminal adapter over the machine-local auth service (`auth-service.ts`).
@@ -83,12 +85,15 @@ async function login(
   env: Env,
   { fetch, sleep, openBrowser, onOutput, prompt: ask, onLoginComplete }: AuthDependencies,
 ): Promise<CommandResult> {
-  const serverUrl = requireServerUrl(env);
+  const serverUrl = resolveServerUrl(env);
   const device = await requestDeviceAuthorization(serverUrl, fetch);
 
-  const prompt = `Visit ${device.verificationUrl}\nCode: ${device.userCode}\n`;
+  const prompt =
+    `Sign in at ${device.verificationPage}\n` +
+    "If your browser does not open, open that page yourself.\n\n" +
+    `Type this code there:\n\n  ${device.userCode}\n\n`;
   onOutput?.(prompt);
-  openBrowser(device.verificationUrl);
+  openBrowser(device.verificationPage);
 
   const accessToken = await pollForAccessToken(serverUrl, fetch, sleep, device);
   const account = await resolveSyncAccount(serverUrl, fetch, accessToken);
@@ -127,7 +132,7 @@ async function whoami(
   env: Env,
   { fetch }: AuthDependencies,
 ): Promise<CommandResult> {
-  const serverUrl = requireServerUrl(env);
+  const serverUrl = resolveServerUrl(env);
   const token = readAuthToken(env);
   if (!token) {
     clearStoredCredentials(env);

@@ -21,7 +21,7 @@ import { runSyncCommand } from "./commands/sync.ts";
 import { skillReEnterOperation } from "./commands/skill-operations.ts";
 import { sessionTailOperation } from "./commands/session-operations.ts";
 import {
-  hostedBoard,
+  localBoard,
   machine as makeMachine,
   machineAWithSyncedWork,
   signInDirectly,
@@ -229,24 +229,20 @@ test("a change made on B reaches A the same way, with no duplicate task", async 
   }
 });
 
-test("restarting B's service costs no re-pairing and no re-login", async () => {
+test("restarting B's board costs no new sign-in", async () => {
   await machineAWithSyncedWork(root, cloud, TOKEN);
   const b = await establishedB();
-  const board = hostedBoard(b, cloud);
   const before = await startLocalRuntime(b, cloud.fetch);
   await before.settle();
   await before.close();
 
-  // The service goes away and comes back — a reboot, an update, a crash.
+  // The board is closed and opened again.
   const after = await startLocalRuntime(b, cloud.fetch);
   try {
     await after.settle();
 
-    // The same browser comes back to the same machine: no new pairing minted,
-    // no login attempt to resume, and the sync header already says synced.
-    const reopened = hostedBoard(b, cloud, {
-      browserToken: board.browserToken,
-    });
+    // No login attempt to resume, and the sync header already says synced.
+    const reopened = localBoard(b, cloud);
     const status = await reopened.request("GET", "/api/sync/status");
     expect(status.status).toBe(200);
     expect(JSON.parse(status.body)).toMatchObject({
@@ -281,25 +277,6 @@ test("a machine with automatic sync off never reaches the network on its own", a
     expect(wire.calls).toEqual([]);
   } finally {
     await runtime.close();
-  }
-});
-
-test("a runtime that does not own the periodic interval schedules nothing", async () => {
-  await machineAWithSyncedWork(root, cloud, TOKEN);
-  const b = await establishedB();
-
-  // What `eqnx serve` becomes when the managed connection already owns the
-  // endpoint: it serves the board, and leaves the scheduling alone.
-  const deferring = await startLocalRuntime(b, cloud.fetch, {
-    periodicSync: false,
-  });
-  try {
-    await deferring.settle();
-    const atStartup = deferring.syncs.length;
-    await elapse(deferring, REMOTE_CHANGE_ARRIVAL_BOUND_MS * 2);
-    expect(deferring.syncs).toHaveLength(atStartup);
-  } finally {
-    await deferring.close();
   }
 });
 

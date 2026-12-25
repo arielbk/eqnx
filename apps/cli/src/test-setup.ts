@@ -1,12 +1,30 @@
-// Global test guard: neutralize cloud sync for the whole suite.
+// Global test guard: no test may reach a real sync server.
 //
-// Many CLI tests spawn `trace` with an isolated TRACE_DB but still inherit the
-// developer's real environment, including HOME (so auth.json/key.json resolve
-// to the real ~/.trace credentials). The one remaining gate before a task
-// created in a test lands on a live server is a resolvable sync URL: the CLI
-// only pushes when TRACE_SERVER_URL is set, or a config.json beside the
-// database supplies one. Tests use throwaway temp databases with no such
-// config.json, so stripping TRACE_SERVER_URL here guarantees background sync
-// soft-no-ops no matter how a given test handles HOME — no fixtures can reach
-// the real sync server.
-delete process.env.TRACE_SERVER_URL;
+// Many CLI tests run with an isolated TRACE_DB but inherit the developer's real
+// environment, sign-in included, and without a configured server the CLI uses
+// the hosted one. So whatever inherits this process's environment gets an
+// address nothing answers, and a test that passes its own environment and
+// forgets the server is stopped at `fetch`.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll } from "vitest";
+import { DEFAULT_SERVER_URL } from "@trace/core";
+
+// Nor may one find the developer's own sign-in, store or login service.
+const home = mkdtempSync(join(tmpdir(), "eqnx-test-home-"));
+afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+Object.assign(process.env, {
+  HOME: home,
+  TRACE_SERVER_URL: "http://127.0.0.1:9",
+});
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  if (url.startsWith(DEFAULT_SERVER_URL)) {
+    return Promise.reject(new Error("A test tried to reach the hosted service"));
+  }
+  return realFetch(input, init);
+};

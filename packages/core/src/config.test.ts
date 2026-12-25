@@ -7,6 +7,7 @@ import {
   resolveAutoSyncEnabled,
   resolveConfigPath,
   resolveConfiguredServerUrl,
+  resolveServerUrl,
   updateConfigFile,
   writeConfigFile,
 } from "./config.ts";
@@ -171,4 +172,11 @@ test("resolveAutoSyncEnabled reports an explicitly stored boolean", () => {
   } finally {
     cleanup();
   }
+});
+
+test("resolveServerUrl uses the hosted service until another is configured", () => {
+  expect(resolveServerUrl({})).toBe("https://api.eqnx.ai");
+  expect(resolveServerUrl({ TRACE_SERVER_URL: "https://own.test/" })).toBe(
+    "https://own.test",
+  );
 });

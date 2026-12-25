@@ -5,14 +5,8 @@ import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import type { Server } from "node:http";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createPairingLinks, type PairingLinks } from "./bridge-pairing.ts";
-import {
-  openConnectionCredentials,
-  type ConnectionCredentials,
-} from "./connection-credentials.ts";
 import {
   openTraceStore,
-  resolveTaskDocsDir,
   unzipExportBundle,
   updateConfigFile,
   writeSyncStatusFile,
@@ -21,7 +15,6 @@ import {
   createServeRequestListener,
   createSyncHooks,
   createTraceServeServer,
-  DEFAULT_SERVE_PORT,
   MUTATION_SYNC_DELAY_MS,
   PERIODIC_SYNC_INTERVAL_MS,
   REQUEST_SYNC_MIN_INTERVAL_MS,
@@ -77,10 +70,6 @@ function dispatch(
   assetsDir?: string,
   syncHooks?: ServeSyncHooks,
   requestHeaders: Record<string, string> = {},
-  allowedWebOrigin?: string,
-  connection?: ConnectionCredentials,
-  pairing?: PairingLinks,
-  requestBody?: string,
   runtimeVersion?: string,
 ): CapturedResponse {
   const captured: CapturedResponse = {
@@ -116,39 +105,21 @@ function dispatch(
   createServeRequestListener(
     databasePath,
     assetsDir,
-    undefined,
     syncHooks,
     undefined,
     undefined,
-    allowedWebOrigin,
-    connection,
-    pairing,
     runtimeVersion,
   )(request, res);
-  if (requestBody !== undefined) request.emit("data", Buffer.from(requestBody));
   if (method === "POST" || method === "PUT" || method === "PATCH") {
     request.emit("end");
   }
   return captured;
 }
 
-/** A real credential store in this test's temp HOME, with one paired browser. */
-function pairedConnection(): {
-  connection: ConnectionCredentials;
-  token: string;
-} {
-  const connection = openConnectionCredentials({ HOME: dir });
-  return { connection, token: connection.issueBrowserToken("Test").token };
-}
-
 test("eqnx serve exposes a read-only connection handshake", () => {
   const response = dispatch(
     "GET",
     "/api/connection",
-    undefined,
-    undefined,
-    undefined,
-    undefined,
     undefined,
     undefined,
     undefined,
@@ -172,595 +143,59 @@ test("eqnx serve exposes a read-only connection handshake", () => {
   });
 });
 
-test("eqnx serve advertises only the hosted allowlist to the hosted board", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
+test.each([
+  "attacker.example",
+  "attacker.example:4317",
+  "127.0.0.1.attacker.example",
+  "192.168.1.20:4317",
+  "",
+])("a request for host %j is refused, whatever it asks for", (host) => {
+  for (const path of ["/api/tasks", "/"]) {
+    const response = dispatch("GET", path, makeAssetsDir(), undefined, { host });
 
-  const response = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-    undefined,
-    undefined,
-    "9.8.7",
-  );
-
-  expect(response.statusCode).toBe(200);
-  expect(JSON.parse(response.body)).toEqual({
-    service: "trace",
-    protocolVersion: 1,
-    runtimeVersion: "9.8.7",
-    capabilities: [
-      "taskDetails",
-      "taskMutations",
-      "account",
-      "accountSignOut",
-      "sync",
-    ],
-  });
+    expect(response.statusCode).toBe(421);
+    expect(response.body).toBe("Loopback Host required");
+  }
 });
 
-test("eqnx serve grants API reads only to the configured hosted origin", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const allowed = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: allowedOrigin },
-    allowedOrigin,
-  );
-  const other = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: "https://trace-hosted.example.attacker.example" },
-    allowedOrigin,
-  );
+test.each([
+  "https://attacker.example",
+  "https://app.eqnx.ai",
+  "https://127.0.0.1:4317",
+  "http://127.0.0.1:5173",
+  "http://localhost:4317",
+  "http://127.0.0.1:4317.attacker.example",
+  "null",
+])("another website (%s) cannot call the API", (origin) => {
+  const onMutation = vi.fn();
+  const hooks = { onMutation, requestSync: onMutation, onLoginComplete: onMutation };
+  const calls = [
+    ["GET", "/api/tasks"],
+    ["OPTIONS", "/api/tasks"],
+    ["POST", `/api/tasks/${taskId}/archive`],
+    ["POST", "/api/sync"],
+    ["POST", "/api/local-auth/logout"],
+  ] as const;
+  for (const [method, path] of calls) {
+    const response = dispatch(method, path, undefined, hooks, { origin });
 
-  expect(allowed.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(allowed.headers.vary).toBe("Origin");
-  expect(other.statusCode).toBe(403);
-  expect(other.headers["access-control-allow-origin"]).toBeUndefined();
+    expect([path, response.statusCode]).toEqual([path, 403]);
+    expect(response.headers).not.toHaveProperty("access-control-allow-origin");
+  }
+  expect(onMutation).not.toHaveBeenCalled();
 });
 
-test("eqnx serve requires a paired browser credential for hosted API reads", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const missing = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: allowedOrigin },
-    allowedOrigin,
-    connection,
-  );
-  const wrong = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: "Bearer wrong-secret" },
-    allowedOrigin,
-    connection,
-  );
-  const authenticated = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(missing.statusCode).toBe(401);
-  expect(missing.body).toBe("Authorization required");
-  expect(wrong.statusCode).toBe(401);
-  expect(authenticated.statusCode).toBe(200);
-  expect(JSON.parse(authenticated.body)).toMatchObject({ service: "trace" });
-});
-
-test("a revoked browser loses hosted access on its very next request", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const read = () =>
-    dispatch(
-      "GET",
-      "/api/connection",
-      undefined,
-      undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
-    ).statusCode;
-
-  expect(read()).toBe(200);
-  const paired = connection.listBrowsers();
-  connection.revokeBrowser(paired[paired.length - 1]!.id);
-
-  expect(read()).toBe(401);
-});
-
-test("eqnx serve exchanges a pairing link for that browser's own credential", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const connection = openConnectionCredentials({ HOME: dir });
-  const pairing = createPairingLinks(connection.issueBrowserToken);
-  const link = pairing.create();
-  const headers = { origin: allowedOrigin, "content-type": "application/json" };
-  const body = JSON.stringify({ secret: link.secret });
-
-  const paired = dispatch(
-    "POST",
-    "/api/pairing",
-    undefined,
-    undefined,
-    headers,
-    allowedOrigin,
-    connection,
-    pairing,
-    body,
-  );
-  const replay = dispatch(
-    "POST",
-    "/api/pairing",
-    undefined,
-    undefined,
-    headers,
-    allowedOrigin,
-    connection,
-    pairing,
-    body,
-  );
-
-  expect(paired.statusCode).toBe(200);
-  expect(paired.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(paired.headers["cache-control"]).toBe("no-store");
-  expect(replay.statusCode).toBe(401);
-
-  // The minted token is this browser's own, and it authorizes hosted reads.
-  const { token } = JSON.parse(paired.body) as { token: string };
-  expect(connection.verifyBrowserToken(token)).not.toBeNull();
-  expect(
-    dispatch(
-      "GET",
-      "/api/connection",
-      undefined,
-      undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
-    ).statusCode,
-  ).toBe(200);
-});
-
-test("eqnx serve grants pairing preflight only to the configured origin", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const response = dispatch(
-    "OPTIONS",
-    "/api/pairing",
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "POST",
-      "access-control-request-headers": "content-type",
-    },
-    allowedOrigin,
-  );
-
-  expect(response.statusCode).toBe(204);
-  expect(response.headers["access-control-allow-methods"]).toBe(
-    "POST, OPTIONS",
-  );
-  expect(response.headers["access-control-allow-headers"]).toBe("content-type");
-});
-
-test("eqnx serve does not expose pairing to any other browser origin", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const connection = openConnectionCredentials({ HOME: dir });
-  const pairing = createPairingLinks(connection.issueBrowserToken);
-  const link = pairing.create();
-  const response = dispatch(
-    "POST",
-    "/api/pairing",
-    undefined,
-    undefined,
-    { origin: "https://attacker.example", "content-type": "application/json" },
-    allowedOrigin,
-    connection,
-    pairing,
-    JSON.stringify({ secret: link.secret }),
-  );
-
-  expect(response.statusCode).toBe(403);
-  expect(pairing.exchange(link.secret)).not.toBeNull();
-});
-
-test("eqnx serve rejects requests with a non-loopback Host header", () => {
-  const response = dispatch("GET", "/api/connection", undefined, undefined, {
-    host: "attacker.example",
-  });
-
-  expect(response.statusCode).toBe(421);
-  expect(response.body).toBe("Loopback Host required");
-});
-
-test("eqnx serve answers a hosted-origin API preflight", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const response = dispatch(
-    "OPTIONS",
-    "/api/tasks",
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "GET",
-      "access-control-request-headers": "Authorization",
-      "access-control-request-private-network": "true",
-    },
-    allowedOrigin,
-  );
-
-  expect(response.statusCode).toBe(204);
-  expect(response.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(response.headers["access-control-allow-methods"]).toContain("GET");
-  expect(response.headers["access-control-allow-headers"]).toBe(
-    "authorization",
-  );
-  expect(response.headers["access-control-allow-private-network"]).toBe("true");
-});
-
-test("eqnx serve rejects hosted preflights that request other headers", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const response = dispatch(
-    "OPTIONS",
-    "/api/tasks",
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "GET",
-      "access-control-request-headers": "authorization, x-untrusted",
-    },
-    allowedOrigin,
-  );
-
-  expect(response.statusCode).toBe(403);
-  expect(response.body).toBe("Cross-origin API access denied");
-});
-
-test("eqnx serve rejects hosted-origin mutations outside the action allowlist", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const outside = [
-    "/api/tasks/checkout/docs/checkbox",
-    "/api/sync",
-    "/api/auth/logout",
-  ];
-
-  for (const path of outside) {
+test("the board's own page can change things", () => {
+  for (const host of ["127.0.0.1:4317", "localhost:4317", "[::1]:4317"]) {
     const response = dispatch(
       "POST",
-      path,
+      `/api/tasks/${taskId}/archive`,
       undefined,
       undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
+      { origin: `http://${host}`, host },
     );
-
-    expect(response.statusCode).toBe(403);
-    expect(response.body).toBe("Cross-origin API access denied");
+    expect(response.statusCode).toBe(200);
   }
-});
-
-test("eqnx serve accepts authorized hosted task actions", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const response = dispatch(
-    "POST",
-    `/api/tasks/${taskId}/archive`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(response.statusCode).toBe(200);
-  expect(response.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(JSON.parse(response.body).archivedAt).not.toBeNull();
-});
-
-test("eqnx serve applies every enabled hosted task action to the store", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const act = (action: string) =>
-    dispatch(
-      "POST",
-      `/api/tasks/${taskId}/${action}`,
-      undefined,
-      undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
-    );
-
-  expect(JSON.parse(act("archive").body).archivedAt).not.toBeNull();
-  expect(JSON.parse(act("unarchive").body).archivedAt).toBeNull();
-  expect(JSON.parse(act("pin").body).pinnedAt).not.toBeNull();
-  expect(JSON.parse(act("unpin").body).pinnedAt).toBeNull();
-  // Declining the board's archive suggestion is the same kind of reversible,
-  // bodiless, task-local action — and it never archives.
-  const dismissed = act("dismiss-archive-suggestion");
-  expect(dismissed.statusCode).toBe(200);
-  expect(JSON.parse(dismissed.body).archivedAt).toBeNull();
-});
-
-test("eqnx serve guards hosted task actions by origin, credential, and method", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const hostile = dispatch(
-    "POST",
-    `/api/tasks/${taskId}/archive`,
-    undefined,
-    undefined,
-    {
-      origin: "https://trace-hosted.example.attacker.example",
-      authorization: `Bearer ${token}`,
-    },
-    allowedOrigin,
-    connection,
-  );
-  const unauthenticated = dispatch(
-    "POST",
-    `/api/tasks/${taskId}/archive`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin },
-    allowedOrigin,
-    connection,
-  );
-  const wrongMethod = dispatch(
-    "GET",
-    `/api/tasks/${taskId}/archive`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-  );
-  const readPathPreflight = dispatch(
-    "OPTIONS",
-    `/api/tasks/${taskId}/timeline`,
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization",
-    },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(hostile.statusCode).toBe(403);
-  expect(hostile.headers["access-control-allow-origin"]).toBeUndefined();
-  expect(unauthenticated.statusCode).toBe(401);
-  expect(wrongMethod.statusCode).toBe(403);
-  expect(readPathPreflight.statusCode).toBe(403);
-
-  const store = openTraceStore(databasePath);
-  try {
-    expect(store.listTaskSummaries()[0]?.archivedAt ?? null).toBeNull();
-  } finally {
-    store.close();
-  }
-});
-
-test("eqnx serve answers a hosted task-action preflight with POST only", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection } = pairedConnection();
-  const response = dispatch(
-    "OPTIONS",
-    `/api/tasks/${taskId}/pin`,
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization",
-    },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(response.statusCode).toBe(204);
-  expect(response.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(response.headers["access-control-allow-methods"]).toBe(
-    "POST, OPTIONS",
-  );
-  expect(response.headers["access-control-allow-headers"]).toBe(
-    "authorization",
-  );
-});
-
-test("eqnx serve serves task timeline reads to the authenticated hosted origin", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const response = dispatch(
-    "GET",
-    `/api/tasks/${taskId}/timeline`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(response.statusCode).toBe(200);
-  expect(response.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(JSON.parse(response.body).task.slug).toBe("checkout");
-});
-
-test("eqnx serve serves task doc reads to the authenticated hosted origin", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const docsDir = resolveTaskDocsDir(databasePath, "checkout");
-  mkdirSync(docsDir, { recursive: true });
-  writeFileSync(join(docsDir, "notes.md"), "# Notes\n\nSome content.");
-
-  const response = dispatch(
-    "GET",
-    `/api/tasks/checkout/docs?path=${encodeURIComponent("notes.md")}`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin, authorization: `Bearer ${token}` },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(response.statusCode).toBe(200);
-  expect(response.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(response.body).toContain("<h1>Notes</h1>");
-});
-
-test("eqnx serve guards task detail reads by origin and credential", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const hostile = dispatch(
-    "GET",
-    `/api/tasks/${taskId}/timeline`,
-    undefined,
-    undefined,
-    {
-      origin: "https://trace-hosted.example.attacker.example",
-      authorization: `Bearer ${token}`,
-    },
-    allowedOrigin,
-    connection,
-  );
-  const unauthenticated = dispatch(
-    "GET",
-    `/api/tasks/${taskId}/timeline`,
-    undefined,
-    undefined,
-    { origin: allowedOrigin },
-    allowedOrigin,
-    connection,
-  );
-  const preflight = dispatch(
-    "OPTIONS",
-    `/api/tasks/${taskId}/timeline`,
-    undefined,
-    undefined,
-    {
-      origin: allowedOrigin,
-      "access-control-request-method": "GET",
-      "access-control-request-headers": "authorization",
-    },
-    allowedOrigin,
-    connection,
-  );
-
-  expect(hostile.statusCode).toBe(403);
-  expect(hostile.headers["access-control-allow-origin"]).toBeUndefined();
-  expect(unauthenticated.statusCode).toBe(401);
-  expect(preflight.statusCode).toBe(204);
-  expect(preflight.headers["access-control-allow-origin"]).toBe(allowedOrigin);
-  expect(preflight.headers["access-control-allow-methods"]).toBe("GET, OPTIONS");
-});
-
-test("eqnx serve rejects reads outside the hosted spike allowlist", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const outside = [
-    `/api/tasks/${taskId}/export`,
-    `/api/tasks/${taskId}/docs/checkbox`,
-    "/api/sync/docs",
-  ];
-
-  for (const path of outside) {
-    const response = dispatch(
-      "GET",
-      path,
-      undefined,
-      undefined,
-      { origin: allowedOrigin },
-      allowedOrigin,
-    );
-
-    expect(response.statusCode).toBe(403);
-    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
-  }
-});
-
-test("what the hosted handshake advertises is exactly what the bridge allows", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const hosted = (method: string, path: string) =>
-    dispatch(
-      method,
-      path,
-      undefined,
-      undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
-    );
-
-  // One representative request per capability the handshake can name.
-  const probes: Record<string, () => CapturedResponse> = {
-    taskDetails: () => hosted("GET", `/api/tasks/${taskId}/timeline`),
-    taskMutations: () => hosted("POST", `/api/tasks/${taskId}/pin`),
-    docEdits: () => hosted("POST", `/api/tasks/${taskId}/docs/checkbox`),
-    taskExports: () => hosted("GET", `/api/tasks/${taskId}/export`),
-    account: () => hosted("POST", "/api/local-auth/login"),
-    accountSignOut: () => hosted("POST", "/api/local-auth/logout"),
-    // The granted slice of `sync` is the status read; commanding a sync run
-    // stays local-only, which the restore-routes test pins separately.
-    sync: () => hosted("GET", "/api/sync/status"),
-  };
-
-  const advertised = new Set(
-    (
-      JSON.parse(hosted("GET", "/api/connection").body) as {
-        capabilities: string[];
-      }
-    ).capabilities,
-  );
-
-  for (const [capability, probe] of Object.entries(probes)) {
-    // A capability the runtime advertises but refuses is a broken affordance;
-    // one it grants without advertising is authority nobody reviewed.
-    expect([capability, probe().statusCode === 403]).toEqual([
-      capability,
-      !advertised.has(capability),
-    ]);
-  }
-
-  // The same-origin board still does every one of them; the narrowing is the
-  // hosted client's authority, not a missing feature.
-  expect(dispatch("GET", `/api/tasks/${taskId}/export`).statusCode).toBe(200);
-});
-
-test("eqnx serve keeps same-origin board mutations working", () => {
-  const response = dispatch(
-    "POST",
-    `/api/tasks/${taskId}/archive`,
-    undefined,
-    undefined,
-    { origin: "http://127.0.0.1:4317", host: "127.0.0.1:4317" },
-    "https://trace-hosted.example",
-  );
-
-  expect(response.statusCode).toBe(200);
 });
 
 test("eqnx serve responds to GET /api/tasks with live summaries", () => {
@@ -845,92 +280,44 @@ test("eqnx serve returns 404 for non-API paths when no assets directory is confi
   expect(response.statusCode).toBe(404);
 });
 
-// Binding a real socket is forbidden in the unit environment (EPERM), so port
-// fallback is exercised against a fake Server whose listen() reports the
-// default port as already taken.
-function fakeServerWithTakenPorts(takenPorts: Set<number>): Server {
-  const emitter = new EventEmitter() as unknown as Server & EventEmitter;
-  let boundPort: number | null = null;
-  Object.assign(emitter, {
-    listen(port: number, _host: string, onListening: () => void) {
-      process.nextTick(() => {
-        if (takenPorts.has(port)) {
-          const error = new Error(
-            `listen EADDRINUSE: address already in use :::${port}`,
-          ) as NodeJS.ErrnoException;
-          error.code = "EADDRINUSE";
-          emitter.emit("error", error);
-          return;
-        }
-        boundPort = port;
-        onListening();
-      });
-      return emitter;
+// Binding a real socket is forbidden in the unit environment (EPERM), so the
+// server is a stand-in that records what it was asked to listen on.
+function fakeServer(): Server & { listeningOn: { port: number; host: string }[] } {
+  const listeningOn: { port: number; host: string }[] = [];
+  return Object.assign(new EventEmitter(), {
+    listeningOn,
+    listen(port: number, host: string, onListening: () => void) {
+      listeningOn.push({ port, host });
+      process.nextTick(onListening);
     },
-    address: () => (boundPort === null ? null : { port: boundPort }),
+    address: () => ({ port: 51234 }),
     close: (onClose?: (error?: Error) => void) => onClose?.(),
-  });
-  return emitter;
+  }) as unknown as Server & { listeningOn: { port: number; host: string }[] };
 }
 
-test("eqnx serve falls back to the next port when the default is taken", async () => {
-  const server = fakeServerWithTakenPorts(new Set([DEFAULT_SERVE_PORT]));
+test("the local board takes any free port, on this machine only", async () => {
+  const server = fakeServer();
 
   const running = await startTraceServe({}, { server, triggerSync: () => {} });
 
-  expect(running.port).toBe(DEFAULT_SERVE_PORT + 1);
-  expect(running.url).toBe(`http://127.0.0.1:${DEFAULT_SERVE_PORT + 1}/`);
+  expect(server.listeningOn).toEqual([{ port: 0, host: "127.0.0.1" }]);
+  expect(running.url).toBe("http://127.0.0.1:51234/");
   await running.close();
 });
 
-test("the managed connection reports a taken port rather than moving to another", async () => {
-  const server = fakeServerWithTakenPorts(new Set([DEFAULT_SERVE_PORT]));
+test("a board that cannot listen fails instead of waiting", async () => {
+  const server = fakeServer();
+  Object.assign(server, {
+    listen: () => process.nextTick(() => server.emit("error", new Error("EPERM"))),
+  });
 
   await expect(
-    startTraceServe(
-      {},
-      { server, triggerSync: () => {}, allowPortFallback: false },
-    ),
-  ).rejects.toThrow("EADDRINUSE");
-});
-
-test("a serve that does not own periodic sync schedules none", async () => {
-  vi.useFakeTimers();
-  try {
-    const server = fakeServerWithTakenPorts(new Set());
-    const triggerSync = vi.fn();
-
-    const running = await startTraceServe(
-      {},
-      { server, triggerSync, periodicSync: false },
-    );
-    expect(triggerSync).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(PERIODIC_SYNC_INTERVAL_MS * 3);
-    expect(triggerSync).toHaveBeenCalledTimes(1);
-
-    await running.close();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("eqnx serve returns a hosted pairing URL with no query secret", async () => {
-  const server = fakeServerWithTakenPorts(new Set());
-  const running = await startTraceServe(
-    { HOME: dir, TRACE_WEB_ORIGIN: "https://trace-hosted.example" },
-    { server, triggerSync: () => {} },
-  );
-
-  expect(running.pairingUrl).toMatch(
-    /^https:\/\/trace-hosted\.example\/#trace-pair=[A-Za-z0-9_-]{43}$/,
-  );
-  expect(new URL(running.pairingUrl as string).search).toBe("");
-  await running.close();
+    startTraceServe({}, { server, triggerSync: () => {} }),
+  ).rejects.toThrow("EPERM");
 });
 
 test("eqnx serve refuses to bind beyond the loopback interface", async () => {
-  const server = fakeServerWithTakenPorts(new Set());
+  const server = fakeServer();
 
   await expect(
     startTraceServe({}, { host: "0.0.0.0", server, triggerSync: () => {} }),
@@ -938,7 +325,7 @@ test("eqnx serve refuses to bind beyond the loopback interface", async () => {
 });
 
 test("eqnx serve fires a background sync on start", async () => {
-  const server = fakeServerWithTakenPorts(new Set());
+  const server = fakeServer();
   const triggerSync = vi.fn();
 
   const running = await startTraceServe({}, { server, triggerSync });
@@ -1025,7 +412,7 @@ test("createSyncHooks syncs on a completed login immediately, without throttling
 test("eqnx serve syncs periodically while running, and stops on close", async () => {
   vi.useFakeTimers();
   try {
-    const server = fakeServerWithTakenPorts(new Set());
+    const server = fakeServer();
     const triggerSync = vi.fn();
 
     const running = await startTraceServe({}, { server, triggerSync });
@@ -1157,238 +544,6 @@ test("the board's sync status reports the machine's AutoSync mode as it changes"
   updateConfigFile(databasePath, { autoSync: false });
   expect(readAutoSync()).toBe(false);
 });
-
-test("management routes require the local admin credential, not a browser one", () => {
-  const { connection, token } = pairedConnection();
-  const list = (headers: Record<string, string>) =>
-    dispatch(
-      "GET",
-      "/api/management/browsers",
-      undefined,
-      undefined,
-      headers,
-      "https://trace-hosted.example",
-      connection,
-    );
-
-  expect(list({}).statusCode).toBe(401);
-  expect(list({ authorization: `Bearer ${token}` }).statusCode).toBe(401);
-
-  const listed = list({
-    authorization: `Bearer ${connection.managementToken}`,
-  });
-  expect(listed.statusCode).toBe(200);
-  expect(JSON.parse(listed.body)).toEqual({
-    browsers: connection.listBrowsers(),
-  });
-  expect(listed.body).not.toContain("digest");
-});
-
-test("management routes refuse every browser-originated request", () => {
-  const { connection } = pairedConnection();
-  const asBrowser = (origin: string) =>
-    dispatch(
-      "GET",
-      "/api/management/browsers",
-      undefined,
-      undefined,
-      {
-        origin,
-        authorization: `Bearer ${connection.managementToken}`,
-      },
-      "https://trace-hosted.example",
-      connection,
-    );
-
-  // Even the hosted origin holding the management credential is a browser, and
-  // no browser administers this installation.
-  expect(asBrowser("https://trace-hosted.example").statusCode).toBe(403);
-  expect(asBrowser("http://127.0.0.1:4317").statusCode).toBe(403);
-});
-
-test("the running service issues a pairing link without restarting", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const connection = openConnectionCredentials({ HOME: dir });
-  const pairing = createPairingLinks(connection.issueBrowserToken);
-
-  const issued = dispatch(
-    "POST",
-    "/api/management/pairings",
-    undefined,
-    undefined,
-    { authorization: `Bearer ${connection.managementToken}` },
-    allowedOrigin,
-    connection,
-    pairing,
-    "",
-  );
-
-  expect(issued.statusCode).toBe(200);
-  expect(issued.headers["cache-control"]).toBe("no-store");
-  const link = JSON.parse(issued.body) as { url: string; expiresAt: number };
-  expect(link.url).toMatch(
-    /^https:\/\/trace-hosted\.example\/#trace-pair=[A-Za-z0-9_-]{43}$/,
-  );
-  expect(link.expiresAt).toBeGreaterThan(Date.now());
-
-  const secret = new URL(link.url).hash.replace("#trace-pair=", "");
-  expect(pairing.exchange(secret)).not.toBeNull();
-});
-
-test("management revocation and reset take effect immediately", () => {
-  const { connection, token } = pairedConnection();
-  const second = connection.issueBrowserToken("Second");
-  const manage = (method: string, path: string) =>
-    dispatch(
-      method,
-      path,
-      undefined,
-      undefined,
-      { authorization: `Bearer ${connection.managementToken}` },
-      "https://trace-hosted.example",
-      connection,
-      undefined,
-      "",
-    );
-
-  const revoked = manage("POST", `/api/management/browsers/${second.id}/revoke`);
-  expect(revoked.statusCode).toBe(200);
-  expect(connection.verifyBrowserToken(second.token)).toBeNull();
-  expect(connection.verifyBrowserToken(token)).not.toBeNull();
-  expect(
-    manage("POST", "/api/management/browsers/never-paired/revoke").statusCode,
-  ).toBe(404);
-
-  const reset = manage("POST", "/api/management/reset");
-  expect(reset.statusCode).toBe(200);
-  expect(connection.listBrowsers()).toEqual([]);
-  expect(connection.verifyBrowserToken(token)).toBeNull();
-  // Reset revokes browsers; local management authority survives it.
-  expect(manage("GET", "/api/management/browsers").statusCode).toBe(200);
-});
-
-test("the hosted board may drive the restore routes it needs and nothing more", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const { connection, token } = pairedConnection();
-  const hosted = (method: string, path: string, body?: string) =>
-    dispatch(
-      method,
-      path,
-      undefined,
-      undefined,
-      { origin: allowedOrigin, authorization: `Bearer ${token}` },
-      allowedOrigin,
-      connection,
-      undefined,
-      body,
-    );
-
-  const granted = [
-    ["POST", "/api/local-auth/logout"],
-    ["GET", "/api/sync/status"],
-    ["GET", "/api/local-auth/login/current"],
-    ["GET", "/api/local-auth/login/an-attempt"],
-    ["POST", "/api/local-auth/login"],
-    ["POST", "/api/local-auth/login/an-attempt/cancel"],
-  ] as const;
-  for (const [method, path] of granted) {
-    expect([path, hosted(method, path).statusCode]).not.toEqual([path, 403]);
-  }
-
-  // Explicit sync pushes stay local-only, and no route handles a key.
-  const refused = [
-    ["POST", "/api/local-auth/login/an-attempt/existing-key"],
-    ["GET", "/api/local-auth/transfers"],
-    ["POST", "/api/sync"],
-  ] as const;
-  for (const [method, path] of refused) {
-    expect([path, hosted(method, path).statusCode]).toEqual([path, 403]);
-  }
-});
-
-test("a hosted restore POST may preflight a JSON body, and nothing else may", () => {
-  const allowedOrigin = "https://trace-hosted.example";
-  const preflight = (path: string, method: string, headers: string) =>
-    dispatch(
-      "OPTIONS",
-      path,
-      undefined,
-      undefined,
-      {
-        origin: allowedOrigin,
-        "access-control-request-method": method,
-        "access-control-request-headers": headers,
-      },
-      allowedOrigin,
-    );
-
-  const login = preflight(
-    "/api/local-auth/login",
-    "POST",
-    "authorization, content-type",
-  );
-  expect(login.statusCode).toBe(204);
-  expect(login.headers["access-control-allow-headers"]).toBe(
-    "authorization, content-type",
-  );
-  expect(login.headers["access-control-allow-methods"]).toBe("POST, OPTIONS");
-
-  // A bodyless action need not announce a content type, and is not forced to.
-  expect(
-    preflight("/api/local-auth/login/an-attempt/cancel", "POST", "authorization")
-      .statusCode,
-  ).toBe(204);
-
-  // Widening the account routes must not widen the task surface: a JSON body on
-  // a task action is still not something this bridge accepts.
-  expect(
-    preflight(`/api/tasks/${taskId}/pin`, "POST", "authorization, content-type")
-      .statusCode,
-  ).toBe(403);
-});
-
-test("hosted sign-out preflights POST but still requires a paired browser", () => {
-  const origin = "https://board.test";
-  const { connection } = pairedConnection();
-  const preflight = dispatch(
-    "OPTIONS",
-    "/api/local-auth/logout",
-    undefined,
-    undefined,
-    {
-      origin,
-      "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization",
-    },
-    origin,
-    connection,
-  );
-  expect(preflight.statusCode).toBe(204);
-  expect(preflight.headers["access-control-allow-origin"]).toBe(origin);
-  expect(
-    dispatch(
-      "POST",
-      "/api/local-auth/logout",
-      undefined,
-      undefined,
-      { origin },
-      origin,
-      connection,
-    ).statusCode,
-  ).toBe(401);
-  expect(
-    dispatch(
-      "POST",
-      "/api/local-auth/logout",
-      undefined,
-      undefined,
-      { origin: "https://untrusted.test" },
-      origin,
-      connection,
-    ).statusCode,
-  ).toBe(403);
-});
-
 
 test("a stale signed-in status cannot sign in a machine without credentials", () => {
   writeSyncStatusFile(databasePath, { loggedIn: true, identity: "Previous account" });

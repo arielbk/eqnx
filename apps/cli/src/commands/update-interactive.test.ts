@@ -53,9 +53,7 @@ function makeDeps(spawns: Spawns): UpdateDeps {
       spawns.reconciles.push(cliPath);
       return { status: 0, stderr: "" };
     },
-    // No login service is installed in these fixtures, so this is never
-    // reached; it is here to satisfy the dependency surface.
-    restartConnection: () => ({ kind: "ok", message: "" }),
+    removeLoginService: () => ({ kind: "absent" }),
   };
 }
 
@@ -89,7 +87,6 @@ function fakePrompt(answer: PromptResult<boolean> = { cancelled: false, value: t
 function asSetupPrompt(prompt: FakePrompt): SetupPrompt {
   return {
     ...prompt,
-    async serverUrl() { return { cancelled: false, value: "" } as const; },
     selectTargets() {
       throw new Error("update must never open the target picker");
     },

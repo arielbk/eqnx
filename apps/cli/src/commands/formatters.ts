@@ -74,18 +74,19 @@ export function formatTaskDocSummary(taskRef: string, doc: TaskDoc): string {
 
 export function formatActiveTask(
   activeTask: ActiveTask,
-  boardOrigin: string,
+  taskUrl: (slug: string) => string | undefined,
 ):
   | { kind: "none" }
   | {
       kind: "bound" | "re-enter";
-      task: { title: string; slug: string; url: string };
+      task: { title: string; slug: string; url?: string };
     } {
   if (activeTask.kind === "none") return { kind: "none" };
   const { title, slug } = activeTask.task;
+  const url = taskUrl(slug);
   return {
     kind: activeTask.kind,
-    task: { title, slug, url: `${boardOrigin}/task/${encodeURIComponent(slug)}` },
+    task: { title, slug, ...(url ? { url } : {}) },
   };
 }
 

@@ -20,7 +20,7 @@ import {
   updateSyncStatusFile,
   writeSyncIdentity,
   resolveAutoSyncEnabled,
-  resolveConfiguredServerUrl,
+  resolveServerUrl,
   resolveDatabasePath,
   synchronize,
   type SyncDocsPage,
@@ -33,7 +33,7 @@ import {
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
-import { NO_SERVER_CONFIGURED_MESSAGE, readAuthToken } from "./auth.ts";
+import { readAuthToken } from "./auth.ts";
 import {
   isSynced,
   localSyncFingerprint,
@@ -90,7 +90,7 @@ export function requestAutomaticSync(
   // Best-effort throughout: nothing here may affect the foreground path.
   try {
     if (!resolveAutoSyncEnabled(env)) return;
-    if (!resolveConfiguredServerUrl(env) || !readAuthToken(env)) return;
+    if (!readAuthToken(env)) return;
     const executable = dependencies.executable ?? process.argv[1];
     if (!executable) return;
 
@@ -144,12 +144,7 @@ export async function runSyncCommand(
   if (automatic && !resolveAutoSyncEnabled(env)) return SILENT;
   const requestedAt = Date.now();
 
-  const serverUrl = resolveConfiguredServerUrl(env);
-  if (!serverUrl) {
-    // Cloud sync is flagged off without a configured server — soft no-op so a
-    // stray `eqnx sync` (foreground or background) never invents a server.
-    return { ...SILENT, stdout: `${NO_SERVER_CONFIGURED_MESSAGE}\n` };
-  }
+  const serverUrl = resolveServerUrl(env);
   const token = readAuthToken(env)?.accessToken;
   if (!token) {
     return { ...SILENT, stdout: "Not logged in. Run eqnx login.\n" };
@@ -281,9 +276,9 @@ export async function pullQuietly(
 ): Promise<void> {
   try {
     if (!resolveAutoSyncEnabled(env)) return;
-    const serverUrl = resolveConfiguredServerUrl(env);
+    const serverUrl = resolveServerUrl(env);
     const token = readAuthToken(env)?.accessToken;
-    if (!serverUrl || !token) return;
+    if (!token) return;
     const databasePath = resolveDatabasePath(env);
     const state = readAutomaticSyncState(databasePath);
     if (

@@ -44,16 +44,12 @@ export type { TraceStoreOptions } from "./store.ts";
 export { handleTraceApiRequest, writeTraceApiResponse } from "./api-handler.ts";
 export type { TraceApiResponse, TraceApiResponseSink } from "./api-handler.ts";
 export {
-  HOSTED_CAPABILITIES,
-  LEGACY_HOSTED_CAPABILITIES,
-  SAME_ORIGIN_CAPABILITIES,
   DEFAULT_HOSTED_WEB_ORIGIN,
   TRACE_PROTOCOL_VERSION,
   traceConnection,
 } from "./connection.ts";
 export type {
   TraceCapability,
-  TraceClientScope,
   TraceConnection,
 } from "./connection.ts";
 export { handleLocalAuthRequest } from "./local-auth-api.ts";
@@ -84,7 +80,9 @@ export {
   resolveAutoSyncEnabled,
   resolveKeepConversations,
   resolveConfigPath,
+  DEFAULT_SERVER_URL,
   resolveConfiguredServerUrl,
+  resolveServerUrl,
   updateConfigFile,
   writeConfigFile,
 } from "./config.ts";

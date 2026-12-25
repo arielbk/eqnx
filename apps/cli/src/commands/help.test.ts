@@ -24,8 +24,6 @@ afterEach(() => {
 const ASYNC_COMMANDS = [
   "update",
   "board",
-  "pair",
-  "connection",
   "login",
   "logout",
   "whoami",
@@ -70,7 +68,6 @@ test.each([
   ["setup", "--remove", "--yes", "--help"],
   ["setup", "--tool", "claude", "--yes", "-h"],
   ["update", "--yes", "--help"],
-  ["connection", "install", "--help"],
   ["task", "create", "A title", "--help"],
 ])("a help flag after other arguments still only shows usage: %s %s %s", async (...argv) => {
   const result = await run(argv);

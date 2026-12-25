@@ -338,7 +338,7 @@ class NodeSqliteTaskStore implements TaskStore {
       .map((row) => taskFromRow(row as TaskRow));
   }
 
-  listTaskSummaries({ includeNextStep = true } = {}): TaskSummary[] {
+  listTaskSummaries(): TaskSummary[] {
     type TaskSummaryRow = TaskRow & { project_slug: string };
     const tasks = this.#sqlite
       .prepare(
@@ -416,7 +416,7 @@ class NodeSqliteTaskStore implements TaskStore {
       const hasDocs = (dAgg?.count ?? 0) > 0;
       const state = this.#activeState(task);
       const preview =
-        includeNextStep && state?.nextStep && markdownPreview(state.nextStep);
+        state?.nextStep && markdownPreview(state.nextStep);
 
       return {
         ...task,

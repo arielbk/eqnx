@@ -352,7 +352,7 @@ export type TaskStore = {
   ): ProjectMergeResult;
   getSession(id: string): Session | null;
   listTasks(): Task[];
-  listTaskSummaries(options?: { includeNextStep?: boolean }): TaskSummary[];
+  listTaskSummaries(): TaskSummary[];
   resolveActiveTask(sessionId: string, projectRoot: string): ActiveTask;
   updateTaskTitle(ref: string, title: string): Task;
   updateTaskDescription(ref: string, description: string): Task;

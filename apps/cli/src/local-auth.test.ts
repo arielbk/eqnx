@@ -90,7 +90,6 @@ function makeListener(hosted: HostedAuth): Listener {
   return createServeRequestListener(
     join(home, ".trace", "trace.sqlite"),
     undefined,
-    true,
     undefined,
     undefined,
     createLocalAuthService(env, {
@@ -429,19 +428,6 @@ test("the endpoints refuse what they cannot serve", async () => {
       )
     ).status,
   ).toBe(400);
-});
-
-test("a machine with no sync server cannot start a login", async () => {
-  env = { HOME: home };
-  const response = await request(
-    makeListener(hostedAuth()),
-    "POST",
-    "/api/local-auth/login",
-    JSON.stringify({ provider: "github" }),
-  );
-
-  expect(response.status).toBe(400);
-  expect(response.body).toContain("No sync server configured");
 });
 
 /** Sign this machine fully into an account, leaving it bound to it. */
