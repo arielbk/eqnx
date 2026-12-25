@@ -28,7 +28,9 @@ const failedRequests = extract(({ window }) => {
     .map((entry) => entry as PerformanceResourceTiming)
     .filter(
       (entry) =>
-        entry.name.startsWith(window.location.origin) &&
+        // A hosted board reads its tasks from another origin.
+        (entry.name.startsWith(window.location.origin) ||
+          entry.initiatorType === "fetch") &&
         entry.responseStatus >= 400,
     )
     .map((entry) => `${entry.responseStatus} ${entry.name}`);
@@ -120,11 +122,14 @@ const page = extract(({ document, window }) => {
 
   for (const row of document.querySelectorAll(".task-row")) {
     // A row being archived shows what is about to happen, not what is.
-    if (row.getAttribute("data-archive-phase") !== "idle") continue;
+    // Phone rows have no archive button, so no phase either.
+    if ((row.getAttribute("data-archive-phase") ?? "idle") !== "idle") continue;
     const link = row.querySelector("a[href^='/task/']");
     const slug = slugOf(link);
     if (!slug) continue;
-    const title = link?.querySelector("[title]")?.getAttribute("title");
+    const title = (
+      link?.matches("[title]") ? link : link?.querySelector("[title]")
+    )?.getAttribute("title");
     if (title) titles[slug] = title;
     const archived = row.classList.contains("task-row-archived");
     facts.push({ slug, about: "archived", value: archived });
@@ -157,7 +162,8 @@ const page = extract(({ document, window }) => {
   // The list's heading has no title. It outlasts the URL change by a frame.
   const heading = document.querySelector("main h1[title]")?.textContent ?? null;
   const project = document.querySelector(
-    "main h1[title] ~ div a[href*='?project=']",
+    // Beside the heading, or in a phone's header.
+    "main h1[title] ~ div a[href*='?project='], main nav a[href*='?project=']",
   );
   if (slug && project) {
     const value = project.getAttribute("href")!.startsWith("/archived");
@@ -228,17 +234,18 @@ export const archiveAndPinAgree = always(() => {
 const dialogs = extract(
   ({ document }) =>
     document.querySelectorAll(
-      "[role=dialog]:not(.is-closing), [role=alertdialog]:not(.is-closing)",
+      ":is([role=dialog], [role=alertdialog]):not(.is-closing, [data-state=closed])",
     ).length,
 );
 /**
- * A closing menu still takes Escape for the tenth of a second it fades. Only
+ * A closing menu still takes Escape for the tenth of a second it fades, and a
+ * phone's sheet for the half second it takes to slide away. Only
  * exploration is quick enough to notice, so it waits for that.
  */
 const closing = extract(
   ({ document }) =>
     document.querySelector(
-      "[role=dialog].is-closing, [role=alertdialog].is-closing",
+      ":is([role=dialog], [role=alertdialog]):is(.is-closing, [data-state=closed])",
     ) !== null,
 );
 const pressedEscape = extract(
