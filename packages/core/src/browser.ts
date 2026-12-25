@@ -46,26 +46,11 @@ export type {
 } from "./types.ts";
 export type { SyncDocAuthor } from "./sync.ts";
 export type { SyncStatus, SyncStatusResponse } from "./sync-status.ts";
-export type { TraceCapability, TraceConnection } from "./connection.ts";
-export {
-  HOSTED_CAPABILITIES,
-  LEGACY_HOSTED_CAPABILITIES,
-  DEFAULT_HOSTED_WEB_ORIGIN,
-  TRACE_PROTOCOL_VERSION,
-} from "./connection.ts";
-export type { LoginProvider } from "./local-auth-api.ts";
 export type {
-  KeyTransferInspection,
-  KeyTransferRequestState,
-  KeyTransferRequestView,
   LoginAttemptState,
   LoginAttemptView,
-  PendingKeyTransfer,
-} from "./legacy-key-setup.ts";
-export {
-  REPLACEMENT_KEY_CONFIRMATION,
-  REPLACEMENT_KEY_WARNING,
-} from "./legacy-key-setup.ts";
+  LoginProvider,
+} from "./local-auth-api.ts";
 export { resumeCommand } from "./resume-command.ts";
 export {
   composerIdFromLocator,

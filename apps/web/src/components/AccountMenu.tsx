@@ -1,42 +1,26 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  REPLACEMENT_KEY_CONFIRMATION,
-  REPLACEMENT_KEY_WARNING,
-  type KeyTransferInspection,
-  type KeyTransferRequestView,
   type LoginAttemptView,
   type LoginProvider,
-  type PendingKeyTransfer,
   type SyncStatusResponse,
 } from "@trace/core/browser";
 import { CircleUser, Loader2, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatRelativeTime } from "../format.ts";
 import {
-  acknowledgeGeneratedKey,
-  approveKeyTransfer,
-  cancelKeyTransfer,
   cancelLogin,
-  denyKeyTransfer,
-  generateReplacementKey,
-  openKeyTransfer,
   postLogout,
-  requestKeyTransfer,
   startLogin,
-  submitExistingKey,
   traceQueryKey,
   useCurrentLogin,
-  useKeyTransfers,
   isForgottenLogin,
   useLoginAttempt,
   useSyncStatus,
 } from "../lib/api.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
-import { SuccessCheckIcon } from "./icons.tsx";
 import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
-import { Fold } from "./ui/Fold.tsx";
 import { StepFade, StepFadeGroup } from "./ui/StepFade.tsx";
 
 /**
@@ -152,10 +136,7 @@ const QUIET_ACTION =
  *
  * A login is a machine-local device authorization the serving process performs
  * — the board only starts it, sends the user to the hosted approval page in a
- * new tab, and watches it. The one secret that reaches the browser is a freshly
- * generated document encryption key, held in component state (through the query
- * cache) for exactly as long as it takes the user to save it. It is never
- * written to storage, a URL, or a log.
+ * new tab, and watches it.
  *
  * While an attempt is in flight the sync blocks step aside: "Sign in to sync
  * this machine's tasks" is not worth saying to someone already halfway through
@@ -174,10 +155,8 @@ function AccountBody({ account }: { account: AccountDescription }) {
   const { data: watched, error: watchError } = useLoginAttempt(attemptId);
   // A machine that no longer knows this attempt has forgotten it — `eqnx
   // serve` restarted, and attempts live in that process's memory. The login is
-  // over whatever the last poll said, and a key prompt nothing is listening to
-  // is worse than saying so.
+  // over whatever the last poll said.
   const attempt = interrupted(watched, watchError) ?? watched;
-  const unlocked = useUnlockBeat();
 
   /** Take up an attempt, wherever it came from, and watch it from here. */
   const watchAttempt = useCallback(
@@ -224,42 +203,8 @@ function AccountBody({ account }: { account: AccountDescription }) {
       settled,
     );
   };
-  const acknowledge = useMutation({
-    mutationFn: (attemptId: string) =>
-      acknowledgeGeneratedKey(attemptId, source),
-    onSuccess: recordAttempt,
-  });
-  const submitKey = useMutation({
-    mutationFn: ({ attemptId, key }: { attemptId: string; key: string }) =>
-      submitExistingKey(attemptId, key, source),
-    onSuccess: (settled) => {
-      recordAttempt(settled);
-      // Only this path unlocks anything: a key the service accepted is a key
-      // that decrypted the account's documents. A refusal comes back on the
-      // same attempt still waiting for a key, and says so where it was typed.
-      if (settled.state === "complete") unlocked.flash();
-    },
-  });
-  const replaceKey = useMutation({
-    mutationFn: ({
-      attemptId,
-      confirmation,
-    }: {
-      attemptId: string;
-      confirmation: string;
-    }) => generateReplacementKey(attemptId, confirmation, source),
-    onSuccess: recordAttempt,
-  });
   const cancel = useMutation({
     mutationFn: (attemptId: string) => cancelLogin(attemptId, source),
-    onSuccess: recordAttempt,
-  });
-  const askAnotherMachine = useMutation({
-    mutationFn: (attemptId: string) => requestKeyTransfer(attemptId, source),
-    onSuccess: recordAttempt,
-  });
-  const stopAsking = useMutation({
-    mutationFn: (attemptId: string) => cancelKeyTransfer(attemptId, source),
     onSuccess: recordAttempt,
   });
   const signOut = useMutation({
@@ -285,21 +230,7 @@ function AccountBody({ account }: { account: AccountDescription }) {
     return (
       <LoginProgress
         attempt={attempt}
-        keyPending={submitKey.isPending || replaceKey.isPending}
-        onAcknowledge={() => acknowledge.mutate(attempt.attemptId)}
-        onSubmitKey={(key) =>
-          submitKey.mutate({ attemptId: attempt.attemptId, key })
-        }
-        onReplaceKey={(confirmation) =>
-          replaceKey.mutate({ attemptId: attempt.attemptId, confirmation })
-        }
         onCancel={() => cancel.mutate(attempt.attemptId)}
-        // A runtime that predates key transfer answers these routes with a
-        // refusal, so the affordance is not offered against one.
-        transferSupported={source.capabilities.keyTransfer}
-        transferPending={askAnotherMachine.isPending}
-        onRequestTransfer={() => askAnotherMachine.mutate(attempt.attemptId)}
-        onCancelTransfer={() => stopAsking.mutate(attempt.attemptId)}
         onDismiss={forgetAttempt}
         onRetry={() => {
           forgetAttempt();
@@ -311,28 +242,13 @@ function AccountBody({ account }: { account: AccountDescription }) {
 
   return (
     <StepFade name="account">
-      {/* The unlock beat. It sits above the sync block rather than in place of
-          it: the machine is already signed in by the time this renders, and
-          hiding the state it just reached would turn a confirmation into
-          another wait. */}
-      <Fold open={unlocked.showing} data-testid="unlock-confirmation">
-        <div className={cn(SECTION, "flex items-center gap-2 text-accent")}>
-          <SuccessCheckIcon shown />
-          <span className="min-w-0 font-semibold">Documents unlocked</span>
-        </div>
-      </Fold>
-
-      {/* Above the sync block: someone is standing at another machine waiting
-          for an answer, which outranks how this one's own sync is doing. */}
-      <StepFadeGroup>
-        <ApprovalRequests
-          enabled={account.state !== "logged-out" && source.capabilities.keyTransfer}
-        />
-      </StepFadeGroup>
-
       {/* Sync block: the state's own dot leads the line, so the popover
           reads the same way the trigger badge does. */}
-      <div role="status" aria-live="polite" className={cn(SECTION, "flex flex-col gap-1")}>
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn(SECTION, "flex flex-col gap-1")}
+      >
         <span className="flex items-start gap-2">
           <StateDot state={account.state} />
           <span className="min-w-0 text-text-muted">{account.headline}</span>
@@ -359,10 +275,9 @@ function AccountBody({ account }: { account: AccountDescription }) {
         </dl>
       ) : null}
 
-      {/* Never offered before the outstanding-login answer is in: a machine
-          stopped at the key prompt is signed out as far as sync status knows,
-          and inviting a second device approval in that half-second is how the
-          user ends up with two attempts and no key. */}
+      {/* Never offered before the outstanding-login answer is in: inviting a
+          second approval in that half-second is how the user ends up with two
+          attempts. */}
       {account.canSignIn && !findingOutstanding ? (
         <div className={cn(SECTION, "flex flex-col gap-1.5")}>
           {/* GitHub leads on the accent control and the rest follow on the
@@ -424,47 +339,6 @@ function AccountBody({ account }: { account: AccountDescription }) {
 }
 
 /**
- * How long the unlock confirmation stays up. The same beat the archive button
- * flashes, for the same reason: long enough to register, short enough that it
- * never reads as a state the user is waiting out.
- */
-const UNLOCK_BEAT_MS = 1100;
-
-/**
- * A one-shot confirmation that the documents unlocked, which clears itself.
- *
- * It is deliberately not derived from the attempt's state. A completed attempt
- * is dropped the moment it completes — that is what lets the popover settle
- * into the signed-in state — so there is nothing left to render from, and the
- * beat has to be its own short-lived fact.
- *
- * Reduced motion is handled where the rest of the board handles it: the check's
- * `.t-success-check` animation is silenced by the stylesheet, leaving the
- * confirmation legible and still.
- */
-function useUnlockBeat(): { showing: boolean; flash: () => void } {
-  const [showing, setShowing] = useState(false);
-  const timer = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    };
-  }, []);
-
-  const flash = useCallback(() => {
-    setShowing(true);
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      setShowing(false);
-    }, UNLOCK_BEAT_MS);
-  }, []);
-
-  return { showing, flash };
-}
-
-/**
  * The providers a board sign-in may go through. Both take the identical
  * machine-local device workflow — the provider is only a hint the serving
  * process forwards to the hosted approval page, which carries it through social
@@ -479,28 +353,12 @@ const SIGN_IN_PROVIDERS: { provider: LoginProvider; label: string }[] = [
 /** The stages of a login in flight, rendered inside the account popover. */
 function LoginProgress({
   attempt,
-  keyPending,
-  onAcknowledge,
-  onSubmitKey,
-  onReplaceKey,
   onCancel,
-  transferSupported,
-  transferPending,
-  onRequestTransfer,
-  onCancelTransfer,
   onDismiss,
   onRetry,
 }: {
   attempt: LoginAttemptView;
-  keyPending: boolean;
-  onAcknowledge: () => void;
-  onSubmitKey: (key: string) => void;
-  onReplaceKey: (confirmation: string) => void;
   onCancel: () => void;
-  transferSupported: boolean;
-  transferPending: boolean;
-  onRequestTransfer: () => void;
-  onCancelTransfer: () => void;
   onDismiss: () => void;
   onRetry: () => void;
 }) {
@@ -544,43 +402,6 @@ function LoginProgress({
         </>
       ) : null}
 
-      {attempt.state === "showing-generated-key" ? (
-        <>
-          <p className="m-0 text-text-muted">
-            Save this document encryption key somewhere safe. It is shown only
-            once, and EQNX cannot recover it for you.
-          </p>
-          <code
-            className="block rounded-sm bg-chip-bg px-2 py-1.5 font-mono text-meta break-all text-text"
-            data-testid="generated-key"
-          >
-            {attempt.generatedKey}
-          </code>
-          <button
-            type="button"
-            className={PRIMARY_ACTION}
-            onClick={onAcknowledge}
-          >
-            I have saved it
-          </button>
-        </>
-      ) : null}
-
-      {attempt.state === "waiting-for-existing-key" ? (
-        <ExistingKeyStep
-          error={attempt.error}
-          pending={keyPending}
-          transfer={attempt.transfer}
-          transferSupported={transferSupported}
-          transferPending={transferPending}
-          onRequestTransfer={onRequestTransfer}
-          onCancelTransfer={onCancelTransfer}
-          onSubmitKey={onSubmitKey}
-          onReplaceKey={onReplaceKey}
-          onCancel={onCancel}
-        />
-      ) : null}
-
       {SETTLED_LOGIN_STATES.includes(attempt.state) ? (
         <>
           <span className="flex items-start gap-2">
@@ -608,422 +429,6 @@ function LoginProgress({
   );
 }
 
-/**
- * The other end of the same journey, on a machine that is already signed in:
- * this account's machines asking to be let in.
- *
- * The name a request gives itself is a label, not evidence — the code is the
- * evidence, and it exists only once both machines have committed to their keys.
- * So the request is opened first and approved second, and the approval control
- * says what the user is asserting rather than merely "Approve".
- *
- * Nothing here is destructive to this machine; what it risks is the account's
- * documents on someone else's. That is why the loud control is the one that
- * refuses, and the accent control appears only beside a code to check.
- */
-function ApprovalRequests({ enabled }: { enabled: boolean }) {
-  const source = useTraceDataSource();
-  const queryClient = useQueryClient();
-  const { data: pending, error: listError } = useKeyTransfers(enabled);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [inspection, setInspection] = useState<KeyTransferInspection | null>(
-    null,
-  );
-
-  const forget = () => {
-    setInspection(null);
-    setActionError(null);
-    void queryClient.invalidateQueries({ queryKey: traceQueryKey(source, "key-transfers") });
-  };
-  const reportError = (error: Error) => {
-    setInspection(null);
-    setActionError(error.message);
-    void queryClient.invalidateQueries({ queryKey: traceQueryKey(source, "key-transfers") });
-  };
-  const open = useMutation({
-    mutationFn: (requestId: string) => openKeyTransfer(requestId, source),
-    onMutate: () => setActionError(null),
-    onSuccess: (next) => {
-      setInspection(next);
-      if (next.state === "gone") setActionError("That request is no longer available. Ask the other machine to start a new one.");
-    },
-    onError: reportError,
-  });
-  const approve = useMutation({
-    mutationFn: (requestId: string) => approveKeyTransfer(requestId, source),
-    onSuccess: forget,
-    onMutate: () => setActionError(null),
-    onError: reportError,
-  });
-  const deny = useMutation({
-    mutationFn: (requestId: string) => denyKeyTransfer(requestId, source),
-    onSuccess: forget,
-    onMutate: () => setActionError(null),
-    onError: reportError,
-  });
-
-  // The other machine reveals its key a moment after this one offers, so an
-  // opened request that has nothing to compare yet asks again — once a second,
-  // and only while it is on screen.
-  const openMutate = open.mutate;
-  useEffect(() => {
-    if (inspection?.state !== "waiting-for-reveal") return;
-    const timer = setTimeout(() => {
-      openMutate(inspection.requestId);
-    }, 1000);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [inspection?.state, inspection?.requestId, openMutate, inspection]);
-
-  if (!enabled) return null;
-  if (inspection && inspection.state !== "gone") {
-    return (
-      <StepFade
-        // One step throughout: the code arriving must not remount its buttons.
-        name="inspection"
-        className={cn(SECTION, "flex flex-col gap-2")}
-        data-testid="approval-request"
-        data-approval-state={inspection.state}
-      >
-        <span className="min-w-0 text-text-muted">
-          <span className="font-semibold text-text">
-            {inspection.machineName}
-          </span>{" "}
-          is asking for this account&rsquo;s documents.
-        </span>
-        {inspection.state === "comparing" ? (
-          <>
-            <p className="m-0 text-meta text-text-muted">
-              Approve only if this code is showing on that machine right now.
-            </p>
-            <code
-              className="block rounded-sm bg-chip-bg px-2 py-1.5 text-center font-mono text-text tracking-widest"
-              data-testid="approval-code"
-            >
-              {inspection.verificationCode}
-            </code>
-            <button
-              type="button"
-              className={PRIMARY_ACTION}
-              disabled={approve.isPending}
-              onClick={() => approve.mutate(inspection.requestId)}
-            >
-              The codes match — approve
-            </button>
-          </>
-        ) : (
-          <span className="flex items-start gap-2">
-            <Loader2
-              size={10}
-              className="t-sync-spinner mt-1 shrink-0 animate-spin text-text-muted"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 text-meta text-text-muted">
-              Waiting for that machine to show its code&hellip;
-            </span>
-          </span>
-        )}
-        <span className="flex items-center gap-2">
-          <button
-            type="button"
-            className={QUIET_ACTION}
-            disabled={deny.isPending}
-            onClick={() => deny.mutate(inspection.requestId)}
-          >
-            Deny
-          </button>
-          <span className="text-meta text-text-muted" aria-hidden="true">
-            ·
-          </span>
-          <button type="button" className={QUIET_ACTION} onClick={forget}>
-            Not now
-          </button>
-        </span>
-      </StepFade>
-    );
-  }
-
-  const waiting: PendingKeyTransfer[] = pending ?? [];
-  const error = actionError ?? listError?.message;
-  if (waiting.length === 0 && !error) return null;
-
-  return (
-    <StepFade name="requests" className={cn(SECTION, "flex flex-col gap-2")}>
-      {error ? <p role="alert" className="m-0 text-meta text-danger">{error}</p> : null}
-      {waiting.map((request) => (
-        <div key={request.requestId} className="flex flex-col gap-1.5">
-          <span className="min-w-0 text-text-muted">
-            <span className="font-semibold text-text">
-              {request.machineName}
-            </span>{" "}
-            is asking to be unlocked.
-          </span>
-          <span className="font-mono text-meta text-text-muted">
-            {request.locator}
-          </span>
-          <button
-            type="button"
-            className={SECONDARY_ACTION}
-            disabled={open.isPending}
-            onClick={() => open.mutate(request.requestId)}
-          >
-            Review request
-          </button>
-        </div>
-      ))}
-    </StepFade>
-  );
-}
-
-/**
- * The key step of a login into an account that already holds synced documents.
- *
- * The board never judges the key: it hands what the user typed to the serving
- * process, which proves it against the account's own wrapped keys. A refusal
- * comes back on the attempt and leaves the user right here, on the prompt, with
- * their next try one field away.
- *
- * Replacing the key instead is deliberately the harder path — the same warning
- * and the same typed phrase `eqnx login` demands — because a fresh key makes
- * every already-synced document unreadable, permanently. It stays a quiet text
- * action until it is chosen, so the loud control in this block is always the
- * one that keeps those documents readable.
- */
-function ExistingKeyStep({
-  error,
-  pending,
-  transfer,
-  transferSupported,
-  transferPending,
-  onRequestTransfer,
-  onCancelTransfer,
-  onSubmitKey,
-  onReplaceKey,
-  onCancel,
-}: {
-  error?: string;
-  pending: boolean;
-  transfer?: KeyTransferRequestView;
-  transferSupported: boolean;
-  transferPending: boolean;
-  onRequestTransfer: () => void;
-  onCancelTransfer: () => void;
-  onSubmitKey: (key: string) => void;
-  onReplaceKey: (confirmation: string) => void;
-  onCancel: () => void;
-}) {
-  const keyFieldId = useId();
-  const confirmFieldId = useId();
-  const [key, setKey] = useState("");
-  const [replacing, setReplacing] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
-
-  const live =
-    transfer &&
-    (transfer.state === "waiting-for-approval" || transfer.state === "comparing");
-
-  return (
-    <>
-      <p className="m-0 text-text-muted">
-        This account already has synced documents. Unlock this machine from one
-        that already has them, or enter the document encryption key you saved
-        when you first signed in.
-      </p>
-
-      {transferSupported && !live ? (
-        <>
-          <button
-            type="button"
-            className={SECONDARY_ACTION}
-            disabled={transferPending}
-            onClick={onRequestTransfer}
-          >
-            Approve from another machine
-          </button>
-          {/* A request that ended says so here rather than replacing the step:
-              the key field below is still a way through. */}
-          {transfer?.error ? (
-            <p
-              className="m-0 text-meta text-warning wrap-anywhere"
-              data-testid="transfer-outcome"
-            >
-              {transfer.error}
-            </p>
-          ) : null}
-        </>
-      ) : null}
-
-      {live ? <TransferRequest transfer={transfer} onCancel={onCancelTransfer} /> : null}
-      <form
-        className="flex flex-col gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmitKey(key.trim());
-        }}
-      >
-        <label className="text-meta text-text-muted" htmlFor={keyFieldId}>
-          Document encryption key
-        </label>
-        <input
-          id={keyFieldId}
-          className={FIELD_CLASS}
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {/* The refusal sits with the field it refused, above the button that
-            sends the next attempt. */}
-        {error ? (
-          <p
-            className="m-0 text-meta text-warning wrap-anywhere"
-            data-testid="existing-key-error"
-          >
-            {error}
-          </p>
-        ) : null}
-        <button
-          type="submit"
-          className={PRIMARY_ACTION}
-          disabled={pending || key.trim() === ""}
-        >
-          Continue
-        </button>
-      </form>
-
-      {replacing ? (
-        <form
-          className="t-step-fade flex flex-col gap-1.5 border-t border-border-subtle pt-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onReplaceKey(confirmation.trim());
-          }}
-        >
-          <span className="flex items-start gap-2">
-            <TriangleAlert
-              size={10}
-              className="mt-1 shrink-0 text-warning"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 text-meta text-warning">
-              {REPLACEMENT_KEY_WARNING}
-            </span>
-          </span>
-          <label className="text-meta text-text-muted" htmlFor={confirmFieldId}>
-            Type {REPLACEMENT_KEY_CONFIRMATION} to confirm
-          </label>
-          <input
-            id={confirmFieldId}
-            className={FIELD_CLASS}
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          {/* Never the accent control: generating a replacement is the path
-              that loses documents, so it does not get the inviting one. */}
-          <button
-            type="submit"
-            className={SECONDARY_ACTION}
-            disabled={
-              pending || confirmation.trim() !== REPLACEMENT_KEY_CONFIRMATION
-            }
-          >
-            Generate new key
-          </button>
-        </form>
-      ) : null}
-
-      <span className="flex items-center gap-2">
-        {replacing ? null : (
-          <>
-            <button
-              type="button"
-              className={QUIET_ACTION}
-              onClick={() => setReplacing(true)}
-            >
-              Use a new key instead
-            </button>
-            <span className="text-meta text-text-muted" aria-hidden="true">
-              ·
-            </span>
-          </>
-        )}
-        <button type="button" className={QUIET_ACTION} onClick={onCancel}>
-          Cancel sign-in
-        </button>
-      </span>
-    </>
-  );
-}
-
-/**
- * The request this machine has out with another of the account's machines.
- *
- * Two values are on screen and they mean different things, so they are never
- * shown alike: the locator is how the user finds the right row over there, and
- * the code is the only thing that says the two machines are talking to each
- * other rather than to something in between. The instruction to compare is
- * stated where the code is, because a code nobody compares buys nothing.
- */
-function TransferRequest({
-  transfer,
-  onCancel,
-}: {
-  transfer: KeyTransferRequestView;
-  onCancel: () => void;
-}) {
-  return (
-    <div
-      className="flex flex-col gap-1.5 rounded-control border border-border-subtle px-2 py-2"
-      data-testid="transfer-request"
-      data-transfer-state={transfer.state}
-    >
-      {transfer.state === "comparing" ? (
-        <>
-          <p className="m-0 text-meta text-text-muted">
-            Check this code matches the one on your other machine, then approve
-            it there.
-          </p>
-          <code
-            className="block rounded-sm bg-chip-bg px-2 py-1.5 text-center font-mono text-text tracking-widest"
-            data-testid="transfer-code"
-          >
-            {transfer.verificationCode}
-          </code>
-        </>
-      ) : (
-        <>
-          <span className="flex items-start gap-2">
-            <Loader2
-              size={10}
-              className="t-sync-spinner mt-1 shrink-0 animate-spin text-text-muted"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 text-meta text-text-muted">
-              Open EQNX on a machine that already has your documents and find
-              this request:
-            </span>
-          </span>
-          <code
-            className="block rounded-sm bg-chip-bg px-2 py-1.5 text-center font-mono text-text tracking-widest"
-            data-testid="transfer-locator"
-          >
-            {transfer.locator}
-          </code>
-        </>
-      )}
-      <button type="button" className={QUIET_ACTION} onClick={onCancel}>
-        Stop waiting
-      </button>
-    </div>
-  );
-}
-
-const FIELD_CLASS =
-  "w-full rounded-control border border-border bg-bg px-2 py-1.5 font-mono text-crumb text-text outline-none transition-colors focus:border-border-strong";
-
 /** Attempt states that are over, and the wording each gets when the service
  * offered no message of its own. */
 export const LOGIN_INTERRUPTED_MESSAGE =
@@ -1031,26 +436,13 @@ export const LOGIN_INTERRUPTED_MESSAGE =
 
 /**
  * The attempt as it now stands, when the machine has answered that it has none.
- *
- * A one-time generated key is the exception: it was shown from this board's own
- * memory and is the only copy the user may ever see, so an interruption must
- * not sweep it off the screen before they have saved it.
  */
 function interrupted(
   view: LoginAttemptView | undefined,
   error: unknown,
 ): LoginAttemptView | undefined {
   if (!view || !isForgottenLogin(error)) return undefined;
-  if (view.state === "showing-generated-key") return undefined;
-  const interruptedView: LoginAttemptView = {
-    ...view,
-    state: "failed",
-    error: LOGIN_INTERRUPTED_MESSAGE,
-  };
-  // Neither survives the process that held them, so neither belongs on screen.
-  delete interruptedView.generatedKey;
-  delete interruptedView.transfer;
-  return interruptedView;
+  return { ...view, state: "failed", error: LOGIN_INTERRUPTED_MESSAGE };
 }
 
 const SETTLED_LOGIN_MESSAGES: Partial<
@@ -1305,7 +697,7 @@ export function describeAccount(
         "Run eqnx config set auto-sync true on this machine to resume automatic sync.",
     });
 
-  // Signed in, nothing started yet: the unlock landed but no run has reported
+  // Signed in, nothing started yet: the sign-in landed but no run has reported
   // anything, so the honest thing is to say the work is still to come.
   if (arriving)
     return described({

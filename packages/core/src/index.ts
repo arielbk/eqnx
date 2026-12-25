@@ -43,15 +43,7 @@ export type {
 export type { TraceStoreOptions } from "./store.ts";
 export { handleTraceApiRequest, writeTraceApiResponse } from "./api-handler.ts";
 export type { TraceApiResponse, TraceApiResponseSink } from "./api-handler.ts";
-export {
-  DEFAULT_HOSTED_WEB_ORIGIN,
-  TRACE_PROTOCOL_VERSION,
-  traceConnection,
-} from "./connection.ts";
-export type {
-  TraceCapability,
-  TraceConnection,
-} from "./connection.ts";
+export { DEFAULT_HOSTED_WEB_ORIGIN } from "./connection.ts";
 export { handleLocalAuthRequest } from "./local-auth-api.ts";
 export type {
   LocalAuthService,

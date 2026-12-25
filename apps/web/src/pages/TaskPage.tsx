@@ -8,7 +8,6 @@ import {
 import { Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Drawer } from "vaul";
-import type { ParsedStateMd } from "@trace/core";
 import {
   costFromSessions,
   freshTokenTotal,

@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { traceQueryKey, type DocContents } from "../../src/lib/api.ts";
 import {
-  defaultTraceDataSource,
   TraceDataSourceProvider,
   type TraceDataSource,
 } from "../../src/lib/trace-data-source.ts";
@@ -14,10 +13,7 @@ const HTML = "text/html; charset=utf-8";
 /** Answers the app's requests from the demo task. Nothing leaves the page. */
 const demoSource: TraceDataSource = {
   key: "product-page",
-  protocolVersion: defaultTraceDataSource.protocolVersion,
-  connectAutomatically: false,
   capabilities: {
-    requiresConnection: false,
     taskDetails: true,
     taskMutations: true,
     docEdits: true,
@@ -25,9 +21,7 @@ const demoSource: TraceDataSource = {
     account: false,
     accountSignOut: false,
     sync: false,
-    keyTransfer: false,
   },
-  connect: () => Promise.reject(new Error("The demo has no connection")),
   async request(path, init) {
     const url = new URL(path, "https://demo.invalid");
     const [, slug, action] =

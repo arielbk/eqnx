@@ -5,7 +5,6 @@ import { buildTaskExportZip } from "./export-input.ts";
 import { renderMarkdown, toggleTaskListCheckbox } from "./markdown.ts";
 import { openTraceStore, resolveTaskDocsDir } from "./store.ts";
 import { readSyncStatus } from "./sync-status.ts";
-import { traceConnection } from "./connection.ts";
 import {
   partitionStateDocument,
   reconcileStateDocumentManifest,
@@ -37,7 +36,7 @@ const JSON_CONTENT_TYPE = "application/json";
 
 /**
  * Host-provided context the router cannot derive from the database: whether the
- * serving process has a sync server configured (`resolveConfiguredServerUrl`).
+ * serving process has a sync server configured (`resolveServerUrl`).
  * The env stays at the host boundary, matching how `resolveDatabasePath(env)`
  * is resolved by the caller.
  */
@@ -45,10 +44,6 @@ export interface TraceApiRequestOptions {
   syncServerConfigured?: boolean;
   /** Credential presence is read by the host; cached sync status is not proof of sign-in. */
   accountCredentialsPresent?: boolean;
-  /** The version of the EQNX runtime serving this request, reported by the
-   * connection handshake. The host resolves it, since only it knows whether it
-   * is a packaged CLI, a dev server, or a pinned test double. */
-  runtimeVersion?: string;
   /** The effective `auto-sync` policy for the serving process
    * (`resolveAutoSyncEnabled`), reported with the sync status so the board can
    * show the mode without reading `config.json` itself. Resolved per request,
@@ -79,15 +74,6 @@ export function handleTraceApiRequest(
   options?: TraceApiRequestOptions,
 ): TraceApiResponse | null {
   const path = rawUrl.split("?", 1)[0] ?? rawUrl;
-
-  if (path === "/api/connection" || path === "/api/connection/") {
-    if (method !== "GET") return methodNotAllowed();
-    return json(
-      traceConnection({
-        runtimeVersion: options?.runtimeVersion,
-      }),
-    );
-  }
 
   if (path === "/api/config") {
     if (method !== "GET") return methodNotAllowed();

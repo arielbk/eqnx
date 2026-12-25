@@ -36,7 +36,6 @@ test.each([
   ["/api/tasks/a/pin", "taskMutations"],
   ["/api/tasks/a/dismiss-archive-suggestion", "archiveSuggestions"],
   ["/api/sync/status", "sync"],
-  ["/api/local-auth/transfers", "keyTransfer"],
   ["/api/local-auth/logout", "accountSignOut"],
   ["/api/connected-apps/x/disconnect", "connectedApps"],
 ])("%s needs %s", (path, capability) => {

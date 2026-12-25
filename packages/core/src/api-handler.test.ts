@@ -61,44 +61,6 @@ function withSeededDatabase(
   };
 }
 
-test("GET /api/connection identifies the local EQNX API without opening the database", () => {
-  const response = handleTraceApiRequest(
-    "/path/that/does/not/exist.sqlite",
-    "GET",
-    "/api/connection",
-    undefined,
-    { runtimeVersion: "1.2.3" },
-  );
-
-  expect(response).not.toBeNull();
-  expect(response!.status).toBe(200);
-  expect(response!.contentType).toBe("application/json");
-  expect(jsonBody(response)).toEqual({
-    service: "trace",
-    protocolVersion: 1,
-    runtimeVersion: "1.2.3",
-    capabilities: [
-      "taskDetails",
-      "taskMutations",
-      "docEdits",
-      "taskExports",
-      "account",
-      "accountSignOut",
-      "sync",
-    ],
-  });
-});
-
-test("/api/connection is read-only", () => {
-  const response = handleTraceApiRequest(
-    "/path/that/does/not/exist.sqlite",
-    "POST",
-    "/api/connection",
-  );
-
-  expect(response!.status).toBe(405);
-});
-
 test("GET /api/tasks returns the live task summaries as JSON", () => {
   const { databasePath, cleanup } = withSeededDatabase((store) => {
     store.createTask("checkout");

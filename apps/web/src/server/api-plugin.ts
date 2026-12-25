@@ -2,8 +2,8 @@ import type { Plugin } from "vite";
 import {
   handleTraceApiRequest,
   resolveAutoSyncEnabled,
-  resolveConfiguredServerUrl,
   resolveDatabasePath,
+  resolveServerUrl,
   writeTraceApiResponse,
 } from "@trace/core";
 
@@ -23,9 +23,7 @@ export function traceApiPlugin(): Plugin {
             req.url ?? "/",
             body,
             {
-              syncServerConfigured: Boolean(
-                resolveConfiguredServerUrl(process.env),
-              ),
+              syncServerConfigured: Boolean(resolveServerUrl(process.env)),
               autoSyncEnabled: resolveAutoSyncEnabled(process.env),
             },
           );

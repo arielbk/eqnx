@@ -49,7 +49,6 @@ const CLOUD_CAPABILITIES: TraceDataSourceCapabilities = {
   account: false,
   accountSignOut: false,
   sync: false,
-  keyTransfer: false,
   archiveSuggestions: false,
   connectedApps: true,
 };

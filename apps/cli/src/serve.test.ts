@@ -70,7 +70,6 @@ function dispatch(
   assetsDir?: string,
   syncHooks?: ServeSyncHooks,
   requestHeaders: Record<string, string> = {},
-  runtimeVersion?: string,
 ): CapturedResponse {
   const captured: CapturedResponse = {
     statusCode: 200,
@@ -106,42 +105,12 @@ function dispatch(
     databasePath,
     assetsDir,
     syncHooks,
-    undefined,
-    undefined,
-    runtimeVersion,
   )(request, res);
   if (method === "POST" || method === "PUT" || method === "PATCH") {
     request.emit("end");
   }
   return captured;
 }
-
-test("eqnx serve exposes a read-only connection handshake", () => {
-  const response = dispatch(
-    "GET",
-    "/api/connection",
-    undefined,
-    undefined,
-    undefined,
-    "9.8.7",
-  );
-
-  expect(response.statusCode).toBe(200);
-  expect(JSON.parse(response.body)).toEqual({
-    service: "trace",
-    protocolVersion: 1,
-    runtimeVersion: "9.8.7",
-    capabilities: [
-      "taskDetails",
-      "taskMutations",
-      "docEdits",
-      "taskExports",
-      "account",
-      "accountSignOut",
-      "sync",
-    ],
-  });
-});
 
 test.each([
   "attacker.example",
@@ -485,35 +454,6 @@ test("openBrowser launches the platform opener with the url", () => {
     { command: "open", args: ["http://127.0.0.1:4317/"] },
     { command: "xdg-open", args: ["http://127.0.0.1:4317/"] },
   ]);
-});
-
-test("the serve process reports the EQNX version it is actually running", () => {
-  const env = {
-    HOME: dir,
-    TRACE_DB: databasePath,
-    TRACE_CURRENT_VERSION: "4.5.6",
-  };
-  const server = createTraceServeServer(env, undefined);
-  const captured: { body: string } = { body: "" };
-
-  server.emit(
-    "request",
-    {
-      method: "GET",
-      url: "/api/connection",
-      headers: { host: "127.0.0.1:4317" },
-    } as IncomingMessage,
-    {
-      statusCode: 200,
-      setHeader: () => {},
-      end: (chunk?: string) => (captured.body = chunk ?? ""),
-    } as unknown as ServerResponse,
-  );
-
-  expect(JSON.parse(captured.body)).toMatchObject({
-    service: "trace",
-    runtimeVersion: "4.5.6",
-  });
 });
 
 test("the board's sync status reports the machine's AutoSync mode as it changes", () => {

@@ -19,7 +19,6 @@ import {
 import { readAuthToken } from "./auth-service.ts";
 import type { AutomaticSyncReason } from "./commands/automatic-sync-policy.ts";
 import { requestAutomaticSync } from "./commands/sync.ts";
-import { resolvePackagedVersion } from "./commands/setup-operations.ts";
 import { createLocalAuthService } from "./local-auth.ts";
 
 export type TraceServer = {
@@ -161,8 +160,6 @@ export function createServeRequestListener(
   /** Runs board-initiated login/logout. Absent means this host serves no
    * `/api/local-auth` routes. */
   localAuth?: LocalAuthService,
-  /** The EQNX version this process is running, reported by the handshake. */
-  runtimeVersion?: string,
   hasAccountCredentials?: () => boolean,
 ): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
@@ -201,7 +198,6 @@ export function createServeRequestListener(
         autoSyncEnabled: resolveAutoSync?.(),
         onMutation: syncHooks?.onMutation,
         requestSync: syncHooks?.requestSync,
-        runtimeVersion,
       });
 
       if (response) {
@@ -333,7 +329,6 @@ export function createTraceServeServer(
       createLocalAuthService(env, {
         onLoginComplete: syncHooks?.onLoginComplete,
       }),
-      env.TRACE_CURRENT_VERSION ?? resolvePackagedVersion(),
       () => Boolean(readAuthToken(env)),
     ),
   );

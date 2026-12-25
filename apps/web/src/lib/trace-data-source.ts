@@ -27,16 +27,11 @@ export type TraceDataSourceCapabilities = Readonly<{
   account: boolean;
   accountSignOut: boolean;
   sync: boolean;
-  /** Being unlocked by another of the account's machines, and unlocking one —
-   * the alternative to typing a recovery key. */
-  keyTransfer: boolean;
   /** Declining "looks done". Offering it is pointless without this, so a
    * source that says false never shows the suggestion. */
   archiveSuggestions?: boolean;
   /** Listing and disconnecting the apps an account has let in. */
   connectedApps?: boolean;
-  /** Unused; still set by the product page's demo source. */
-  requiresConnection?: boolean;
 }>;
 
 /**
@@ -60,10 +55,6 @@ export interface TraceDataSource {
   /** How often an open board asks for changes; a local one asks often. */
   readonly refreshIntervalMs?: number;
   request(path: string, init?: RequestInit): Promise<Response>;
-  /** Unused; still set by the product page's demo source. */
-  readonly protocolVersion?: number;
-  readonly connectAutomatically?: boolean;
-  connect?(): Promise<unknown>;
 }
 
 const SAME_ORIGIN_CAPABILITIES: TraceDataSourceCapabilities = {
@@ -74,7 +65,6 @@ const SAME_ORIGIN_CAPABILITIES: TraceDataSourceCapabilities = {
   account: true,
   accountSignOut: true,
   sync: true,
-  keyTransfer: true,
   archiveSuggestions: true,
 };
 
@@ -105,13 +95,6 @@ export function requiredCapability(
     return "connectedApps";
   }
   if (route === "/api/sync" || route.startsWith("/api/sync/")) return "sync";
-  if (
-    route === "/api/local-auth/transfers" ||
-    route.startsWith("/api/local-auth/transfers/") ||
-    /^\/api\/local-auth\/login\/[^/]+\/transfer(\/cancel)?$/.test(route)
-  ) {
-    return "keyTransfer";
-  }
   if (route === "/api/local-auth/logout") return "accountSignOut";
   if (route === "/api/config" || route.startsWith("/api/local-auth")) {
     return "account";
