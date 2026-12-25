@@ -1,7 +1,7 @@
 # Board exploration
 
 [Bombadil](https://github.com/antithesishq/bombadil) clicks around the board by
-itself, about 25 steps a second, and checks the properties in `board.spec.ts`
+itself, about 25 steps a second, and checks the properties in `board.properties.ts`
 after every step. It finds what nobody thought to write a test for.
 
 It needs Chrome and the Bombadil 0.9.0 binary, which is not a dependency of this
@@ -44,5 +44,5 @@ processes on the machine while it runs.
   before the limit ran out, so exploration waits while anything is unsettled. A
   new property with a time limit belongs in `observe` too.
 - Break the board on purpose and see the new property fail before trusting it.
-- `board.spec.ts` is not type-checked here. That needs the
+- `board.properties.ts` is not type-checked here. That needs the
   `@antithesishq/bombadil` package. Bombadil itself runs the file without it.

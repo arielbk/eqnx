@@ -73,7 +73,7 @@ async function explore({ name, width, height }: (typeof SIZES)[number]) {
         ...["--output-path", trace],
         ...(cookie ? ["--cookie", cookie] : []),
         board.origin,
-        join(import.meta.dirname, "board.spec.ts"),
+        join(import.meta.dirname, "board.properties.ts"),
       ],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
