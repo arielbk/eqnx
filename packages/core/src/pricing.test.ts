@@ -93,6 +93,18 @@ test("resolveRate returns a rate for each observed model family", () => {
     ["codex", "gpt-5.3-codex"],
     ["codex", "gpt-5.6"],
     ["copilot", "gpt-5-mini"],
+    ["claude", "claude-opus-5-5"],
+    ["claude", "claude-opus-5-6"],
+    ["claude", "claude-sonnet-5-5"],
+    ["claude", "claude-sonnet-5-6"],
+    ["claude", "claude-haiku-5-5"],
+    ["claude", "claude-fable-5-1"],
+    ["claude", "claude-fable-5-2"],
+    ["codex", "gpt-6-astra"],
+    ["codex", "gpt-6-sol"],
+    ["codex", "gpt-6.1-sol"],
+    ["codex", "gpt-6.1-terra"],
+    ["codex", "gpt-6-luna"],
   ];
 
   for (const [tool, model] of observed) {

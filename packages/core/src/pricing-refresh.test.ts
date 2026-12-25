@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildPricingSnapshot } from "./pricing-refresh.ts";
+import { buildPricingSnapshot, trackedModelIds } from "./pricing-refresh.ts";
 import pinned from "./pricing-table.json" with { type: "json" };
 
 test("buildPricingSnapshot applies the 2× Anthropic cache-write rate, not upstream's 1.25×", () => {
@@ -112,4 +112,39 @@ test("pinned pricing contains finite nonnegative rates", () => {
       expect(value).toBeGreaterThanOrEqual(0);
     }
   }
+});
+
+test("trackedModelIds finds new Claude and GPT text models and nothing else", () => {
+  const priced = { input_cost_per_token: 0.000001, output_cost_per_token: 0.000002 };
+  const claude = { ...priced, litellm_provider: "anthropic", mode: "chat" };
+  const gpt = { ...priced, litellm_provider: "openai", mode: "responses" };
+  expect(
+    trackedModelIds({
+      sample_spec: claude,
+      "claude-new-9": claude,
+      "claude-new-9-20270101": claude,
+      "vertex_ai/claude-new-9": { ...claude, litellm_provider: "vertex_ai" },
+      "claude-unpriced-9": { litellm_provider: "anthropic", mode: "chat" },
+      "gpt-10.1-sol": gpt,
+      "gpt-10.1-sol-2027-01-01": gpt,
+      "gpt-4o": gpt,
+      "gpt-9-image": { ...gpt, mode: "image_generation" },
+    }),
+  ).toEqual(["claude-new-9", "gpt-10-1-sol"]);
+});
+
+test("buildPricingSnapshot keeps the last known rate for a model upstream dropped", () => {
+  const last = {
+    inputUsdPerMillion: 1,
+    outputUsdPerMillion: 5,
+    cacheWriteUsdPerMillion: 2,
+    cacheReadUsdPerMillion: 0.1,
+  };
+  const snapshot = buildPricingSnapshot({
+    upstream: {},
+    modelIds: ["claude-old-1"],
+    pricedAt: "2026-01-01",
+    previous: { "claude-old-1": last },
+  });
+  expect(snapshot.models["claude-old-1"]).toEqual(last);
 });
