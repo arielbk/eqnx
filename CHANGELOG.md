@@ -1,5 +1,16 @@
 # Changelog
 
+## @eqnx/cli 0.27.2
+
+- Show costs for sessions on newer Claude and GPT models, such as Opus 5.6 and
+  GPT-6.1 Sol. Sessions with no recorded model, or a model with no public price,
+  still show none.
+- Count cached tokens at the normal input price when a model has no listed
+  discount, instead of as free.
+- On the board, hover over a doc's author icon to see who last changed it and
+  exactly when. Session times, token counts and the state's author and date have
+  the same quicker tooltips. They do not open on touch screens.
+
 ## @eqnx/cli 0.27.1
 
 - `eqnx login` opens a page that already shows your code. Check that it matches
