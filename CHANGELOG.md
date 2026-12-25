@@ -13,6 +13,19 @@
 - Remove document encryption, its keys and `eqnx key show`. EQNX Cloud can read
   the docs you sync. Docs from before this change upload again from your
   machine at the next sync.
+- `eqnx board` opens [app.eqnx.ai](https://app.eqnx.ai) when you are signed in.
+  Signed out, or with `--local`, it runs a board on your machine, on any free
+  port, until you stop it.
+- Remove browser pairing, `eqnx pair`, `eqnx connection` and the background
+  service. `eqnx setup` and `eqnx update` remove a service that is already
+  installed. When you update from 0.26.1, the old version may say that the local
+  connection would not restart. The update did work, and nothing needs fixing.
+- `eqnx login` needs no server address: it uses EQNX Cloud unless you set
+  `server-url`. Type the code it prints into the page it opens.
+- When a sync server at a new address knows you by a different account id,
+  `eqnx login` asks before sending it this machine's work.
+- The task in Claude Code's footer links to the board only when you are signed
+  in.
 
 ## @eqnx/cli 0.26.1
 

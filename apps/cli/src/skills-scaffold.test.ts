@@ -263,8 +263,7 @@ describe("skills scaffold", () => {
     assert.match(meta as string, /^description:\s*.+$/m);
     assert.match(meta as string, /board/i);
 
-    // It opens the web UI via the persistent CLI's board verb, which reuses a
-    // running connection rather than starting a second one.
+    // It opens the web UI via the persistent CLI's board verb.
     assert.equal(source.includes(bareTraceCommand()), true);
     assert.match(source, /^eqnx board$/m);
     assert.match(source, /eqnx board --local/);
@@ -276,10 +275,9 @@ describe("skills scaffold", () => {
     // It reads the URL the command printed and reports it to the user.
     assert.match(source, /tell the user the URL/i);
 
-    // `eqnx serve` stays the foreground development runtime, not the way to
-    // open a board.
-    assert.match(source, /eqnx serve/);
-    assert.match(source, /foreground/i);
+    // A local board runs until stopped, so the agent must not wait for it.
+    assert.match(source, /in the background/i);
+    assert.doesNotMatch(source, /eqnx (connection|pair|serve)|4317/);
   });
 
   it("ships a state skill that authors a concise snapshot without empty placeholders", () => {
