@@ -48,7 +48,7 @@ test("the account menu's sync spinner is silenced under reduced motion", () => {
   );
 });
 
-test("the success check the unlock beat draws is silenced the same way", () => {
+test("the success check is silenced the same way", () => {
   const reducedMotionBlock = css.slice(
     css.indexOf("@media (prefers-reduced-motion: reduce)"),
   );

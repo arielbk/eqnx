@@ -34,7 +34,7 @@ import {
  * What happens to the second machine *after* the setup session: both boards
  * closed, nobody watching, each machine's own local EQNX left running.
  *
- * The earlier slices proved B can be unlocked and can watch its work arrive.
+ * The earlier slices proved B can sign in and can watch its work arrive.
  * This one starts from where they finish — B signed in — and
  * asks whether the arrangement survives ordinary use: work made on either
  * machine reaching the other on the scheduler's own terms, a service restart
