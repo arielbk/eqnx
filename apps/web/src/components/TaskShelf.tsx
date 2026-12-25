@@ -23,6 +23,8 @@ export function TaskShelf({
   const { pathname } = useLocation();
   // The sheet belongs to the page it was opened on, so choosing a task closes it.
   const [openAt, setOpenAt] = useState<string | null>(null);
+  // For good: coming Back to that page finds it closed.
+  if (openAt !== null && openAt !== pathname) setOpenAt(null);
   const [project, setProject] = useState<string | null>(null);
   const pressedAt = useRef<number | null>(null);
 
@@ -88,7 +90,13 @@ export function TaskShelf({
               onProjectChange={setProject}
             />
           </div>
-          <div className="task-sheet-list">
+          <div
+            className="task-sheet-list"
+            onClick={(event) => {
+              // The open task's own row leads nowhere new.
+              if ((event.target as Element).closest("a")) setOpenAt(null);
+            }}
+          >
             <TaskList tasks={shown} currentId={currentId} readOnly />
             <div className="mt-8 flex items-center justify-between gap-4 text-text-muted">
               {archivedCount > 0 ? (

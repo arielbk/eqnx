@@ -49,11 +49,17 @@ export function PhoneTask({
       <section aria-label="Current state" className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           {state?.summary ? (
-            <h1 className="m-0 min-w-0 text-[15px]/[22px] font-medium text-secondary wrap-anywhere">
+            <h1
+              title={task.title}
+              className="m-0 min-w-0 text-[15px]/[22px] font-medium text-secondary wrap-anywhere"
+            >
               {task.title}
             </h1>
           ) : (
-            <h1 className={cn(HEADLINE, "min-w-0", headlineSize(task.title))}>
+            <h1
+              title={task.title}
+              className={cn(HEADLINE, "min-w-0", headlineSize(task.title))}
+            >
               {task.title}
             </h1>
           )}

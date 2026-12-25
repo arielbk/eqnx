@@ -75,7 +75,10 @@ function PhoneTaskRow({
   );
   return (
     <li
-      className="task-row relative flex items-start gap-4 border-t border-line py-3"
+      className={cn(
+        "task-row relative flex items-start gap-4 border-t border-line py-3",
+        task.archivedAt !== null && "task-row-archived",
+      )}
       data-shift-key={task.id}
       aria-current={current ? "page" : undefined}
     >
@@ -94,6 +97,7 @@ function PhoneTaskRow({
             // The whole row is the target.
             <Link
               to={`/task/${encodeURIComponent(task.slug)}`}
+              title={untitled ? undefined : task.title}
               className={cn(
                 titleClass,
                 "text-inherit after:absolute after:-inset-x-3 after:inset-y-0 after:rounded-sm focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent",

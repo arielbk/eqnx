@@ -476,6 +476,22 @@ test("a phone lists the other tasks in a sheet, and choosing one closes it", asy
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Tasks" })).toBeNull(),
   );
+
+  // Back is to the task, not to the sheet that was over it.
+  act(() => window.history.back());
+  await waitFor(() => expect(window.location.pathname).toBe("/task/ada-task"));
+  await screen.findByRole("heading", { name: "Ada task" });
+  expect(screen.queryByRole("dialog", { name: "Tasks" })).toBeNull();
+});
+
+test("choosing the task already open closes the sheet too", async () => {
+  openBoard("/task/ada-task");
+  fireEvent.click(await screen.findByRole("button", { name: /All tasks/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Tasks" }));
+  fireEvent.click(sheet.getByRole("link", { name: "Ada task" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Tasks" })).toBeNull(),
+  );
 });
 
 test("a doc with two versions is marked, with a prompt to combine them", async () => {
