@@ -602,6 +602,20 @@ export function useArchiveTask() {
   });
 }
 
+/** Where each doc moved on this visit went, for history that still says where it was. */
+const movedDocs = new Map<string, string>();
+
+const movedDocKey = (source: TraceDataSource, ref: string, path: string) =>
+  JSON.stringify([source.key, ref, path]);
+
+export function movedDocPath(
+  source: TraceDataSource,
+  ref: string,
+  path: string,
+): string | undefined {
+  return movedDocs.get(movedDocKey(source, ref, path));
+}
+
 export function useMoveDoc() {
   const qc = useQueryClient();
   const source = useTraceDataSource();
@@ -644,6 +658,8 @@ export function useMoveDoc() {
       const timeline = traceQueryKey(source, "task-timeline", ref);
       const docs = traceQueryKey(source, "doc-contents", ref);
       const oldDoc = [...docs, path];
+      movedDocs.set(movedDocKey(source, ref, path), doc.path);
+      movedDocs.delete(movedDocKey(source, ref, doc.path));
       qc.setQueryData<TaskTimeline>(
         timeline,
         (current) =>

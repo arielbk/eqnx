@@ -2967,6 +2967,8 @@ describe("TaskPage", () => {
       {
         initialEntries: [
           "/task/my-task",
+          // Opened twice, so replacing one entry isn't enough.
+          `/task/my-task/docs/${encodeURIComponent(native)}`,
           `/task/my-task/docs/${encodeURIComponent(native)}`,
         ],
       },
@@ -3002,10 +3004,22 @@ describe("TaskPage", () => {
           .some(({ queryKey }) => queryKey.at(-1) === native),
       ).toBe(false),
     );
+    await act(() => router.navigate(-1));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/task/my-task/docs/${encodeURIComponent(inRepo)}`,
+      ),
+    );
     await move("Move to task storage", native);
+    await act(() => router.navigate(1));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        `/task/my-task/docs/${encodeURIComponent(native)}`,
+      ),
+    );
     expect(missed).toEqual([]);
 
-    await act(() => router.navigate(-1));
+    await act(() => router.navigate(-2));
     expect(router.state.location.pathname).toBe("/task/my-task");
   });
 

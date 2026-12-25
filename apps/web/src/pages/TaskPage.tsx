@@ -66,6 +66,7 @@ import {
 } from "../format.ts";
 import {
   HttpError,
+  movedDocPath,
   useArchiveTask,
   useTaskTimeline,
   useUnarchiveTask,
@@ -104,6 +105,14 @@ export function TaskPage({
 
   const reveal = useSkeletonReveal(!query.isLoading);
 
+  const source = useTraceDataSource();
+  const slug = query.data?.task.slug;
+  const movedTo =
+    slug && routeDocPath ? movedDocPath(source, slug, routeDocPath) : undefined;
+  useEffect(() => {
+    if (slug && movedTo) navigate(docRoute(slug, movedTo), { replace: true });
+  }, [slug, movedTo, navigate]);
+
   if (query.error instanceof HttpError && query.error.status === 404)
     return (
       <main>
@@ -135,7 +144,7 @@ export function TaskPage({
         <TaskTimelineView
           key={data.task.id}
           timeline={data}
-          routedDocPath={routeDocPath ?? null}
+          routedDocPath={movedTo ?? routeDocPath ?? null}
           docListOpen={docListOpen}
           sidebarPinned={sidebarPinned}
           onOpenDoc={(path, options) =>
