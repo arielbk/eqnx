@@ -70,7 +70,10 @@ export function AppHeader({
             </>
           ) : null}
         </nav>
-        <div className="flex items-center gap-3 min-w-0">
+        {/* The project's name gives way to the buttons, never the reverse. */}
+        <div
+          className={`flex items-center gap-3 ${aside ? "min-w-0" : "shrink-0"}`}
+        >
           {aside}
           {/* Account and sync state are machine-global, so they live in the
             shared header rather than being passed in per page. */}
