@@ -115,6 +115,7 @@ function Board() {
       {desktop && (
         <TopBar
           sidebar={showsDocList ? docList : hasSidebar ? sidebar : undefined}
+          taskRef={taskDetails ? taskRef : undefined}
         />
       )}
       <div className="flex" style={{ "--panel-dur": pace } as CSSProperties}>

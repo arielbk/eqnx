@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useDesktopRail } from "../lib/use-desktop-rail.ts";
 import { Link } from "react-router";
 import { AccountControl } from "./AccountControl.tsx";
+import { ThemeButton } from "./ThemeButton.tsx";
 import { CloudFreshness } from "./CloudFreshness.tsx";
 
 export function AppHeader({
@@ -74,6 +75,7 @@ export function AppHeader({
           {/* Account and sync state are machine-global, so they live in the
             shared header rather than being passed in per page. */}
           <AccountControl />
+          <ThemeButton />
         </div>
       </header>
       <div className="pb-3 empty:hidden">

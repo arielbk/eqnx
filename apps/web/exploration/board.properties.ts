@@ -345,7 +345,7 @@ const wait = actions(() => ["Wait" as const]);
 
 /** Would end the session, or destroy something a test must not. */
 const OFF_LIMITS =
-  /sign ?out|log ?out|delete|revoke|disconnect|unlink|billing|upgrade|subscri/i;
+  /sign ?in|sign ?out|log ?out|delete|revoke|disconnect|unlink|billing|upgrade|subscri/i;
 
 const safeDefaults = defaultActions.filter((action) => {
   // The run is about one size, and the defaults would try others.

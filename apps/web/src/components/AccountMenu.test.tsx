@@ -6,7 +6,6 @@ import {
   screen,
   waitFor,
   waitForElementToBeRemoved,
-  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -375,11 +374,8 @@ test("manual mode is reported as read-only state, with no way to sync or switch"
   // is not, so there is no toggle and no field beside it.
   expect(menu.querySelectorAll("input, [role='switch']")).toHaveLength(0);
   expect(
-    // The theme switch's radios are display preferences, not sync actions.
-    [...menu.querySelectorAll("button:not([role='radio'])")].map(
-      (el) => el.textContent,
-    ),
-  ).toEqual(["Sign out"]);
+    [...menu.querySelectorAll("a, button")].map((el) => el.textContent),
+  ).toEqual(["About EQNX", "Sign out"]);
   expect(menu).not.toHaveTextContent(/sync now/i);
   expect(menu).not.toHaveTextContent(/autosync.*(on|off)\s*$/i);
   expect(
@@ -464,26 +460,6 @@ test("a machine with no sync server says Cloud Sync is unavailable rather than o
   // screen, not in the docs the user would have to go and find.
   expect(menu).toHaveTextContent("eqnx config set server-url");
   expect(menu).not.toHaveTextContent("eqnx login");
-});
-
-test("the menu ends with a theme switch that changes the board theme", async () => {
-  const user = userEvent.setup();
-  localStorage.removeItem("trace.theme");
-  document.documentElement.dataset.theme = "light";
-  renderMenu({ state: "logged-out", serverConfigured: true, autoSync: true });
-
-  await user.click(await findTrigger());
-  const menu = await screen.findByRole("dialog", { name: /account/i });
-  const group = within(menu).getByRole("radiogroup", { name: "Theme" });
-  expect(within(group).getByRole("radio", { name: "System" })).toBeChecked();
-
-  await user.click(within(group).getByRole("radio", { name: "Dark" }));
-  expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(localStorage.getItem("trace.theme")).toBe("dark");
-
-  await user.click(within(group).getByRole("radio", { name: "System" }));
-  expect(localStorage.getItem("trace.theme")).toBeNull();
-  expect(document.documentElement.dataset.theme).toBe("light");
 });
 
 test("the bare variant renders a borderless trigger that keeps the sync badge", async () => {
@@ -671,8 +647,6 @@ test("a signed-in machine can be signed out from the menu", async () => {
     expect(server.calls).toContain("POST /api/local-auth/logout"),
   );
   expect(await screen.findByRole("button", { name: /sign in with github/i })).toBeEnabled();
-  expect(screen.getByText("Local connection")).toBeVisible();
-  expect(screen.getByText(/This board shows work stored on this Mac/)).toBeVisible();
 });
 
 // A host that serves the board without the `/api/local-auth` routes — the Vite

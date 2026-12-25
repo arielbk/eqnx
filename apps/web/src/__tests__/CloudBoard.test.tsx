@@ -157,7 +157,6 @@ test("signing out clears what was saved and leaves the task's address", async ()
   await waitFor(() => expect(savedKeys()).toHaveLength(1));
 
   await openMenu();
-  expect(screen.getByText("ada@example.com")).toBeVisible();
   expect(screen.getByRole("link", { name: "About EQNX" })).toHaveAttribute(
     "href",
     "https://eqnx.ai/home",
@@ -378,13 +377,14 @@ test("connected apps are listed in plain words and can be disconnected", async (
   openBoard();
   await openMenu();
   fireEvent.click(screen.getByRole("link", { name: "Connected apps" }));
-  expect(
-    await screen.findByText("Can read and change tasks and docs"),
-  ).toBeVisible();
+  expect(await screen.findByText("Can read and change tasks")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Disconnect Claude" }));
   fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
-  expect(await screen.findByText("No apps are connected.")).toBeVisible();
+  expect(await screen.findByText(`${ORIGIN}/mcp`)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Copy the address" }),
+  ).toBeVisible();
   expect(server.calls("/api/connected-apps/app-1/disconnect")).toBe(1);
 });
 
@@ -608,4 +608,55 @@ test("a task that fails to load offers one way to try again", async () => {
   openBoard("/task/ada-task");
   expect(await screen.findByText(/Couldn’t load this task/)).toBeVisible();
   expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+});
+
+/** The desktop bar, rather than the phone's header. */
+function onDesktop() {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media === "(min-width: 768px)",
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
+
+test("the account menu offers three things and no more", async () => {
+  openBoard();
+  await openMenu();
+  const menu = screen.getByRole("dialog", { name: "Account" });
+  expect(
+    [...menu.querySelectorAll("a, button")].map((item) => item.textContent),
+  ).toEqual(["Connected apps", "About EQNX", "Sign out"]);
+});
+
+test("the bar links to a doc with two versions, until refreshing fails", async () => {
+  onDesktop();
+  const at = "2026-12-01T00:00:00.000Z";
+  server.timeline = {
+    items: [
+      {
+        type: "doc",
+        createdAt: at,
+        doc: {
+          taskId: "id-ada-task",
+          path: "notes/limits.md",
+          createdAt: at,
+          conflictedAt: at,
+        },
+        sizeBytes: 12,
+      },
+    ],
+  };
+  const { session } = openBoard("/task/ada-task");
+  expect(
+    await screen.findByRole("link", { name: "limits.md has two versions" }),
+  ).toHaveAttribute("href", "/task/ada-task/docs/notes%2Flimits.md");
+  const bar = screen.getByTestId("top-bar");
+
+  server.failure = "offline";
+  await act(async () => {
+    await signedIn(session).queryClient.refetchQueries({ type: "active" });
+  });
+  expect(await within(bar).findByText("Couldn’t refresh")).toBeVisible();
+  expect(within(bar).getByRole("button", { name: "Try again" })).toBeVisible();
 });

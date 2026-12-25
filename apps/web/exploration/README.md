@@ -35,7 +35,7 @@ BOARD_COOKIE='name=value' node apps/web/exploration/run.ts --origin https://boar
 Leave the cookie out if the board needs none. The sizes run one after the other,
 because they share the board. Exploration archives, pins, edits and moves
 whatever it finds, so only point it at data you can lose. It never clicks
-anything that reads like signing out or deleting. The cookie is visible to other
+anything that reads like signing in, signing out or deleting. The cookie is visible to other
 processes on the machine while it runs.
 
 ## Changing the properties

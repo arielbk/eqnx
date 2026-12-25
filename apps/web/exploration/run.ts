@@ -45,6 +45,8 @@ async function serveThrowawayBoard(name: string) {
       HOME: home,
       TRACE_DB: join(home, ".trace-demo/trace.sqlite"),
       TRACE_WEB_ORIGIN: "",
+      // Nowhere: without one it would sign in to the real sync server.
+      TRACE_SERVER_URL: "http://127.0.0.1:9",
     },
     stdio: ["ignore", "pipe", "inherit"],
   });

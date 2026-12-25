@@ -1,8 +1,10 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
 import { formatRelativeTime } from "../format.ts";
-import { HttpError } from "../lib/api.ts";
+import { HttpError, useTaskTimeline } from "../lib/api.ts";
 import { useCloudAccount } from "../lib/cloud-session.ts";
+import { conflictSummary, isDocConflicted, sortDocs } from "./LatestDocs.tsx";
 
 /**
  * The oldest successful read among what the page is showing, and whether a
@@ -27,9 +29,12 @@ function readFreshness(client: QueryClient): string {
 /** How long ago the page was read from the sync server. Nothing on a local board. */
 export function CloudFreshness({
   failuresOnly = false,
+  taskRef,
 }: {
   /** Where the page already says how old what it shows is. */
   failuresOnly?: boolean;
+  /** A task to speak up for, when one of its docs has two versions. */
+  taskRef?: string;
 }) {
   const account = useCloudAccount();
   const client = useQueryClient();
@@ -51,6 +56,7 @@ export function CloudFreshness({
   if (!account || (updatedAt === "0" && !failed)) return null;
   if (failuresOnly && !failed) return null;
   const iso = new Date(Number(updatedAt)).toISOString();
+  const updated = `Updated ${formatRelativeTime(iso)}`;
   return (
     <p
       role="status"
@@ -59,8 +65,16 @@ export function CloudFreshness({
     >
       {failed ? (
         <>
-          <span className="text-warning">Couldn’t refresh</span>
-          {updatedAt === "0" ? "" : ` · from ${formatRelativeTime(iso)}`}{" "}
+          <span
+            className="text-warning"
+            title={
+              updatedAt === "0"
+                ? undefined
+                : `Last updated ${formatRelativeTime(iso)}`
+            }
+          >
+            Couldn’t refresh
+          </span>{" "}
           <button
             type="button"
             className="cursor-pointer border-0 bg-transparent p-0 text-highlight hover:underline"
@@ -69,9 +83,32 @@ export function CloudFreshness({
             Try again
           </button>
         </>
+      ) : taskRef ? (
+        <TaskStatus taskRef={taskRef} updated={updated} />
       ) : (
-        `Updated ${formatRelativeTime(iso)}`
+        updated
       )}
     </p>
+  );
+}
+
+function TaskStatus({
+  taskRef,
+  updated,
+}: {
+  taskRef: string;
+  updated: string;
+}) {
+  const { data } = useTaskTimeline(taskRef);
+  const docs = data ? sortDocs(data).filter(isDocConflicted) : [];
+  const [first] = docs;
+  if (!first) return updated;
+  return (
+    <Link
+      to={`/task/${encodeURIComponent(taskRef)}/docs/${encodeURIComponent(first.doc.path)}`}
+      className="text-amber! no-underline hover:underline"
+    >
+      {conflictSummary(docs)}
+    </Link>
   );
 }

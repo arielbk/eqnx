@@ -19,9 +19,11 @@ import {
 } from "../lib/api.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
-import { ThemeSwitch } from "./ThemeSwitch.tsx";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
 import { StepFade, StepFadeGroup } from "./ui/StepFade.tsx";
+import { ABOUT_URL } from "./CloudAccountMenu.tsx";
+import "./project-menu.css";
+import "./account-menu.css";
 
 /**
  * The board's global account control: a user-circle button in the shared header
@@ -72,47 +74,24 @@ export function AccountMenu({
         aria-label="Account"
         align="end"
         sideOffset={8}
-        className="w-64 text-caption text-text"
+        className="project-menu account-menu is-local text-caption text-text"
       >
-        {/* Identity block: the name leads, the address is supporting
-            detail, and each gets its own line so neither wraps. */}
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
-          <span className="inline-flex items-center justify-center size-7 shrink-0 rounded-full bg-chip-bg text-text-muted">
-            <CircleUser size={15} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex flex-col">
-            <span className="truncate font-semibold text-text">
-              {account.name ?? "Not signed in"}
-            </span>
-            {account.email ? (
-              <span className="truncate font-mono text-meta text-text-muted">
-                {account.email}
-              </span>
-            ) : null}
-          </span>
-        </div>
-
-        <div className={SECTION}>
-          <p className="m-0 font-semibold">Local connection</p>
-          <p className="mt-1 mb-0 text-meta text-text-muted">
-            This board shows work stored on this Mac. Your account syncs it with
-            your other machines.
-          </p>
-        </div>
+        <span className="account-menu-name">
+          {account.name ?? "Not signed in"}
+          {account.email ? (
+            <span className="block truncate text-meta">{account.email}</span>
+          ) : null}
+        </span>
         <StepFadeGroup>
           <AccountBody account={account} />
         </StepFadeGroup>
-        <div className={cn(SECTION, "flex flex-col gap-1.5")}>
-          <p className="m-0 text-meta text-text-muted">Theme</p>
-          <ThemeSwitch />
-        </div>
       </DropdownContent>
     </Dropdown>
   );
 }
 
-/** Every block under the identity: the section rule plus its own padding. */
-const SECTION = "border-t border-border-subtle px-3 py-2.5";
+/** What the menu says rather than offers, on the same edge as its rows. */
+const SECTION = "px-2 py-1.5";
 
 /**
  * The popover's controls, in the weights the rest of the board already uses: an
@@ -264,7 +243,7 @@ function AccountBody({ account }: { account: AccountDescription }) {
       </div>
 
       {account.autoSyncLabel ? (
-        <dl className="m-0 border-t border-border-subtle px-3 py-2 flex items-baseline justify-between gap-3">
+        <dl className="m-0 px-2 py-1.5 flex items-baseline justify-between gap-3">
           <dt className="m-0 text-meta text-text-muted">AutoSync</dt>
           <dd
             className="m-0 font-mono text-meta text-text"
@@ -306,33 +285,39 @@ function AccountBody({ account }: { account: AccountDescription }) {
         </div>
       ) : null}
 
+      <a
+        className="project-menu-item"
+        href={ABOUT_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        About EQNX
+      </a>
       {account.canSignOut ? (
-        <div className={SECTION}>
+        <>
           <button
             type="button"
-            className={SECONDARY_ACTION}
+            className="project-menu-item"
+            title="Stops sync on this machine. Your local work stays available."
             onClick={() => signOut.mutate()}
             disabled={signOut.isPending}
           >
             Sign out
           </button>
-          <p className="mt-1.5 mb-0 text-meta text-text-muted">
-            Stops sync on this Mac. Your local work stays available.
-          </p>
           {/* A refused sign-out has to say so. Nothing else on the popover
               changes when it fails — the machine stays signed in and the button
               stays where it was — so without this line the click reads as a
               dead control. */}
           {signOut.isError ? (
             <p
-              className="mt-1.5 mb-0 text-meta text-warning wrap-anywhere"
+              className="m-0 px-2 pb-1.5 text-meta text-warning wrap-anywhere"
               role="alert"
               data-testid="logout-error"
             >
               {signOut.error.message}
             </p>
           ) : null}
-        </div>
+        </>
       ) : null}
     </StepFade>
   );

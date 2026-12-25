@@ -1,6 +1,6 @@
 import type { TaskTimeline } from "@trace/core/browser";
 import { cn } from "../lib/utils.ts";
-import { docListTitle, isDocConflicted, sortDocs } from "./LatestDocs.tsx";
+import { conflictSummary, isDocConflicted, sortDocs } from "./LatestDocs.tsx";
 import { TextSwapLabel } from "./TextSwapLabel.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 
@@ -14,8 +14,7 @@ export function ConflictNote({
 }) {
   const { copied, copy } = useClipboardCopy();
   const docs = sortDocs(timeline).filter(isDocConflicted);
-  const [first] = docs;
-  if (!first) return null;
+  if (docs.length === 0) return null;
 
   const one = docs.length === 1;
   const paths = docs.map((item) => item.doc.path).join(", ");
@@ -34,9 +33,7 @@ export function ConflictNote({
     >
       <p className="m-0 text-[16px]/[25px] text-secondary wrap-anywhere md:text-[15px]/[24px]">
         <strong className="font-semibold text-amber">
-          {one
-            ? `${docListTitle(first)} has two versions.`
-            : `${docs.length} docs have two versions.`}
+          {`${conflictSummary(docs)}.`}
         </strong>{" "}
         {one ? "It" : "Each"} changed in two places at once. Both were kept, and
         your coding agent can combine them.

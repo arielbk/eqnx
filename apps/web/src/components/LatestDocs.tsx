@@ -53,6 +53,13 @@ export function isDocConflicted({ doc }: DocItem): boolean {
   return Boolean(doc.conflictedAt);
 }
 
+/** "limits.md has two versions", for one or more such docs. */
+export function conflictSummary(docs: DocItem[]): string {
+  return docs.length === 1
+    ? `${docListTitle(docs[0]!)} has two versions`
+    : `${docs.length} docs have two versions`;
+}
+
 export function countNewerDocs(timeline: TaskTimeline): number {
   return timeline.items.filter(
     (item) => item.type === "doc" && isDocNewer(item, timeline.stateUpdatedAt),
