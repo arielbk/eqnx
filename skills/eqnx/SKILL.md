@@ -121,7 +121,8 @@ EQNX reads the line and puts the subagent's session on that task. Without it, a
 subagent lands on whatever task this session is on, or on none.
 
 - **Capture first.** If a piece of work has no task yet, create one with
-  `eqnx task capture "<title>"`, which leaves this session's binding alone.
+  `eqnx task capture "<title>" --description "<one line on the work>"`, which
+  leaves this session's binding alone.
 - **Leave this session unbound** when it is only coordinating several unrelated
   tasks. Bind it when the subagents are all parts of one task; they then need no
   line.

@@ -218,7 +218,11 @@ export function taskCaptureOperation(
       : ctx.stdin || readFileSync(0, "utf8");
     const docFileName = parsed.docPath ? basename(parsed.docPath) : "capture.md";
 
-    const task = store.createTask(parsed.title, projectRoot);
+    const task = store.createTask(
+      parsed.title,
+      projectRoot,
+      parsed.description,
+    );
     const docsDir = resolveTaskDocsDir(databasePath, task.slug);
     mkdirSync(docsDir, { recursive: true });
     const docPath = join(docsDir, docFileName);
@@ -228,9 +232,10 @@ export function taskCaptureOperation(
       writeFileSync(docPath, contents);
     }
 
+    const docDescription = parsed.docDescription ?? parsed.description;
     store.addTaskDoc(task.id, docPath, {
       title: parsed.docTitle ?? parsed.title,
-      description: parsed.description,
+      description: docDescription,
     });
 
     if (parsed.link) {
@@ -238,10 +243,14 @@ export function taskCaptureOperation(
     }
 
     if (parsed.description === undefined) {
+      const docReminder =
+        docDescription === undefined
+          ? `, and its doc with \`eqnx task update-doc ${task.slug} "${docPath}" --description "<text>"\``
+          : "";
       return {
         exitCode: 0,
         stdout: `${task.id}\n`,
-        stderr: `${formatProjectResolution(resolution)}Reminder: no --description given; add one with \`task update-doc\` so the doc reads well in the manifest.\n`,
+        stderr: `${formatProjectResolution(resolution)}Reminder: no --description given; describe the task with \`eqnx task update ${task.slug} --description "<text>"\`${docReminder}.\n`,
       };
     }
 
