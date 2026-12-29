@@ -9,7 +9,7 @@
       "projectId": "377c46cf-7f33-49c8-9baa-192054a32237",
       "archivedAt": null,
       "pinnedAt": null,
-      "description": "Split the single-page checkout into a four-step wizard with per-step validation, resumable state, and a Stripe payment-intent step",
+      "description": "Split the one-page checkout into four steps that survive a page reload",
       "projectSlug": "lumen-dashboard"
     },
     "items": [
@@ -51,7 +51,7 @@
           "path": "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.prd.md",
           "createdAt": "2026-07-01T12:41:33.564Z",
           "title": "Checkout wizard PRD",
-          "description": "Requirements for the four-step checkout wizard"
+          "description": "What the new checkout has to do"
         },
         "sizeBytes": 913,
         "modifiedAt": "2026-07-01T12:41:33.564Z"
@@ -123,8 +123,8 @@
           "taskId": "eebab97e-4693-4a87-8a19-b47ff6c4a345",
           "path": "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.tasks.md",
           "createdAt": "2026-07-02T10:41:33.564Z",
-          "title": "Checkout wizard task DAG",
-          "description": "Vertical slices with dependencies for the wizard build"
+          "title": "Checkout wizard plan",
+          "description": "The steps, in the order to build them"
         },
         "sizeBytes": 938,
         "modifiedAt": "2026-07-02T10:41:33.564Z"
@@ -196,8 +196,8 @@
           "taskId": "eebab97e-4693-4a87-8a19-b47ff6c4a345",
           "path": "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/handoff-2026-07-03.md",
           "createdAt": "2026-07-03T11:41:33.564Z",
-          "title": "Handoff — shipping step done",
-          "description": "Session handoff after the shipping step landed"
+          "title": "Handoff: shipping step done",
+          "description": "Where one session stopped and the next began"
         },
         "sizeBytes": 560,
         "modifiedAt": "2026-07-03T11:41:33.564Z"
@@ -279,13 +279,13 @@
         "Payment intent is created server-side once per wizard entry; the payment step must never re-create it on remount."
       ],
       "currentState": [
-        "<ul>\n<li>wizard-shell, cart-review-step, shipping-step, and step-state-machine slices are merged behind checkout_wizard_v2.</li>\n<li>34 tests green across the wizard suite; typecheck clean.</li>\n<li>Stripe payment-intent server route landed (codex session) but the client confirm flow is unstarted.</li>\n</ul>"
+        "<ul>\n<li>The cart and shipping steps work, behind a feature flag.</li>\n<li>34 tests pass.</li>\n<li>The server can take a payment. The form for it isn’t built yet.</li>\n</ul>"
       ],
       "openQuestions": [
         "Does the confirmation step need to poll for webhook-settled payment status, or is client-side confirmation enough for v1?",
         "Should abandonment-telemetry land before the 50% rollout stage?"
       ],
-      "summary": "Checkout wizard: state machine landed, payment step next",
+      "summary": "Cart and shipping are done. Payment is next.",
       "nextStep": "<p>Build the payment step: take the card with Stripe, and never charge twice if the page reloads.</p>"
     },
     "stateUpdatedAt": "2026-07-06T14:41:33.564Z",
@@ -296,8 +296,8 @@
     "stateStale": false
   },
   "docs": {
-    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.prd.md": "<h1>Checkout wizard PRD</h1>\n<h2>Problem</h2>\n<p>Checkout is a single 1,400-line page. Validation fires on submit only, drop-off\nis 38% at the payment field, and support keeps seeing &quot;my cart emptied&quot; reports\nafter browser restarts.</p>\n<h2>Goals</h2>\n<ul>\n<li>Four steps: cart review, shipping, payment, confirmation.</li>\n<li>Per-step validation with inline errors; a step cannot be entered until the\nprevious one is valid.</li>\n<li>Wizard state survives a page reload (sessionStorage, 30-minute TTL).</li>\n<li>Payment step creates a Stripe payment intent server-side and confirms\nclient-side.</li>\n</ul>\n<h2>Non-goals</h2>\n<ul>\n<li>No changes to cart pricing or promo-code logic.</li>\n<li>No guest-checkout redesign; the existing email-capture flow stays.</li>\n</ul>\n<h2>Success metrics</h2>\n<ul>\n<li>Payment-step drop-off below 25% within two weeks of rollout.</li>\n<li>Zero &quot;lost cart&quot; support tickets attributable to reloads.</li>\n</ul>\n<h2>Rollout</h2>\n<p>Feature-flagged (checkout_wizard_v2), 10% -&gt; 50% -&gt; 100% over one week.</p>",
-    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.tasks.md": "<h1>Checkout wizard — task slices</h1>\n<p>Slices are vertical tracer bullets; each lands with tests and a feature-flag\nguard. Dependencies flow top to bottom.</p>\n<h2>Slices</h2>\n<ul>\n<li><input checked=\"\" data-checkbox-index=\"0\" type=\"checkbox\"> <strong>wizard-shell</strong> — Route, step indicator, sessionStorage persistence with TTL</li>\n<li><input checked=\"\" data-checkbox-index=\"1\" type=\"checkbox\"> <strong>cart-review-step</strong> — Read-only cart summary, quantity edit drops back to cart</li>\n<li><input checked=\"\" data-checkbox-index=\"2\" type=\"checkbox\"> <strong>shipping-step</strong> — Address form, per-field validation, address normalization call</li>\n<li><input checked=\"\" data-checkbox-index=\"3\" type=\"checkbox\"> <strong>step-state-machine</strong> — Guarded transitions; deep-linking to an invalid step redirects</li>\n<li><input data-checkbox-index=\"4\" type=\"checkbox\"> <strong>payment-step</strong> — Stripe payment intent server route + Elements confirm flow</li>\n<li><input data-checkbox-index=\"5\" type=\"checkbox\"> <strong>confirmation-step</strong> — Order summary, receipt email trigger, flag-guarded redirect</li>\n<li><input data-checkbox-index=\"6\" type=\"checkbox\"> <strong>abandonment-telemetry</strong> — Step-level drop-off events into the analytics pipeline</li>\n</ul>\n<h2>Notes</h2>\n<ul>\n<li>step-state-machine unblocks both payment-step and confirmation-step.</li>\n<li>abandonment-telemetry can land any time after wizard-shell.</li>\n</ul>",
-    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/handoff-2026-07-03.md": "<h1>Handoff — shipping step done</h1>\n<p>Shipping step merged behind the flag. Address normalization uses the existing\n/api/address/normalize endpoint; we debounce at 400ms and cache the last five\nlookups per session.</p>\n<p>Next session should start on the step state machine — the guard logic sketch\nis in the PRD and the failing test file already exists at\nsrc/checkout/wizard/machine.test.tsx.</p>\n<p>Watch out: the cart-review step re-fetches the cart on every mount. Fine for\nnow, but the payment step must NOT do that or the payment intent will be\nrecreated on remount.</p>"
+    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.prd.md": "<h1>Checkout wizard PRD</h1>\n<p>Checkout is a single 1,400-line page. Validation fires on submit only, and drop-off is 38% at the payment field.</p>\n<h2>Goals</h2>\n<ul>\n<li>Four steps: cart review, shipping, payment, confirmation.</li>\n<li>Wizard state survives a page reload.</li>\n<li>A step can’t be entered until the previous one is valid.</li>\n</ul>\n<p>The steps are in <a href=\"checkout-wizard.tasks.md\">the plan</a>.</p>",
+    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/checkout-wizard.tasks.md": "<h1>Checkout wizard plan</h1>\n<ul>\n<li><input checked=\"\" data-checkbox-index=\"0\" type=\"checkbox\"> Route, step indicator, saved progress</li>\n<li><input checked=\"\" data-checkbox-index=\"1\" type=\"checkbox\"> Cart review</li>\n<li><input checked=\"\" data-checkbox-index=\"2\" type=\"checkbox\"> Shipping address</li>\n<li><input checked=\"\" data-checkbox-index=\"3\" type=\"checkbox\"> Rules for moving between steps</li>\n<li><input data-checkbox-index=\"4\" type=\"checkbox\"> Payment form</li>\n<li><input data-checkbox-index=\"5\" type=\"checkbox\"> Confirmation and receipt email</li>\n<li><input data-checkbox-index=\"6\" type=\"checkbox\"> Track where people leave</li>\n</ul>",
+    "/Users/you/.trace/tasks/rework-the-checkout-into-a-multi-step-wizard/docs/handoff-2026-07-03.md": "<h1>Handoff: the shipping step is done</h1>\n<p>It’s merged behind the flag. Addresses are cleaned up as people type, and the last five lookups are kept.</p>\n<p>Start on the rules for moving between steps. There’s a failing test waiting for them.</p>\n<p>Watch out: the cart step fetches the cart every time it opens. The payment step must not do that, or people could pay twice.</p>"
   }
 }

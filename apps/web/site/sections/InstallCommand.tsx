@@ -1,38 +1,45 @@
-import { CheckIcon, CopyIcon } from "../../src/components/icons.tsx";
+import { TextSwapLabel } from "../../src/components/TextSwapLabel.tsx";
 import { useClipboardCopy } from "../../src/components/useClipboardCopy.ts";
 import { INSTALL_COMMAND } from "../links.ts";
 import "./install.css";
 
-/** The install line. Pressing it copies the command. */
-export function InstallCommand({ boxed = false }: { boxed?: boolean }) {
-  const { copied, copy } = useClipboardCopy(1600);
+/**
+ * The install line. Pressing it copies the command: a selection sweeps over the
+ * text, and the line under it says what to do next.
+ */
+export function InstallCommand({
+  note,
+  large = false,
+}: {
+  note: string;
+  large?: boolean;
+}) {
+  const { copied, copy } = useClipboardCopy(2400);
   return (
-    <>
+    <div className="install-block" data-large={large || undefined}>
       <button
         type="button"
-        className="install t-control"
-        data-boxed={boxed || undefined}
+        className="install"
+        data-copied={copied || undefined}
         aria-label={`Copy ${INSTALL_COMMAND}`}
         onClick={() => void copy(INSTALL_COMMAND)}
       >
-        <span className="text-highlight">$</span>
-        <span className="text-heading">{INSTALL_COMMAND}</span>
-        <span
-          className="t-icon-swap install-copy place-items-center"
-          data-state={copied ? "b" : "a"}
-          aria-hidden="true"
-        >
-          <span className="t-icon inline-flex" data-icon="a">
-            <CopyIcon size={14} />
-          </span>
-          <span className="t-icon inline-flex" data-icon="b">
-            <CheckIcon size={16} />
+        <span className="text-highlight">$ </span>
+        <span className="install-text">
+          {INSTALL_COMMAND}
+          <span className="install-selection" aria-hidden="true">
+            {INSTALL_COMMAND}
           </span>
         </span>
       </button>
+      <p className="install-note">
+        <TextSwapLabel
+          value={copied ? "Copied. Paste it in your terminal." : note}
+        />
+      </p>
       <span className="sr-only" role="status">
         {copied ? "Copied" : ""}
       </span>
-    </>
+    </div>
   );
 }

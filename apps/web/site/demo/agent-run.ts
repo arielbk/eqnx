@@ -12,14 +12,14 @@ import type { DemoTask } from "./task-store.ts";
 /**
  * One agent picking the task up, from the pasted prompt to the updated page.
  * The store only changes at one point. When another section moves the task on,
- * what the run says is no longer true, so its terminal goes back to waiting.
+ * what the run says is no longer true, so its caption goes.
  */
 export function useAgentRun(
   root: RefObject<HTMLElement | null>,
   demoTask: DemoTask,
 ) {
   const [run, setRun] = useState<Run | null>(null);
-  const [beat, setBeat] = useState<Beat>("open");
+  const [beat, setBeat] = useState<Beat>("pasted");
   const [open, setOpen] = useState(false);
   const finishSwap = useRef<() => void>(undefined);
   /** How many steps are done, as far as this run knows. */
@@ -67,9 +67,8 @@ export function useAgentRun(
     if (!step || (open && run?.step === step)) return;
     const { runs } = demoTask.get();
     finished.current = runs.length;
-    const previous = runs.at(-1);
-    setRun({ step, tool: agentAfter(previous), previous });
-    setBeat("open");
+    setRun({ step, tool: agentAfter(runs.at(-1)) });
+    setBeat("pasted");
     setOpen(true);
   }
 
@@ -78,11 +77,6 @@ export function useAgentRun(
     beat,
     open,
     start,
-    /** Before another task is shown: a change under way lands on this one. */
-    leave() {
-      finishSwap.current?.();
-      setOpen(false);
-    },
     startOver() {
       setOpen(false);
       change(demoTask.reset);

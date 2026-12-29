@@ -1,0 +1,184 @@
+.terminal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 318px;
+  padding: 22px 20px 48px;
+  border: 1px solid #35404b;
+  border-radius: 12px;
+  background: #000;
+  color: #c3cbd4;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 24px;
+  cursor: text;
+  transition: border-color var(--dur-hover) ease;
+  @media (width >= 768px) {
+    min-height: 330px;
+    padding: 28px 32px 30px;
+    font-size: 15px;
+    line-height: 28px;
+  }
+}
+.terminal:has(textarea:focus) {
+  border-color: #5a6572;
+}
+.terminal p {
+  margin: 0;
+}
+
+.terminal-prompt {
+  display: flex;
+  color: var(--color-heading);
+  font-size: 15px;
+  line-height: 25px;
+  white-space: pre;
+  @media (width >= 768px) {
+    font-size: 17px;
+    line-height: 29px;
+  }
+}
+/* A hidden copy of the text gives the field its height. */
+.terminal-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.terminal-copy,
+.terminal-field textarea {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.terminal-copy {
+  color: transparent;
+  user-select: none;
+}
+.terminal-field textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  caret-color: var(--color-highlight);
+}
+/* Below 16px iOS zooms into a field and stays there. */
+@media (width < 768px) and (pointer: coarse) {
+  .terminal-prompt {
+    font-size: 16px;
+  }
+}
+.terminal-field textarea::placeholder {
+  color: var(--color-subtle);
+}
+.terminal-field textarea::selection {
+  background: rgb(255 255 255 / 0.18);
+  color: var(--color-heading);
+}
+.terminal-prompt[data-typing] textarea {
+  color: transparent;
+}
+.terminal-prompt[data-typing] .terminal-typed {
+  color: var(--color-heading);
+}
+/* Out of the flow, so it cannot change where the line breaks. */
+.terminal-caret {
+  position: absolute;
+  width: 2px;
+  height: 1.2em;
+  margin-top: 0.25em;
+  background: var(--color-highlight);
+}
+
+.terminal-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  @media (width >= 768px) {
+    padding-left: 20px;
+  }
+}
+/* An agent answers line by line. */
+.terminal-reply[data-live] p {
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+  transition-delay: calc(120ms + var(--i) * 90ms);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.terminal-reply[data-waiting] p {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: none;
+}
+.terminal-dim,
+.terminal-job {
+  color: #96a1ae;
+}
+.terminal-job {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2ch;
+}
+.terminal-job-name {
+  min-width: 15ch;
+  transition: color var(--dur-reveal) ease;
+}
+.terminal-job[data-done] .terminal-job-name {
+  color: var(--color-highlight);
+}
+.terminal-job-note {
+  color: var(--color-subtle);
+}
+@media (width < 480px) {
+  .terminal-job-note {
+    display: none;
+  }
+}
+
+.terminal-run {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  font-size: 13px;
+  line-height: 20px;
+  opacity: 0;
+  transition:
+    opacity var(--dur-hover) ease,
+    color var(--dur-hover) ease;
+  @media (width >= 768px) {
+    right: 32px;
+    bottom: 20px;
+  }
+}
+.terminal-run kbd {
+  font: inherit;
+}
+.terminal:hover .terminal-run,
+.terminal:focus-within .terminal-run {
+  opacity: 1;
+}
+@media (hover: none) {
+  .terminal-run {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-reply[data-live] p {
+    transform: none;
+    @starting-style {
+      transform: none;
+    }
+  }
+}
