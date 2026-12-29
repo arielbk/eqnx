@@ -14,17 +14,15 @@ import {
 } from "./SkeletonReveal.tsx";
 import { StepFade } from "./ui/StepFade.tsx";
 
-const QUIET_LINK =
-  "inline-flex min-h-11 items-center text-[13px]/4 no-underline hover:underline";
-
-function AboutLink() {
+/** Cloud isn't open to everyone, so there is always a way on without it. */
+function NoAccountLink() {
   return (
-    // Links take the colour around them.
-    <span className="text-text-muted">
-      <a className={QUIET_LINK} href={ABOUT_URL}>
-        About EQNX
-      </a>
-    </span>
+    <a
+      href={ABOUT_URL}
+      className="t-control inline-flex min-h-11 items-center rounded-control border border-border px-5 text-caption font-semibold text-heading no-underline hover:border-text-muted"
+    >
+      Use EQNX without an account
+    </a>
   );
 }
 
@@ -88,7 +86,7 @@ function SignedOut({ session }: { session: CloudSession }) {
         >
           Sign in
         </a>
-        <AboutLink />
+        <NoAccountLink />
       </ActionRow>
     </>
   );
@@ -111,7 +109,7 @@ function NotOpen({ session }: { session: CloudSession }) {
         >
           Use another account
         </TextAction>
-        <AboutLink />
+        <NoAccountLink />
       </ActionRow>
       {failed ? (
         <p role="alert" className="m-0 text-[13px]/5 text-danger">

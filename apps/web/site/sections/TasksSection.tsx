@@ -12,6 +12,7 @@ import {
 } from "../demo/task-store.ts";
 import { Row } from "./Row.tsx";
 import { shortState } from "./short-state.ts";
+import { useHeightGlide } from "./use-height-glide.ts";
 import "./tasks-section.css";
 
 export function TasksSection() {
@@ -20,6 +21,7 @@ export function TasksSection() {
   const [moved, setMoved] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string>(undefined);
+  useHeightGlide(panel, shown?.slug);
 
   // The view that had the focus is gone, so its counterpart takes it.
   useEffect(() => {
