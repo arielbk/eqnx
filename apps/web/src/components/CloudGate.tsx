@@ -14,18 +14,15 @@ import {
 } from "./SkeletonReveal.tsx";
 import { StepFade } from "./ui/StepFade.tsx";
 
-const QUIET_LINK =
-  "inline-flex min-h-11 items-center text-[13px]/4 no-underline hover:underline";
-
-/** Cloud is by invitation, so there is always a way on that needs no account. */
+/** Cloud isn't open to everyone, so there is always a way on without it. */
 function NoAccountLink() {
   return (
-    // Links take the colour around them.
-    <span className="text-text-muted">
-      <a className={QUIET_LINK} href={ABOUT_URL}>
-        Use EQNX without an account
-      </a>
-    </span>
+    <a
+      href={ABOUT_URL}
+      className="t-control inline-flex min-h-11 items-center rounded-control border border-border px-5 text-caption font-semibold text-heading no-underline hover:border-text-muted"
+    >
+      Use EQNX without an account
+    </a>
   );
 }
 
