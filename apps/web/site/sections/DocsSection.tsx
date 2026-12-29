@@ -4,6 +4,7 @@ import { LatestDocs } from "../../src/components/LatestDocs.tsx";
 import { useDemoTask } from "../demo/task-store.ts";
 import { Row } from "./Row.tsx";
 import { useCheckboxFocus } from "./use-checkbox-focus.ts";
+import { useHeightGlide } from "./use-height-glide.ts";
 
 /** The app's document reader. Closed, it shows the list the document is in. */
 export function DocsSection() {
@@ -14,6 +15,7 @@ export function DocsSection() {
   const [moved, setMoved] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const keepCheckboxFocus = useCheckboxFocus(panel);
+  useHeightGlide(panel, path);
 
   function show(next: string | undefined) {
     if (next) setLast(next);
