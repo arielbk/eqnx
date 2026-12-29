@@ -7,6 +7,11 @@ import {
   ConnectShell,
   TextAction,
 } from "./ConnectViews.tsx";
+import {
+  SkeletonLine,
+  SkeletonReveal,
+  useSkeletonReveal,
+} from "./SkeletonReveal.tsx";
 import { StepFade } from "./ui/StepFade.tsx";
 
 const QUIET_LINK =
@@ -35,9 +40,7 @@ export function CloudGate({
     <ConnectShell>
       <StepFade name={state.status}>
         {state.status === "loading" ? (
-          <p role="status" className="doc-loading m-0 text-text-muted">
-            Loading your tasks…
-          </p>
+          <Checking />
         ) : state.status === "signed-out" ? (
           <SignedOut session={session} />
         ) : state.status === "not-open" ? (
@@ -47,6 +50,26 @@ export function CloudGate({
         )}
       </StepFade>
     </ConnectShell>
+  );
+}
+
+/** The outline of the messages below, one of which may be next. */
+function Checking() {
+  const reveal = useSkeletonReveal(false);
+  return (
+    <div role="status" aria-label="Checking your account">
+      <SkeletonReveal
+        state={reveal}
+        skeleton={
+          <div className="flex flex-col gap-3.5">
+            <SkeletonLine line="h-9" bar="h-5" width="62%" />
+            <SkeletonLine line="h-6" width="84%" />
+          </div>
+        }
+      >
+        {null}
+      </SkeletonReveal>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -9,17 +9,16 @@ import {
   useMatch,
 } from "react-router";
 import { TasksView } from "./pages/TasksPage.tsx";
-import { TaskDetailSkeleton, TaskPage } from "./pages/TaskPage.tsx";
+import { TaskPage } from "./pages/TaskPage.tsx";
 import { traceApiOrigin } from "./lib/api-origin.ts";
 import {
   CloudAccountContext,
   CloudSession,
+  returningSource,
   useCloudSessionState,
 } from "./lib/cloud-session.ts";
-import { queryClient } from "./lib/query-client.ts";
+import { createQueryClient, queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
-import { readPreference, savePreference } from "./lib/board-preferences.ts";
-import { byActivityDesc, visibleTasks } from "./lib/task-list.ts";
 import { usePanel, usePanelPace } from "./lib/motion.ts";
 import {
   useDesktopRail,
@@ -32,6 +31,7 @@ import "./components/panels.css";
 import { TaskShelf } from "./components/TaskShelf.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import { CloudGate } from "./components/CloudGate.tsx";
+import { SkeletonWait } from "./components/SkeletonReveal.tsx";
 import { ConnectedAppsPage } from "./pages/ConnectedAppsPage.tsx";
 import {
   defaultTraceDataSource,
@@ -50,7 +50,7 @@ function Board() {
   const { taskDetails, sync } = source.capabilities;
   useServerSyncOnFocus(sync);
 
-  // Share one polling query between the sidebar, the directory and the landing route.
+  // Share one polling query between the sidebar and the directory.
   const tasksQuery = useTasks();
   const tasks = tasksQuery.data ?? [];
   const current =
@@ -77,45 +77,10 @@ function Board() {
     showsDocList ? docList.open : sidebar.open,
   );
   const sidebarPinned = showsSidebar && sidebar.open && !sidebar.overlay;
-  const storageKey = `eqnx.lastTask:${source.key}`;
-  useEffect(() => {
-    if (current) savePreference(storageKey, current.id);
-  }, [storageKey, current]);
 
   if (pathname === "/") {
     // Existing bookmarks like /?project=web still open the filtered directory.
-    const resumes = taskDetails && !search;
-    const savedId = resumes ? readPreference(storageKey) : null;
-    // A phone always opens on a task, with the list a swipe away.
-    const phone = resumes && !desktop;
-    if ((savedId || phone) && tasksQuery.isPending) {
-      return (
-        <>
-          {desktop && <TopBar />}
-          <div role="status" aria-label="Loading tasks">
-            <div
-              aria-hidden="true"
-              inert
-              style={{ "--skel-delay": "150ms" } as CSSProperties}
-            >
-              <TaskDetailSkeleton />
-            </div>
-          </div>
-        </>
-      );
-    }
-    const openTasks = visibleTasks(tasks);
-    const saved =
-      openTasks.find((task) => task.id === savedId) ??
-      (phone ? openTasks.sort(byActivityDesc)[0] : undefined);
-    return (
-      <Navigate
-        to={
-          saved ? `/task/${encodeURIComponent(saved.slug)}` : `/tasks${search}`
-        }
-        replace
-      />
-    );
+    return <Navigate to={`/tasks${search}`} replace />;
   }
 
   return (
@@ -181,10 +146,31 @@ function Board() {
   );
 }
 
+/** The board as it looks before anything has loaded. */
+function WaitingBoard({ source }: { source: TraceDataSource }) {
+  const [client] = useState(() => createQueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <TraceDataSourceProvider source={source}>
+        <BrowserRouter>
+          <Board />
+        </BrowserRouter>
+      </TraceDataSourceProvider>
+    </QueryClientProvider>
+  );
+}
+
 /** A hosted build shows one account at a time, and nothing before it knows whose. */
 function CloudApp({ session }: { session: CloudSession }) {
   useEffect(() => session.start(), [session]);
   const state = useCloudSessionState(session);
+  const [returning] = useState(() => returningSource(session.origin));
+  // Only the first check: after that, whoever was here may have left.
+  const [answered, setAnswered] = useState(false);
+  if (!answered && state.status !== "loading") setAnswered(true);
+  if (state.status === "loading" && returning && !answered) {
+    return <WaitingBoard source={returning} />;
+  }
   if (state.status !== "signed-in") {
     return <CloudGate session={session} state={state} />;
   }
@@ -214,7 +200,13 @@ export function App({
   source?: TraceDataSource;
   session?: CloudSession | null;
 }) {
-  if (session) return <CloudApp session={session} />;
+  if (session) {
+    return (
+      <SkeletonWait>
+        <CloudApp session={session} />
+      </SkeletonWait>
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <TraceDataSourceProvider source={source}>

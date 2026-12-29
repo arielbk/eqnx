@@ -59,8 +59,7 @@ function signedIn(session: CloudSession) {
   return state;
 }
 
-const savedKeys = () =>
-  Object.keys(localStorage).filter((key) => key.startsWith("eqnx.lastTask"));
+const rememberedSignIn = () => localStorage.getItem("eqnx.signedIn");
 
 async function openMenu() {
   fireEvent.click(await screen.findByRole("button", { name: "Account" }));
@@ -73,6 +72,42 @@ test("a signed-in board reads tasks from the server with the browser's session",
     `${ORIGIN}/api/tasks`,
     expect.objectContaining({ credentials: "include", cache: "no-store" }),
   );
+});
+
+const outline = () => document.querySelector(".t-skel-bar");
+
+test("coming back, the board's outline shows while the account is checked, and stays until the tasks are in", async () => {
+  localStorage.setItem("eqnx.signedIn", "true");
+  const releaseAccount = server.hold("/api/me");
+  const releaseTasks = server.hold("/api/tasks");
+  const { session } = openBoard();
+  expect(screen.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await waitFor(() => expect(outline()).not.toBeNull());
+  expect(screen.queryByText(/^Loading/)).toBeNull();
+  expect(server.calls("/api/tasks")).toBe(0);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+  await act(async () => {
+    releaseAccount();
+    await vi.waitFor(() => signedIn(session));
+  });
+  // No gap between the two waits.
+  expect(outline()).not.toBeNull();
+  releaseTasks();
+  expect(await screen.findByText("Ada task")).toBeVisible();
+});
+
+test("a browser new to the board isn't shown one before signing in", async () => {
+  server.account = null;
+  const release = server.hold("/api/me");
+  openBoard();
+  await waitFor(() => expect(outline()).not.toBeNull());
+  expect(
+    screen.getByRole("status", { name: "Checking your account" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Tasks" })).toBeNull();
+  release();
+  expect(await screen.findByRole("link", { name: "Sign in" })).toBeVisible();
 });
 
 test("signed out, it offers to sign in and come back to the same page", async () => {
@@ -139,7 +174,7 @@ test("an expired session clears the board", async () => {
   const { session } = openBoard("/task/ada-task");
   await screen.findByRole("heading", { name: "Ada task" });
   const { queryClient } = signedIn(session);
-  await waitFor(() => expect(savedKeys()).toHaveLength(1));
+  expect(rememberedSignIn()).not.toBeNull();
 
   server.account = null;
   fireEvent(window, new Event("focus"));
@@ -147,14 +182,14 @@ test("an expired session clears the board", async () => {
   expect(await screen.findByRole("link", { name: "Sign in" })).toBeVisible();
   expect(screen.queryByText("Ada task")).toBeNull();
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
-  expect(savedKeys()).toEqual([]);
+  expect(rememberedSignIn()).toBeNull();
 });
 
 test("signing out clears what was saved and leaves the task's address", async () => {
   const { session } = openBoard("/task/ada-task");
   await screen.findByRole("heading", { name: "Ada task" });
   const { queryClient } = signedIn(session);
-  await waitFor(() => expect(savedKeys()).toHaveLength(1));
+  expect(rememberedSignIn()).not.toBeNull();
 
   await openMenu();
   expect(screen.getByRole("link", { name: "About EQNX" })).toHaveAttribute(
@@ -166,7 +201,7 @@ test("signing out clears what was saved and leaves the task's address", async ()
   expect(await screen.findByRole("link", { name: "Sign in" })).toBeVisible();
   expect(screen.queryByText("Ada task")).toBeNull();
   expect(queryClient.getQueryCache().getAll()).toEqual([]);
-  expect(savedKeys()).toEqual([]);
+  expect(rememberedSignIn()).toBeNull();
   expect(window.location.pathname).toBe("/");
 });
 
@@ -184,17 +219,15 @@ test("another account replaces the first without a trace of it", async () => {
   const { session } = openBoard("/task/ada-task");
   await screen.findByRole("heading", { name: "Ada task" });
   const ada = signedIn(session);
-  await waitFor(() => expect(savedKeys()).toHaveLength(1));
 
   server.account = "bob";
   fireEvent(window, new Event("focus"));
 
   expect(await screen.findByText("Bob task")).toBeVisible();
   expect(screen.queryByText("Ada task")).toBeNull();
-  expect(window.location.pathname).toBe("/task/bob-task");
+  expect(window.location.pathname).toBe("/tasks");
   expect(signedIn(session).source.key).not.toBe(ada.source.key);
   expect(ada.queryClient.getQueryCache().getAll()).toEqual([]);
-  expect(savedKeys().filter((key) => key.endsWith(":ada"))).toEqual([]);
 });
 
 test("a late answer for the previous account is dropped", async () => {
@@ -417,28 +450,6 @@ test("a server that names no account is still checked against the session", asyn
   await expect(source.request("/api/tasks")).rejects.toThrow(
     "The signed-in account changed",
   );
-});
-
-test.each([
-  ["the last task", "id-older", "/task/older"],
-  [
-    "the most recent open task once the last is archived",
-    "id-done",
-    "/task/newer",
-  ],
-  ["the most recent open task once the last is gone", "id-gone", "/task/newer"],
-])("on a phone the app opens on %s", async (_, saved, path) => {
-  server.tasks.ada = [
-    cloudTask("Older"),
-    cloudTask("Newer", { lastActivityAt: "2026-12-03T00:00:00.000Z" }),
-    cloudTask("Done", {
-      lastActivityAt: "2026-12-04T00:00:00.000Z",
-      archivedAt: "2026-12-04T00:00:00.000Z",
-    }),
-  ];
-  localStorage.setItem(`eqnx.lastTask:cloud:${ORIGIN}:ada`, saved);
-  openBoard("/");
-  await waitFor(() => expect(window.location.pathname).toBe(path));
 });
 
 test("with no tasks a phone opens on the empty list", async () => {

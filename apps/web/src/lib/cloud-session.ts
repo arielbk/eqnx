@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { readPreference, savePreference } from "./board-preferences.ts";
 import { createQueryClient } from "./query-client.ts";
 import {
   requiredCapability,
@@ -36,7 +37,7 @@ export type CloudSessionState =
 type SessionMessage = { type: "signed-out" } | { type: "account"; id: string };
 
 const CHANNEL = "eqnx.cloud-session";
-const LAST_TASK_PREFIX = "eqnx.lastTask:cloud:";
+const SIGNED_IN_KEY = "eqnx.signedIn";
 const ACCOUNT_HEADER = "x-eqnx-account";
 const REQUEST_TIMEOUT_MS = 20_000;
 const REFRESH_INTERVAL_MS = 30_000;
@@ -131,6 +132,21 @@ export class CloudTraceSource implements TraceDataSource {
       throw new AccountChangedError();
     }
   }
+}
+
+/**
+ * Stands in while the server is asked who is signed in, for a browser that was
+ * signed in when last seen. It asks for nothing, so the board shows its
+ * outline. Null when nobody was.
+ */
+export function returningSource(origin: string): TraceDataSource | null {
+  if (!readPreference(SIGNED_IN_KEY)) return null;
+  return {
+    key: `cloud:${origin}`,
+    capabilities: CLOUD_CAPABILITIES,
+    remote: true,
+    request: () => new Promise<Response>(() => {}),
+  };
 }
 
 /**
@@ -285,23 +301,20 @@ export class CloudSession {
     }
     if (state.status === "signed-in") this.#forgetPlace();
     const source = new CloudTraceSource(this, user.id);
-    this.#leave(
-      {
-        status: "signed-in",
-        user,
-        source,
-        queryClient: createQueryClient({
-          // Report being offline instead of waiting silently for a network.
-          networkMode: "always",
-        }),
-      },
-      source.key,
-    );
+    this.#leave({
+      status: "signed-in",
+      user,
+      source,
+      queryClient: createQueryClient({
+        // Report being offline instead of waiting silently for a network.
+        networkMode: "always",
+      }),
+    });
     this.#tell({ type: "account", id: user.id });
   }
 
   /** Move to `next`, dropping everything held for the account before it. */
-  #leave(next: CloudSessionState, keep?: string): void {
+  #leave(next: CloudSessionState): void {
     const previous = this.#state;
     if (previous.status === "signed-in") previous.source.close();
     this.#set(next);
@@ -309,7 +322,7 @@ export class CloudSession {
       void previous.queryClient.cancelQueries();
       previous.queryClient.clear();
     }
-    clearSavedAccounts(keep);
+    saveSignedIn(next.status === "signed-in");
   }
 
   /** The address names the previous account's task. */
@@ -405,16 +418,14 @@ async function fetchIdentity(origin: string): Promise<CloudIdentity> {
   };
 }
 
-/** Forget what was saved for every account except the one whose key is given. */
-function clearSavedAccounts(keep?: string): void {
+/** Remember only that somebody is signed in, never who. */
+function saveSignedIn(signedIn: boolean): void {
+  if (signedIn) savePreference(SIGNED_IN_KEY, "true");
   try {
+    if (!signedIn) localStorage.removeItem(SIGNED_IN_KEY);
+    // Earlier versions saved the last task of each account.
     for (const key of Object.keys(localStorage)) {
-      if (
-        key.startsWith(LAST_TASK_PREFIX) &&
-        key !== (keep && `eqnx.lastTask:${keep}`)
-      ) {
-        localStorage.removeItem(key);
-      }
+      if (key.startsWith("eqnx.lastTask:")) localStorage.removeItem(key);
     }
   } catch {
     // Storage is unavailable, so nothing was saved either.

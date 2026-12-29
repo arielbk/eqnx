@@ -178,6 +178,7 @@ export function TasksView({
             "t-skel flex flex-wrap items-baseline gap-x-3.5",
             reveal.revealing && "is-revealed",
           )}
+          style={reveal.style}
         >
           <h1 className="m-0 text-list-title leading-[38px] font-bold tracking-[-0.02em] text-heading wrap-anywhere">
             {selectedProjectSlug ?? (archived ? "Archived" : "Tasks")}

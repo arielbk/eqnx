@@ -213,7 +213,7 @@ function TaskLoad({
  * The task page in outline. The list already knows a task's name, project and
  * next step, so those show at once and only the rest is left to wait for.
  */
-export function TaskDetailSkeleton({ known }: { known?: TaskSummary }) {
+function TaskDetailSkeleton({ known }: { known?: TaskSummary }) {
   const phone = !useDesktopRail();
   const next = known?.nextStep;
   return (
