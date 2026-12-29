@@ -219,3 +219,92 @@ test("Stop hook resolves the binding live, seeing a task bound after the session
     rmSync(repoParent, { recursive: true, force: true });
   }
 });
+
+// Claude sends `stop_hook_active` when a turn continues after a block; Copilot
+// sends nothing of the kind, so there only the remembered reminder ends a loop.
+test.each([
+  {
+    tool: "claude",
+    payload: { hook_event_name: "Stop", session_id: "length-session" },
+  },
+  {
+    tool: "copilot",
+    payload: { hookEventName: "agentStop", sessionId: "length-session" },
+  },
+])(
+  "$tool Stop hook blocks once for an overlong Current state",
+  ({ tool, payload }) => {
+    const home = tmp("trace-stop-home-");
+    const repoParent = tmp("trace-stop-repo-");
+    const repo = join(repoParent, "repo");
+    const env = { HOME: home, TRACE_DB: join(home, "trace.sqlite") };
+    const stop = (extra: Record<string, unknown> = {}) =>
+      runTraceCli(
+        ["hook", "stop"],
+        env,
+        repo,
+        JSON.stringify({ ...payload, ...extra }),
+      );
+
+    try {
+      mkdirSync(join(repo, ".git"), { recursive: true });
+      const slug = runTraceCli(
+        ["task", "create", "Long task"],
+        env,
+        repo,
+      ).stdout.trim();
+      const notesPath = join(repo, "notes.md");
+      writeFileSync(notesPath, "# Notes\nSome notes.\n");
+      runTraceCli(["task", "add-doc", slug, notesPath], env, repo);
+      const transcriptPath = join(repo, "length-session.jsonl");
+      runTraceCli(
+        [
+          "session",
+          "register",
+          "--id",
+          "length-session",
+          "--transcript",
+          transcriptPath,
+          "--tool",
+          tool,
+        ],
+        env,
+        repo,
+      );
+      runTraceCli(["session", "assign", "length-session", slug], env, repo);
+      const { statePath } = JSON.parse(
+        runTraceCli(["state", "check", slug], env, repo).stdout,
+      ) as { statePath: string };
+      const writeState = (count: number) => {
+        writeFileSync(
+          statePath,
+          `# Long task\n\n## Current state\n\n${"word ".repeat(count)}\n`,
+        );
+        runTraceCli(["state", "reflect", slug], env, repo);
+      };
+
+      writeState(500);
+      const first = stop();
+      expect(first.exitCode).toBe(0);
+      expect(JSON.parse(first.stdout)).toMatchObject({
+        decision: "block",
+        reason: expect.stringContaining("500 words"),
+      });
+
+      // The agent leaves the file alone: neither the continued turn nor any
+      // later one is blocked again.
+      const quiet = { exitCode: 0, stdout: "", stderr: "" };
+      expect(stop({ stop_hook_active: true })).toEqual(quiet);
+      expect(stop()).toEqual(quiet);
+
+      // A later direct edit that is still too long is caught; a short one is not.
+      writeState(400);
+      expect(stop().stdout).toContain("400 words");
+      writeState(50);
+      expect(stop()).toEqual(quiet);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(repoParent, { recursive: true, force: true });
+    }
+  },
+);

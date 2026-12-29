@@ -11,6 +11,7 @@ type CopilotHookInput = {
 
 type StateCheckVerdict = {
   needsProsePass?: boolean;
+  needsCondense?: boolean;
   reason?: string;
 };
 
@@ -91,7 +92,7 @@ export function runCopilotAgentStopHook(
     return failure(result.stderr.trim() || `state check exited ${result.exitCode}`, 1);
   }
   const verdict = JSON.parse(result.stdout) as StateCheckVerdict;
-  return verdict.needsProsePass
+  return verdict.needsProsePass || verdict.needsCondense
     ? {
         exitCode: 0,
         stdout: `${JSON.stringify({ decision: "block", reason: verdict.reason ?? "state.md is out of date — reflect on it." })}\n`,

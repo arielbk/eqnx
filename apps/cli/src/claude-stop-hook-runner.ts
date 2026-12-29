@@ -17,15 +17,16 @@ type ClaudeStopHookInput = {
 };
 
 // Shape of the `eqnx state check` verdict this runner consumes. Only the
-// prose-pass fields are load-bearing here.
+// fields that ask for a rewrite are load-bearing here.
 type StateCheckVerdict = {
   needsProsePass?: boolean;
+  needsCondense?: boolean;
   reason?: string;
 };
 
 // Main-agent `Stop` hook: when the live session is explicitly bound to a task
-// whose state.md prose has drifted from its docs, block the turn once with a
-// reason pointing at `eqnx state reflect`. An unbound session — or one whose
+// whose state.md prose has drifted from its docs or grown too long, block the
+// turn once with a reason pointing at `eqnx state reflect`. An unbound session — or one whose
 // state is already reconciled — ends the turn normally (exit 0, no output).
 //
 // Binding is resolved STRICTLY: only the session's explicit `taskId` counts,
@@ -101,7 +102,7 @@ export function runClaudeStopHook(
   }
 
   const verdict = JSON.parse(result.stdout) as StateCheckVerdict;
-  if (verdict.needsProsePass) {
+  if (verdict.needsProsePass || verdict.needsCondense) {
     return {
       exitCode: 0,
       stdout: `${JSON.stringify({
