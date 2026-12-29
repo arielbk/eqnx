@@ -380,6 +380,77 @@ test("task update-doc triggers sync after updating a document (handoff path)", (
   });
 });
 
+test("task update-doc rejects a path that does not exist and changes nothing", () => {
+  withTempContext((ctx) => {
+    const { slug, docsDir } = seedPromotable(ctx);
+    const triggerSync = vi.fn();
+    const shownBefore = taskShowOperation([slug], ctx).stdout;
+
+    for (const path of ["findings.md", join(ctx.cwd, "findings.md")]) {
+      const result = taskUpdateDocOperation([slug, path, "--title", "Findings"], {
+        ...ctx,
+        triggerSync,
+      });
+      expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+      expect(result.stderr).toContain(
+        `Doc not found: ${join(ctx.cwd, "findings.md")}`,
+      );
+    }
+
+    expect(taskShowOperation([slug], ctx).stdout).toBe(shownBefore);
+    expect(existsSync(join(docsDir, "state.md"))).toBe(false);
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+});
+
+test("task update-doc finds a doc by its name in the task's docs folder", () => {
+  withTempContext((ctx) => {
+    const { slug, docPath } = seedPromotable(ctx);
+    const context = { ...ctx, triggerSync: vi.fn() };
+    const update = () =>
+      taskUpdateDocOperation(
+        [slug, "checkout.prd.md", "--title", "PRD"],
+        context,
+      ).stdout;
+
+    expect(update()).toBe(`${slug}\t${docPath}\n`);
+
+    // A file of that name in the current folder still comes first.
+    const here = join(ctx.cwd, "checkout.prd.md");
+    writeFileSync(here, "# Here\n");
+    expect(update()).toBe(`${slug}\t${here}\n`);
+  });
+});
+
+test("task update-doc never looks above the task's docs folder", () => {
+  withTempContext((ctx) => {
+    const { slug, docsDir } = seedPromotable(ctx);
+    writeFileSync(join(docsDir, "..", "other.md"), "# Other\n");
+    expect(
+      taskUpdateDocOperation([slug, "../other.md", "--title", "Other"], ctx),
+    ).toMatchObject({ exitCode: 1 });
+  });
+});
+
+test("task update-doc still labels a moved doc whose repository file is not here", () => {
+  withTempContext((ctx) => {
+    const { slug, docPath } = seedPromotable(ctx);
+    const context = { ...ctx, triggerSync: vi.fn() };
+    taskMoveDocOperation([slug, docPath, "--to", "repo"], context);
+    const repoPath = join(ctx.cwd, "docs", "checkout.prd.md");
+    rmSync(repoPath);
+
+    for (const path of ["checkout.prd.md", repoPath]) {
+      expect(
+        taskUpdateDocOperation([slug, path, "--title", "PRD"], context),
+      ).toMatchObject({ exitCode: 0 });
+    }
+    expect(
+      withStoreDocs(ctx.env, slug).map((doc) => [doc.path, doc.title]),
+    ).toContainEqual([repoPath, "PRD"]);
+  });
+});
+
 function captureWithFlags(
   ctx: { env: Env; cwd: string; stdin: string },
   flags: string[],
@@ -499,6 +570,15 @@ test("task show reports a missing ref with exit code 1", () => {
     });
   });
 });
+
+function withStoreDocs(env: Env, slug: string) {
+  const store = openTraceStore(env.TRACE_DB as string);
+  try {
+    return store.listDocsForTask(slug);
+  } finally {
+    store.close();
+  }
+}
 
 function seedPromotable(ctx: { env: Env; cwd: string; stdin: string }) {
   const slug = taskCreateOperation(["Checkout flow"], ctx).stdout.trim();

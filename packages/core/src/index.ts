@@ -2,6 +2,7 @@ export { openTraceStore, resolveTaskDocsDir } from "./store.ts";
 export {
   DOC_POINTER_SUFFIX,
   isDocPointerPath,
+  moveFileAcrossDevices,
   parseDocPointer,
 } from "./doc-pointer.ts";
 export {

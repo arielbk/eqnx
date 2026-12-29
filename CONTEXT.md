@@ -22,6 +22,10 @@ docs, and architecture reviews so names stay consistent.
   `--to task` brings the current repo contents back to task storage, restoring
   the original task filename and removing the repo file and pointer.
   It is a move, not a copy: the repo file becomes the one source of truth.
+- **Document removal** — taking a document off a task (`eqnx task remove-doc`).
+  A file outside the task's docs directory is only unlisted. One inside it moves
+  to `trash/<slug>/` in the EQNX home (`--delete-file`), which doc sync carries
+  as a removal.
 - **Doc pointer** — what moving to the repository leaves behind: `<name>.eqnx-pointer.json`
   in the task's docs directory, holding the repo-relative path. The task still
   lists the doc (document index, board) resolved through the pointer against
