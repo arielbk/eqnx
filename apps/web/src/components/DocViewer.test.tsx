@@ -55,7 +55,7 @@ test("shows a loading state while doc contents are pending", () => {
 
   renderViewer("/work/docs/plan.md");
 
-  expect(screen.getByText("Loading…")).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Loading document" })).toBeInTheDocument();
 });
 
 test("renders sanitized HTML for a markdown doc", async () => {

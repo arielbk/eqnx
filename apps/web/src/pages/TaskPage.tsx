@@ -3,7 +3,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -14,6 +16,7 @@ import {
   resumeCommand,
   type LastWorkedOn,
   type StateAuthor,
+  type TaskSummary,
   type TaskTimeline,
   type TaskTimelineItem,
   type TokenTotals,
@@ -49,6 +52,7 @@ import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { TaskActionsMenu } from "../components/TaskActionsMenu.tsx";
 import { ArchiveSuggestionCallout } from "../components/ArchiveSuggestion.tsx";
 import {
+  SkeletonLine,
   SkeletonReveal,
   useSkeletonReveal,
 } from "../components/SkeletonReveal.tsx";
@@ -80,9 +84,12 @@ import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { foldedListHeight, unfoldFade, useUnfold } from "../lib/use-unfold.ts";
 
 export function TaskPage({
+  known,
   docListOpen = true,
   sidebarPinned = false,
 }: {
+  /** What the task list already says about this task, shown while it loads. */
+  known?: TaskSummary;
   docListOpen?: boolean;
   sidebarPinned?: boolean;
 }) {
@@ -103,8 +110,6 @@ export function TaskPage({
   const latestChange = changes.reduce((latest, change) =>
     change.submittedAt > latest.submittedAt ? change : latest,
   );
-
-  const reveal = useSkeletonReveal(!query.isLoading);
 
   const slug = query.data?.task.slug;
   const movedTo =
@@ -141,7 +146,13 @@ export function TaskPage({
     );
 
   return (
-    <SkeletonReveal state={reveal} skeleton={<TaskDetailSkeleton />}>
+    // Keyed, so moving to another task starts its own wait.
+    <TaskLoad
+      key={id}
+      ready={!query.isLoading}
+      // A doc's page may not show the task at all.
+      known={routeDocPath ? undefined : known}
+    >
       {data ? (
         <TaskTimelineView
           key={data.task.id}
@@ -169,30 +180,182 @@ export function TaskPage({
           }
         />
       ) : null}
-    </SkeletonReveal>
+    </TaskLoad>
   );
 }
 
-function TaskDetailSkeleton() {
+function TaskLoad({
+  ready,
+  known,
+  children,
+}: {
+  ready: boolean;
+  known?: TaskSummary;
+  children: ReactNode;
+}) {
+  const immediate = Boolean(known);
+  const reveal = useSkeletonReveal(ready, { immediate });
+  // Fixed at mount: the bars of a wait already under way don't start over.
+  const [barDelay] = useState(immediate ? "150ms" : "0ms");
   return (
-    <main className="task-detail-skeleton @container mx-auto w-full max-w-[972px]">
-      <div className="flex flex-col gap-10 px-5 pt-12 pb-18 md:px-14">
-        <div className="flex flex-col gap-3">
-          <span className="t-skel-bar h-8 w-96 max-w-full" />
-          <span className="t-skel-bar h-5 max-w-[600px]" />
-          <span className="t-skel-bar h-4 w-32" />
+    <div style={{ "--skel-delay": barDelay } as CSSProperties}>
+      <SkeletonReveal
+        state={reveal}
+        skeleton={<TaskDetailSkeleton known={known} />}
+      >
+        {children}
+      </SkeletonReveal>
+    </div>
+  );
+}
+
+/**
+ * The task page in outline. The list already knows a task's name, project and
+ * next step, so those show at once and only the rest is left to wait for.
+ */
+export function TaskDetailSkeleton({ known }: { known?: TaskSummary }) {
+  const phone = !useDesktopRail();
+  const next = known?.nextStep;
+  return (
+    <main className="task-detail-skeleton @container mx-auto w-full max-w-[972px] wrap-anywhere">
+      <div className="flex flex-col gap-8 px-5 pb-18 md:gap-10 md:px-14 md:pt-12">
+        <div className="-mb-4 md:hidden">
+          <AppHeader
+            project={known?.projectSlug}
+            bordered={false}
+            freshness="never"
+          />
         </div>
-        <span className="t-skel-bar h-40 max-w-[540px]" />
-        {[5, 4].map((rows) => (
-          <div key={rows} className="flex flex-col gap-4">
-            <span className="t-skel-bar h-3 w-16" />
-            {Array.from({ length: rows }, (_, i) => (
-              <span key={i} className="t-skel-bar h-5" />
-            ))}
+        {phone ? (
+          <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-3">
+              {known ? (
+                // Leaves room for the task's menu, so the title wraps as it will.
+                <p className="m-0 pr-[44px] text-[15px]/[22px] font-medium text-secondary">
+                  {known.title}
+                </p>
+              ) : (
+                <SkeletonLine line="h-[22px]" width="60%" />
+              )}
+              <div>
+                <SkeletonLine line="h-[34px]" bar="h-5" width="92%" />
+                <SkeletonLine line="h-[34px]" bar="h-5" width="64%" />
+              </div>
+              <SkeletonLine line="h-5" bar="h-2" width="44%" />
+              <div>
+                <SkeletonLine line="h-6" width="96%" />
+                <SkeletonLine line="h-6" width="88%" />
+                <SkeletonLine line="h-6" width="52%" />
+              </div>
+            </div>
+            {next ? (
+              <div className="t-skel-fade flex flex-col gap-2">
+                <p className="m-0 text-[13px]/[18px] font-medium text-highlight">
+                  Next
+                </p>
+                <p
+                  className={cn(
+                    "m-0 font-medium text-text",
+                    next.length > 180
+                      ? "text-[16px]/[25px]"
+                      : "text-[19px]/7 tracking-[-0.01em]",
+                  )}
+                >
+                  {next}
+                </p>
+              </div>
+            ) : null}
           </div>
-        ))}
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-6">
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                {known ? (
+                  <p className="m-0 text-page-title leading-[34px] font-bold tracking-[-0.02em] text-heading">
+                    {known.title}
+                  </p>
+                ) : (
+                  <SkeletonLine line="h-[34px]" bar="h-5" width="56%" />
+                )}
+                {known ? (
+                  known.description && (
+                    <p className="m-0 max-w-[600px] text-[14px] leading-[21px] text-text-muted">
+                      {known.description}
+                    </p>
+                  )
+                ) : (
+                  <SkeletonLine line="h-[21px]" width="72%" />
+                )}
+                {known ? (
+                  <p className="m-0 pt-1 font-mono text-[12px] leading-4 text-secondary">
+                    {known.projectSlug}
+                  </p>
+                ) : (
+                  <SkeletonLine line="h-5 pt-1" bar="h-2" width="96px" />
+                )}
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <span className="t-skel-bar h-8 w-[98px]" />
+                <span className="t-skel-bar h-8 w-10" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-6 @min-[820px]:flex-row @min-[820px]:gap-10">
+              <div className="flex min-w-0 flex-col gap-3 @min-[820px]:max-w-[540px] @min-[820px]:flex-1">
+                <SkeletonLine line="h-[25px]" bar="h-3.5" width="74%" />
+                <div>
+                  <SkeletonLine line="h-[21px]" width="94%" />
+                  <SkeletonLine line="h-[21px]" width="86%" />
+                  <SkeletonLine line="h-[21px]" width="62%" />
+                </div>
+                <SkeletonLine line="h-5 pt-1" bar="h-2" width="132px" />
+              </div>
+              {(next || !known) && (
+                <div className="flex flex-col gap-2.5 border-t border-line pt-4 @min-[820px]:w-[280px] @min-[820px]:shrink-0 @min-[820px]:border-t-0 @min-[820px]:border-l @min-[820px]:pt-0 @min-[820px]:pl-6">
+                  {next ? (
+                    <div className="t-skel-fade flex flex-col gap-2.5">
+                      <p className="m-0 text-[12px] leading-4 font-medium text-highlight">
+                        Next
+                      </p>
+                      <p className="m-0 text-[15px] leading-[22px] font-medium text-text">
+                        {next}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <SkeletonLine line="h-4" bar="h-2" width="32px" />
+                      <div>
+                        <SkeletonLine line="h-[22px]" width="96%" />
+                        <SkeletonLine line="h-[22px]" width="82%" />
+                        <SkeletonLine line="h-[22px]" width="48%" />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <SkeletonSection widths={["34%", "26%", "30%"]} />
+        <SkeletonSection widths={["42%", "36%"]} />
       </div>
     </main>
+  );
+}
+
+function SkeletonSection({ widths }: { widths: string[] }) {
+  return (
+    <div>
+      <SkeletonLine line="h-4 mb-1.5" bar="h-2" width="40px" />
+      {widths.map((width) => (
+        <div
+          key={width}
+          className="flex h-[38px] items-center justify-between border-t border-line"
+        >
+          <span className="t-skel-bar h-2.5" style={{ width }} />
+          <span className="t-skel-bar h-2 w-9" />
+        </div>
+      ))}
+    </div>
   );
 }
 

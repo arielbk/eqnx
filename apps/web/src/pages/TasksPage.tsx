@@ -22,6 +22,7 @@ import { FirstTask } from "../components/FirstTask.tsx";
 import { TaskRow } from "../components/TaskRow.tsx";
 import { CheckIcon } from "../components/icons.tsx";
 import {
+  SkeletonLine,
   SkeletonReveal,
   useSkeletonReveal,
 } from "../components/SkeletonReveal.tsx";
@@ -200,9 +201,9 @@ export function TasksView({
                 }
               />
             </p>
-          ) : (
-            <span className="t-skel-bar block h-3.5 w-36" aria-hidden="true" />
-          )}
+          ) : reveal.showSkeleton ? (
+            <span className="t-skel-bar h-2.5 w-28" aria-hidden="true" />
+          ) : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
           {desktop && !emptyBoard && (
@@ -315,23 +316,41 @@ function Summary({
   );
 }
 
+/** Rows the height of the real ones, fading out: how many are coming isn't known. */
+const SKELETON_ROWS = [
+  ["46%", "78%"],
+  ["34%", "64%"],
+  ["52%", "84%"],
+  ["40%", "58%"],
+  ["30%", "72%"],
+  ["44%", "66%"],
+] as const;
+
 function TaskListSkeleton() {
   return (
     <div className="pt-9">
-      <span className="t-skel-bar mb-1.5 block h-4 w-14" />
-      <ul className="flex flex-col m-0 p-0 list-none">
-        {Array.from({ length: 6 }, (_, i) => (
+      <SkeletonLine line="h-4 mb-1.5" bar="h-2" width="52px" />
+      <ul className="m-0 flex list-none flex-col p-0">
+        {SKELETON_ROWS.map(([title, subtitle], i) => (
           <li
             key={i}
-            className="task-row-skeleton flex items-start gap-5 border-t border-row-rule py-[11px]"
+            className="task-row-skeleton flex items-start gap-5 border-t border-row-rule py-3 md:py-[11px]"
+            style={{ opacity: 1 - i * 0.15 }}
           >
-            <div className="flex-1 min-w-0 flex flex-col gap-[3px]">
-              <span className="t-skel-bar h-5 w-56 max-w-full" />
-              <span className="t-skel-bar h-[18px] w-80 max-w-full" />
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <SkeletonLine line="h-[22px] md:h-5" bar="h-3" width={title} />
+              <SkeletonLine line="h-5 md:h-[18px]" width={subtitle} />
+              <SkeletonLine line="h-5 md:hidden" bar="h-2" width="96px" />
             </div>
-            <span className="t-skel-bar my-1 h-3 w-lane-project flex-shrink-0 max-sm:hidden" />
-            <span className="t-skel-bar my-1 h-3 w-lane-tokens flex-shrink-0" />
-            <span className="t-skel-bar my-1 h-3 w-lane-time flex-shrink-0" />
+            <div className="w-lane-project shrink-0 max-md:hidden">
+              <SkeletonLine line="h-5" bar="h-2" width="60%" />
+            </div>
+            <div className="flex w-lane-tokens shrink-0 justify-end max-md:hidden">
+              <SkeletonLine line="h-5" bar="h-2" width="28px" />
+            </div>
+            <div className="flex w-lane-time shrink-0 justify-end">
+              <SkeletonLine line="h-[22px] md:h-5" bar="h-2" width="36px" />
+            </div>
           </li>
         ))}
       </ul>

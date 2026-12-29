@@ -14,6 +14,7 @@ import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import {
   createMemoryRouter,
+  Link,
   MemoryRouter,
   RouterProvider,
   Route,
@@ -29,7 +30,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { TaskTimeline } from "@trace/core";
+import type { TaskSummary, TaskTimeline } from "@trace/core";
 import type { ParsedStateMd } from "@trace/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LeftOffPanel, TaskPage, TaskTimelineView } from "./TaskPage.tsx";
@@ -2522,6 +2523,41 @@ describe("TaskPage", () => {
         0,
       );
     });
+  });
+
+  test("moving to a task that is slow to load shows what the list knew of it", async () => {
+    const known = {
+      ...makeTimeline("slow-task").task,
+      title: "Slow task",
+      nextStep: "Finish the slow part",
+    } as TaskSummary;
+    const first = makeTimeline("my-task");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) =>
+        String(url).includes("slow-task")
+          ? new Promise(() => {})
+          : Promise.resolve(
+              new Response(JSON.stringify(first), { status: 200 }),
+            ),
+      ),
+    );
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <MemoryRouter initialEntries={["/task/my-task"]}>
+          <Link to="/task/slow-task">Switch</Link>
+          <Routes>
+            <Route path="/task/:id" element={<TaskPage known={known} />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("heading", { name: "My task" });
+
+    fireEvent.click(screen.getByText("Switch"));
+    expect(screen.getByText("Slow task")).toBeInTheDocument();
+    expect(screen.getByText("Finish the slow part")).toBeInTheDocument();
+    expect(screen.queryByText("My task")).not.toBeInTheDocument();
   });
 
   test("carries the same global account control as the task list", async () => {

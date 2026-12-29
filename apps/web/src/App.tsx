@@ -9,7 +9,7 @@ import {
   useMatch,
 } from "react-router";
 import { TasksView } from "./pages/TasksPage.tsx";
-import { TaskPage } from "./pages/TaskPage.tsx";
+import { TaskDetailSkeleton, TaskPage } from "./pages/TaskPage.tsx";
 import { traceApiOrigin } from "./lib/api-origin.ts";
 import {
   CloudAccountContext,
@@ -90,9 +90,18 @@ function Board() {
     const phone = resumes && !desktop;
     if ((savedId || phone) && tasksQuery.isPending) {
       return (
-        <p role="status" className="p-6 text-text-muted">
-          Loading tasks…
-        </p>
+        <>
+          {desktop && <TopBar />}
+          <div role="status" aria-label="Loading tasks">
+            <div
+              aria-hidden="true"
+              inert
+              style={{ "--skel-delay": "150ms" } as CSSProperties}
+            >
+              <TaskDetailSkeleton />
+            </div>
+          </div>
+        </>
       );
     }
     const openTasks = visibleTasks(tasks);
@@ -143,7 +152,9 @@ function Board() {
               <>
                 <Route
                   path="/task/:id"
-                  element={<TaskPage sidebarPinned={sidebarPinned} />}
+                  element={
+                    <TaskPage known={current} sidebarPinned={sidebarPinned} />
+                  }
                 />
                 <Route
                   path="/task/:id/docs/*"

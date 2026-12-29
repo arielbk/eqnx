@@ -25,6 +25,11 @@ export interface SkeletonRevealOptions {
   delayMs?: number;
   /** Minimum time a shown skeleton stays up before revealing. */
   minVisibleMs?: number;
+  /**
+   * Mount the skeleton layer at once, because it holds something real to read.
+   * Its bars still wait out `delayMs`.
+   */
+  immediate?: boolean;
 }
 
 export interface SkeletonRevealState {
@@ -51,11 +56,23 @@ export interface SkeletonRevealState {
  */
 export function useSkeletonReveal(
   ready: boolean,
-  { delayMs = DEFAULT_DELAY_MS, minVisibleMs = DEFAULT_MIN_VISIBLE_MS }: SkeletonRevealOptions = {},
+  {
+    delayMs = DEFAULT_DELAY_MS,
+    minVisibleMs = DEFAULT_MIN_VISIBLE_MS,
+    immediate = false,
+  }: SkeletonRevealOptions = {},
 ): SkeletonRevealState {
   // Mounting already-ready (cached data) skips straight to content.
-  const [phase, setPhase] = useState<Phase>(ready ? "done" : "pre");
+  const [phase, setPhase] = useState<Phase>(
+    ready ? "done" : immediate ? "skeleton" : "pre",
+  );
+  // When the bars become visible, which an immediate layer puts off itself.
   const shownAt = useRef<number | null>(null);
+  const [early] = useState(phase === "skeleton");
+
+  useEffect(() => {
+    if (early) shownAt.current ??= Date.now() + delayMs;
+  }, [early, delayMs]);
 
   // pre: wait out the delay. If ready lands first, skip straight to done (no
   // skeleton, no cross-fade); otherwise promote to skeleton and remember when.
@@ -77,6 +94,11 @@ export function useSkeletonReveal(
   useEffect(() => {
     if (phase !== "skeleton" || !ready) return;
     const elapsed = Date.now() - (shownAt.current ?? Date.now());
+    // The bars never showed, so there is nothing to fade away from.
+    if (elapsed < 0) {
+      setPhase("done");
+      return;
+    }
     const wait = Math.max(0, minVisibleMs - elapsed);
     const timer = setTimeout(() => setPhase("reveal"), wait);
     return () => clearTimeout(timer);
@@ -99,8 +121,7 @@ export function useSkeletonReveal(
 /**
  * The `t-skel` cross-fade slot: renders the skeleton layer, the content layer,
  * or both (during the reveal), wired to a `useSkeletonReveal` state. The
- * skeleton is decorative — it renders `aria-hidden` inside a single wrapper so
- * the pulse animates one element, not every bar.
+ * skeleton is decorative, so it renders `aria-hidden` and `inert`.
  */
 export function SkeletonReveal({
   state,
@@ -121,13 +142,33 @@ export function SkeletonReveal({
     >
       {showSkeleton ? (
         <div
-          className={cn("t-skel-skeleton", !revealing && "is-pulsing")}
+          className="t-skel-skeleton"
           aria-hidden="true"
+          inert
         >
           {skeleton}
         </div>
       ) : null}
       {showContent ? <div className="t-skel-content">{children}</div> : null}
     </div>
+  );
+}
+
+/** A line of text still to come: `line` is its line box, `bar` the ink in it. */
+export function SkeletonLine({
+  line,
+  bar = "h-2.5",
+  width,
+  className,
+}: {
+  line: string;
+  bar?: string;
+  width: string;
+  className?: string;
+}) {
+  return (
+    <span className={cn("flex items-center", line, className)}>
+      <span className={cn("t-skel-bar max-w-full", bar)} style={{ width }} />
+    </span>
   );
 }

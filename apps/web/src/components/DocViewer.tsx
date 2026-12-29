@@ -12,6 +12,7 @@ import { resolveTaskDocLink } from "../lib/doc-link-resolver.ts";
 import { useTraceDataSource } from "../lib/trace-data-source.ts";
 import { cn } from "../lib/utils.ts";
 import { Dropdown, DropdownContent, DropdownTrigger } from "./ui/Dropdown.tsx";
+import { SkeletonLine } from "./SkeletonReveal.tsx";
 import { useClipboardCopy } from "./useClipboardCopy.ts";
 
 export type PromotedDoc = {
@@ -423,7 +424,14 @@ function DocViewerBody({
   });
 
   if (query.isPending) {
-    return <p className="doc-loading text-text-muted">Loading…</p>;
+    return (
+      <div role="status" aria-label="Loading document" className="doc-loading">
+        <SkeletonLine line="h-9 mb-3" bar="h-4" width="58%" />
+        {["96%", "90%", "97%", "44%"].map((width) => (
+          <SkeletonLine key={width} line="h-[25px]" width={width} />
+        ))}
+      </div>
+    );
   }
 
   if (query.isError) {
