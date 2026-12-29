@@ -11,6 +11,8 @@ afterEach(() => {
 test.each(["/", "/home"])("the logo on %s stays there", (path) => {
   window.history.replaceState(null, "", path);
   render(<Nav />);
-  const logo = screen.getByText<HTMLAnchorElement>("EQNX");
+  const logo = screen.getByLabelText<HTMLAnchorElement>("EQNX", {
+    selector: "a",
+  });
   expect(new URL(logo.href).pathname).toBe(path);
 });

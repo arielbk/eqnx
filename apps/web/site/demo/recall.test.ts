@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { PHRASES } from "../sections/RecallPrompt.tsx";
 import { matchTask, RECALL_TASKS } from "./recall.ts";
 
 describe("matchTask", () => {
@@ -29,12 +28,15 @@ describe("matchTask", () => {
     expect(matchTask(text)?.id).toBe(id);
   });
 
-  test.each(["", "   ", "let's get back to that thing", "dark mode", "the checkbox bug"])(
-    "finds nothing for %j",
-    (text) => {
-      expect(matchTask(text)).toBeUndefined();
-    },
-  );
+  test.each([
+    "",
+    "   ",
+    "let's get back to that thing",
+    "dark mode",
+    "the checkbox bug",
+  ])("finds nothing for %j", (text) => {
+    expect(matchTask(text)).toBeUndefined();
+  });
 
   test("the most words win", () => {
     expect(matchTask("retry the payment webhook")?.id).toBe("webhooks");
@@ -43,14 +45,11 @@ describe("matchTask", () => {
 
 test("titles are the demo workspace's own", () => {
   const seed = readFileSync(
-    path.resolve(import.meta.dirname, "../../../../scripts/seed-demo-sandbox.ts"),
+    path.resolve(
+      import.meta.dirname,
+      "../../../../scripts/seed-demo-sandbox.ts",
+    ),
     "utf8",
   );
   for (const { title } of RECALL_TASKS) expect(seed).toContain(`"${title}"`);
-});
-
-test("there is one phrase for each task, and it finds that task", () => {
-  expect(PHRASES.map(({ says }) => matchTask(says)?.id)).toEqual(
-    RECALL_TASKS.map(({ id }) => id),
-  );
 });

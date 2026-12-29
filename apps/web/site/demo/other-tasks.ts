@@ -33,36 +33,33 @@ const OTHERS: readonly Other[] = [
       "Durable webhook delivery with exponential backoff, a dead-letter table, and a redelivery admin endpoint",
     project: "atlas-api",
     at: "2026-07-05T12:00:00.000Z",
-    summary: "Webhook retries: four slices merged, redelivery endpoint next",
+    summary: "Retries work. Resending by hand is next.",
     decisions: [
       "Backoff schedule is fixed (1m, 5m, 30m, 2h, 12h) with full jitter; no per-endpoint configuration in v1.",
       "Worker claims due attempts with FOR UPDATE SKIP LOCKED: no advisory locks, no queue dependency.",
       "Dead-lettered deliveries keep the full final response body for debugging, truncated at 64KB.",
     ],
     currentState: list(
-      "Four of six slices are merged; the suite is green at 118 tests.",
-      "Redelivery must reset attempt_count but keep the original payload hash.",
+      "Four of the six parts are done. 118 tests pass.",
+      "A failed webhook is tried again after 1, 5 and 30 minutes, then twice more.",
     ),
     openQuestions: [
       "Should delivery-metrics count per endpoint or per workspace first?",
     ],
-    nextStep:
-      "<p>Add a way to resend a failed webhook by hand, and refuse it when the endpoint is switched off.</p>",
+    nextStep: "<p>Add a way to resend a failed webhook by hand</p>",
     steps: [
       {
         slice: "redelivery-endpoint",
+        what: "resending by hand",
         sessionTitle: "Redelivery endpoint",
-        doc: "webhook-retries.tasks.md",
-        updates: "state.md and the plan",
         tests: 124,
         createdAt: "2026-07-08T09:10:00.000Z",
         tokens: NO_TOKENS,
         after: {
-          summary:
-            "Webhook retries: failed deliveries can be resent, metrics next",
+          summary: "Failed webhooks can be resent. Counting them is next.",
           currentState: list(
-            "Five of six slices are merged; the suite is green at 124 tests.",
-            "A resend starts a new attempt chain and keeps the original payload hash.",
+            "Five of the six parts are done. 124 tests pass.",
+            "A resent webhook is the same as the first one.",
           ),
           nextStep:
             "<p>Count how many webhooks were tried, delivered and given up on, for each endpoint.</p>",
@@ -70,17 +67,16 @@ const OTHERS: readonly Other[] = [
       },
       {
         slice: "delivery-metrics",
+        what: "the counts",
         sessionTitle: "Delivery metrics",
-        doc: "webhook-retries.tasks.md",
-        updates: "state.md and the plan",
         tests: 129,
         createdAt: "2026-07-09T09:30:00.000Z",
         tokens: NO_TOKENS,
         after: {
-          summary: "Webhook retries: every slice merged, ready to roll out",
+          summary: "Everything is built. It’s ready to turn on.",
           currentState: list(
-            "All six slices are merged; the suite is green at 129 tests.",
-            "Every endpoint reports attempted, succeeded and dead-lettered deliveries.",
+            "All six parts are done. 129 tests pass.",
+            "Every endpoint shows what was sent, delivered and given up on.",
           ),
           nextStep:
             "<p>Turn retries on for one customer, and watch the dead-letter table for a day.</p>",
@@ -95,36 +91,33 @@ const OTHERS: readonly Other[] = [
       "Decide and implement the conflict strategy for offline edits: per-field last-writer-wins with vector clocks, surfaced in a conflict banner",
     project: "pulse-mobile",
     at: "2026-07-03T12:00:00.000Z",
-    summary: "Offline sync: clocks merged, the conflict banner next",
+    summary: "Edits merge. The conflict banner is next.",
     decisions: [
       "Per-field last-writer-wins with vector clocks over a full CRDT: automerge’s 1.9MB and storage migration were not worth it.",
       "Clock ties break by device id, so every device agrees.",
       "Same-field conflicts surface a banner (keep mine / take theirs); sync never blocks on an answer.",
     ],
     currentState: list(
-      "Vector clocks are merged, trimmed to the last four devices.",
+      "Edits to different fields merge by themselves.",
       "The conflict banner is built, but it still shows made-up conflicts.",
     ),
     openQuestions: [
-      "Do records from before clocks existed need a migration, or can a missing clock read as zero?",
+      "Do old notes need a migration, or can a missing clock count as zero?",
     ],
-    nextStep:
-      "<p>Show the conflict banner when two edits really clash, then delete the mock data behind it.</p>",
+    nextStep: "<p>Show the conflict banner when two edits really clash</p>",
     steps: [
       {
         slice: "conflict-banner",
+        what: "the conflict banner",
         sessionTitle: "Real conflicts in the banner",
-        doc: "sync-conflicts.design.md",
-        updates: "state.md",
         tests: 63,
         createdAt: "2026-07-08T11:20:00.000Z",
         tokens: NO_TOKENS,
         after: {
-          summary:
-            "Offline sync: real conflicts reach the banner, ready to try",
+          summary: "Real conflicts reach the banner. It’s ready to try.",
           currentState: list(
             "The banner shows when two devices edit the same field; the mock data is gone.",
-            "63 tests green, with both answers covered.",
+            "63 tests pass.",
           ),
           nextStep:
             "<p>Edit the same note on two phones in airplane mode, and check that both get the banner.</p>",
@@ -139,34 +132,32 @@ const OTHERS: readonly Other[] = [
       "Per-key sliding-window rate limits at the Fastify plugin layer, with Redis-backed counters and standard rate-limit headers",
     project: "atlas-api",
     at: "2026-06-30T12:00:00.000Z",
-    summary: "Rate limiting: headers done, the Redis outage path next",
+    summary: "The limits work. Redis going down is next.",
     decisions: [
       "Sliding window over two weighted fixed counters, one Lua script, no clock coupling.",
       "Requests go through when Redis is down: availability beats strictness for v1.",
     ],
     currentState: list(
-      "The plugin limits each route, and the Lua script is reviewed.",
-      "The headers are in. The 429 path has tests; a Redis outage does not yet.",
+      "Each route has its own limit.",
+      "Going over the limit is tested. Redis going down isn’t yet.",
     ),
     openQuestions: [
       "Do internal service tokens skip the limits, or get ten times the room?",
     ],
-    nextStep:
-      "<p>Stop Redis and check that requests still get through, then count how often that happens.</p>",
+    nextStep: "<p>Stop Redis and check that requests still get through</p>",
     steps: [
       {
         slice: "redis-outage",
+        what: "the Redis check",
         sessionTitle: "Redis outage path",
-        doc: "rate-limiting.prd.md",
-        updates: "state.md",
         tests: 38,
         createdAt: "2026-07-08T15:45:00.000Z",
         tokens: NO_TOKENS,
         after: {
-          summary: "Rate limiting: safe without Redis, ready to switch on",
+          summary: "It’s safe without Redis. Ready to switch on.",
           currentState: list(
             "With Redis stopped, requests go through and a counter goes up.",
-            "38 tests green, the outage included.",
+            "38 tests pass.",
           ),
           nextStep:
             "<p>Log who would have been limited for a week, before turning anyone away.</p>",

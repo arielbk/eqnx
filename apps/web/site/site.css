@@ -20,15 +20,17 @@
 /* The page sits one step darker than the app, so its pieces read as surfaces. */
 :root {
   --site-bg: #0b1015;
-  --site-stage: #1d2730;
+  --site-ground: #1d2730;
   --site-gutter: 20px;
   @media (width >= 768px) {
     --site-gutter: 40px;
   }
-  /* The text keeps to a column of 1082px inside the 1440px page. */
   @media (width >= 1200px) {
-    --site-gutter: max(80px, (min(100vw, 1440px) - 1082px) / 2);
+    --site-gutter: 80px;
   }
+  /* Nothing on this page shrinks when it is pressed; see `.t-control` below. */
+  --press-scale: 1;
+  --icon-swap-start-scale: 1;
 }
 
 body {
@@ -54,48 +56,19 @@ body {
   -moz-osx-font-smoothing: auto;
 }
 
-.app-fade {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    in oklab 180deg,
-    transparent 0%,
-    var(--color-bg) 92%
-  );
-}
-
-/* These answer a press themselves. */
-.t-control,
-.install {
+/*
+ * A press goes dark at once and comes back slowly, like a key with a light under
+ * it. The shape stays as it is.
+ */
+.t-control {
   -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--dur-hover) ease,
+    background-color var(--dur-hover) ease,
+    border-color var(--dur-hover) ease,
+    filter 240ms ease;
 }
-
-.start-over {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--color-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-strong);
-  text-underline-offset: 4px;
-  cursor: pointer;
-}
-.start-over::after {
-  content: "";
-  position: absolute;
-  inset: -12px -8px;
-}
-.start-over:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-@media (hover: hover) {
-  .start-over:hover {
-    color: var(--color-heading);
-  }
+.t-control:active:not(:disabled, [aria-disabled="true"]) {
+  filter: brightness(0.72);
+  transition-duration: 0s;
 }

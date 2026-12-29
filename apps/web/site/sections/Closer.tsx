@@ -1,22 +1,55 @@
 import { InstallCommand } from "./InstallCommand.tsx";
-import { BODY } from "./type.ts";
+import { Row } from "./Row.tsx";
 
-/** The last word before the footer, on the page's own left edge. */
-export function Closer() {
+const PROSE =
+  "m-0 text-[18px] leading-[29px] md:text-[20px] md:leading-[33px] text-[#dce2e8]";
+
+export function Story() {
   return (
-    <section className="flex flex-col items-start gap-10 px-(--site-gutter) pt-22 pb-18 md:pt-40 md:pb-32 lg:flex-row lg:items-end lg:justify-between">
-      <div className="flex flex-col gap-5">
-        <h2 className="m-0 text-[clamp(40px,calc(26px+2vw),60px)] leading-[1.07] font-bold tracking-[-0.04em] text-heading">
-          It runs on your machine.
-        </h2>
-        <p className={`${BODY} max-w-[560px]`}>
-          No account needed. Sign in if you want your tasks on another computer.
+    <Row
+      top
+      title={
+        <>
+          I built it <br />
+          for myself.
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4 md:gap-5">
+        <p className={PROSE}>
+          Agents lose track in long sessions, so I started a fresh one every
+          time. That worked better, but I kept re-explaining what we’d already
+          done. It was worst when I came back to something after working on
+          something else.
+        </p>
+        <p className={PROSE}>
+          And with agents, you can be working on a million things at once. I
+          wanted one place to keep track of it all. I’ve used EQNX for my own
+          work since May.
         </p>
       </div>
-      {/* Not on a phone: the command has nowhere to run there. */}
-      <div className="hidden shrink-0 md:block">
-        <InstallCommand boxed />
-      </div>
-    </section>
+    </Row>
+  );
+}
+
+/** The last word before the footer. */
+export function Closer() {
+  return (
+    <div className="pb-12 md:pb-[72px]">
+      <Row
+        top
+        title={
+          <>
+            Try it on what <br />
+            you’re doing now.
+          </>
+        }
+      >
+        <InstallCommand
+          large
+          note="Free and open source. Your tasks stay on your computer unless you sign in."
+        />
+      </Row>
+    </div>
   );
 }

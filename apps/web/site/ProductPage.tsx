@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { DemoProvider } from "./demo/DemoProvider.tsx";
-import { Closer } from "./sections/Closer.tsx";
+import { Closer, Story } from "./sections/Closer.tsx";
 import { DocsSection } from "./sections/DocsSection.tsx";
 import { Footer } from "./sections/Footer.tsx";
 import { Hero } from "./sections/Hero.tsx";
+import { HeroTask } from "./sections/HeroTask.tsx";
 import { Nav } from "./sections/Nav.tsx";
-import { RecallSection } from "./sections/RecallSection.tsx";
-import { SessionsShowcase } from "./sections/SessionsShowcase.tsx";
-import { TaskDemo } from "./sections/TaskDemo.tsx";
+import { TasksSection } from "./sections/TasksSection.tsx";
+import { TerminalSection } from "./sections/TerminalSection.tsx";
 
 export function ProductPage() {
   return (
@@ -17,13 +17,12 @@ export function ProductPage() {
         <Measure>
           <Hero />
         </Measure>
-        <TaskDemo />
+        <HeroTask />
         <Measure>
+          <TasksSection />
           <DocsSection />
-          <SessionsShowcase />
-        </Measure>
-        <RecallSection />
-        <Measure>
+          <TerminalSection />
+          <Story />
           <Closer />
         </Measure>
       </main>
@@ -32,7 +31,7 @@ export function ProductPage() {
   );
 }
 
-/** The page's width. The menu, the demo, the prompt and the footer break it. */
+/** The page's width. The menu, the gradient and the footer break it. */
 function Measure({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-[1440px]">{children}</div>;
 }

@@ -1,0 +1,32 @@
+.tasks-piece {
+  padding-block: 24px 12px;
+  @media (width >= 768px) {
+    padding-block: 32px;
+  }
+}
+/* The list is about what is next, so it leaves the app's token lane out. */
+.tasks-piece .task-row-tokens {
+  display: none;
+}
+/* Without the room for hover actions the app gives them a line of their own. */
+@media (hover: none), (width <= 930px) {
+  .tasks-piece .task-row-actions {
+    display: none;
+  }
+}
+/* A narrow list says the whole of what is next. */
+@media (width < 768px) {
+  .tasks-piece .task-row .truncate {
+    white-space: normal;
+  }
+}
+
+.open-task [data-testid="task-description"] {
+  display: none;
+}
+@media (width >= 768px) {
+  .open-task h2[title] {
+    font-size: 22px;
+    line-height: 29px;
+  }
+}

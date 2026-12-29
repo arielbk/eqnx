@@ -26,10 +26,9 @@ export type Step = {
   /** Its checkbox in the checkout's task DAG. */
   checkbox?: number;
   slice: string;
+  /** The same in plain words, after "Building". */
+  what: string;
   sessionTitle: string;
-  /** What the agent reads beside the state, writes after, and how it ended. */
-  doc: string;
-  updates: string;
   tests: number;
   createdAt: string;
   tokens: {
@@ -49,9 +48,8 @@ export const STEPS: readonly Step[] = [
   {
     checkbox: 4,
     slice: "payment-step",
+    what: "the payment step",
     sessionTitle: "Payment step confirm flow",
-    doc: "handoff-2026-07-03.md",
-    updates: "state.md and the plan",
     tests: 41,
     createdAt: "2026-07-07T09:20:00.000Z",
     tokens: {
@@ -61,11 +59,11 @@ export const STEPS: readonly Step[] = [
       cacheRead: 1_904_310,
     },
     after: {
-      summary: "Checkout wizard: payment step landed, confirmation next",
+      summary: "Payment works. Confirmation is next.",
       currentState: list(
-        "payment-step is merged behind checkout_wizard_v2; the intent survives a remount.",
-        "41 tests green across the wizard suite; typecheck clean.",
-        "The confirmation step is the last screen before the flag can go to 10%.",
+        "The payment step works, and a reload never charges twice.",
+        "41 tests pass.",
+        "The confirmation page is the last one to build.",
       ),
       nextStep:
         "<p>Build the confirmation step: show the order, email the receipt, and wait for Stripe to say it’s paid.</p>",
@@ -74,9 +72,8 @@ export const STEPS: readonly Step[] = [
   {
     checkbox: 5,
     slice: "confirmation-step",
+    what: "the confirmation step",
     sessionTitle: "Confirmation step and receipt email",
-    doc: "checkout-wizard.tasks.md",
-    updates: "state.md and the plan",
     tests: 47,
     createdAt: "2026-07-08T14:05:00.000Z",
     tokens: {
@@ -86,11 +83,11 @@ export const STEPS: readonly Step[] = [
       cacheRead: 1_410_870,
     },
     after: {
-      summary: "Checkout wizard: all four steps work, telemetry next",
+      summary: "All four steps work. Tracking is next.",
       currentState: list(
-        "All four steps are merged behind checkout_wizard_v2, from cart review to confirmation.",
-        "47 tests green across the wizard suite; typecheck clean.",
-        "Client-side confirmation is enough for v1; webhook polling is not needed.",
+        "All four steps work, from the cart to the receipt.",
+        "47 tests pass.",
+        "It’s still behind the feature flag, so no customer has seen it.",
       ),
       nextStep:
         "<p>Track which step people leave the checkout on, before it goes to half of all traffic.</p>",
@@ -99,9 +96,8 @@ export const STEPS: readonly Step[] = [
   {
     checkbox: 6,
     slice: "abandonment-telemetry",
+    what: "the tracking",
     sessionTitle: "Step-level drop-off events",
-    doc: "checkout-wizard.prd.md",
-    updates: "state.md and the plan",
     tests: 52,
     createdAt: "2026-07-09T10:40:00.000Z",
     tokens: {
@@ -111,11 +107,11 @@ export const STEPS: readonly Step[] = [
       cacheRead: 984_200,
     },
     after: {
-      summary: "Checkout wizard: every slice merged, ready to roll out",
+      summary: "Everything is built. It’s ready to turn on.",
       currentState: list(
-        "Every slice in the plan is merged behind checkout_wizard_v2.",
-        "52 tests green across the wizard suite; typecheck clean.",
-        "Drop-off events reach the analytics pipeline from all four steps.",
+        "Every step in the plan is done.",
+        "52 tests pass.",
+        "You can see which step people leave on.",
       ),
       nextStep:
         "<p>Turn the new checkout on for 10% of traffic, and watch the payment step for two days.</p>",
