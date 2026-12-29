@@ -16,7 +16,10 @@ export function Hero() {
           you stopped.
         </p>
         <div className="shrink-0">
-          <InstallCommand note="Free and open source. No account needed." />
+          <InstallCommand
+            from="hero"
+            note="Free and open source. No account needed."
+          />
         </div>
       </div>
     </section>

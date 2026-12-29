@@ -81,8 +81,15 @@
     text-underline-offset: 4px;
   }
 }
-.footer-note {
+.footer-note p {
   margin: 0;
+}
+.footer-note a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.footer-note {
   color: var(--color-secondary);
   font-size: 13px;
   line-height: 20px;

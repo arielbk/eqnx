@@ -28,6 +28,20 @@ async function buildWith(configFile: string, root: string, mode: string) {
   return outDir;
 }
 
+async function scriptsIn(outDir: string): Promise<Map<string, string>> {
+  const files = await readdir(outDir, { recursive: true });
+  return new Map(
+    await Promise.all(
+      files
+        .filter((file) => file.endsWith(".js"))
+        .map(
+          async (file) =>
+            [file, await readFile(path.join(outDir, file), "utf8")] as const,
+        ),
+    ),
+  );
+}
+
 test("the product page ships the redirect, for / only", async () => {
   const outDir = await buildWith(
     "vite.site.config.ts",
@@ -46,7 +60,28 @@ test("the product page ships the redirect, for / only", async () => {
   const html = await readFile(path.join(outDir, "index.html"), "utf8");
   expect(html).toContain('<link rel="canonical" href="https://eqnx.ai/" />');
   expect(html).not.toContain("_worker");
+
+  // Analytics loads after the page, from its own file, and only from here.
+  const entry = html.match(/src="\/(assets\/[^"]+\.js)"/)?.[1] ?? "";
+  const scripts = await scriptsIn(outDir);
+  expect(scripts.get(entry)).toContain("eu.i.posthog.com");
+  expect(scripts.get(entry)).not.toContain("$device_id");
+  expect([...scripts.values()].join()).toContain("$device_id");
+  expect(html).not.toMatch(/posthog/i);
 });
+
+// "Without an account EQNX stays local and sends nothing": the local board is
+// the build the CLI carries.
+test.each(["production", "hosted"])(
+  "the %s board has no analytics in it",
+  async (mode) => {
+    const outDir = await buildWith("vite.config.ts", app, mode);
+
+    const scripts = await scriptsIn(outDir);
+    expect(scripts.size).toBeGreaterThan(0);
+    for (const code of scripts.values()) expect(code).not.toMatch(/posthog/i);
+  },
+);
 
 test("the hosted app never ships it", async () => {
   const outDir = await buildWith("vite.config.ts", app, "hosted");

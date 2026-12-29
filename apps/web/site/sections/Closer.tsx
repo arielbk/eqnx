@@ -46,6 +46,7 @@ export function Closer() {
         }
       >
         <InstallCommand
+          from="closer"
           large
           note="Free and open source. Your tasks stay on your computer unless you sign in."
         />

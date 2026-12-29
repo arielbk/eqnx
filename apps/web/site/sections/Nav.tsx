@@ -1,3 +1,4 @@
+import { track } from "../analytics.ts";
 import { APP_URL, GITHUB_URL } from "../links.ts";
 import { Wordmark } from "./Wordmark.tsx";
 
@@ -18,6 +19,7 @@ export function Nav() {
       <nav className="flex items-center gap-5">
         <a
           href={GITHUB_URL}
+          onClick={() => track("github_opened", { from: "nav" })}
           aria-label="EQNX on GitHub"
           className="t-control -m-3 rounded-sm p-3 text-secondary! hover:text-heading! focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent"
         >
@@ -36,6 +38,7 @@ export function Nav() {
         </a>
         <a
           href={APP_URL}
+          onClick={() => track("app_opened", { from: "nav" })}
           className="t-control flex h-8 items-center rounded-sm border border-accent bg-accent-soft px-3 text-[13px] leading-[18px] font-semibold text-highlight! no-underline hover:border-highlight hover:text-heading! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Open the app

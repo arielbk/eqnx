@@ -7,8 +7,10 @@ packages:
 # false` placeholder until resolved). pnpm 11 replaced the v9/v10
 # `onlyBuiltDependencies` list with this `allowBuilds` map. esbuild's install
 # script links the platform-native binary that vite (web build) and vitest
-# depend on, so it is allowed here.
+# depend on, so it is allowed here. core-js (from posthog-js) only prints a
+# funding message, so it stays off.
 allowBuilds:
+  core-js: false
   esbuild: true
 
 # pnpm 11's default (`install`) reacts to any manifest edit — e.g. the release
