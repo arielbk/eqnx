@@ -73,8 +73,7 @@ test("an empty board on desktop shows the top bar without a sidebar", async () =
       name: "Start a task from your agent. It shows up here.",
     }),
   ).toBeVisible();
-  const bar = screen.getByTestId("top-bar");
-  expect(bar).toHaveTextContent("EQNX");
+  expect(screen.getByTestId("top-bar")).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Toggle sidebar" }),
   ).not.toBeInTheDocument();

@@ -34,14 +34,10 @@ export function PhoneTask({
   onDocLinkClick?: (event: MouseEvent<HTMLElement>) => void;
 }) {
   const { task, state, stateUpdatedAt, stateAuthor } = timeline;
-  const lists = (
-    [
-      ["Decisions made", state?.decisions ?? []],
-      ["Open questions", state?.openQuestions ?? []],
-    ] as const
-  ).filter(([, entries]) => entries.length > 0);
+  const decisions = state?.decisions ?? [];
+  const openQuestions = state?.openQuestions ?? [];
   const hasDetail =
-    Boolean(state && state.currentState.length > 0) || lists.length > 0;
+    Boolean(state && state.currentState.length > 0) || decisions.length > 0;
   const nextStep = state?.nextStep;
   const savedFrom = stateAuthor
     ? TOOL_LABELS[stateAuthor.tool]
@@ -104,11 +100,13 @@ export function PhoneTask({
                   }}
                 />
               )}
-              {lists.map(([label, entries]) => (
-                <div key={label}>
-                  <h3 className="mb-1 font-semibold text-text">{label}</h3>
+              {decisions.length > 0 && (
+                <div>
+                  <h3 className="mb-1 font-semibold text-text">
+                    Decisions made
+                  </h3>
                   <ul className="list-disc space-y-1 pl-4 marker:text-subtle">
-                    {entries.map((entry, i) => (
+                    {decisions.map((entry, i) => (
                       <li
                         key={i}
                         className="state-inline"
@@ -117,7 +115,7 @@ export function PhoneTask({
                     ))}
                   </ul>
                 </div>
-              ))}
+              )}
             </div>
           </ClampedSection>
         )}
@@ -138,6 +136,22 @@ export function PhoneTask({
             )}
             dangerouslySetInnerHTML={{ __html: nextStep }}
           />
+        </section>
+      )}
+      {openQuestions.length > 0 && (
+        <section aria-label="Open questions" className="flex flex-col gap-2">
+          <h2 className="m-0 text-[13px]/[18px] font-medium text-subtle">
+            Open questions
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[15px]/6 text-secondary">
+            {openQuestions.map((entry, i) => (
+              <li
+                key={i}
+                className="state-inline wrap-anywhere"
+                dangerouslySetInnerHTML={{ __html: entry }}
+              />
+            ))}
+          </ul>
         </section>
       )}
     </div>

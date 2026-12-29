@@ -1818,8 +1818,6 @@ test("LeftOffPanel renders all sections when full state is present", () => {
 
   expect(html).toContain("Current state");
   expect(html).toContain("Working on the checkout redesign");
-  expect(html).toContain("Use React Query for data fetching");
-  expect(html).toContain("Skip caching layer");
   expect(html).toContain("Auth flow is done");
   expect(html).toContain("Payment step is blocked");
   expect(html).toContain("Wire up the Stripe webhook handler");
@@ -1829,6 +1827,35 @@ test("LeftOffPanel renders all sections when full state is present", () => {
   expect(html).toContain("Decisions made");
   expect(html).toContain(">Next<");
   expect(html).toContain("Open questions");
+});
+
+test("LeftOffPanel keeps decisions behind their count until asked", async () => {
+  render(
+    <LeftOffPanel
+      state={{
+        summary: "Checkout",
+        decisions: ["Use React Query", "Skip the caching layer"],
+        currentState: [],
+        nextStep: undefined,
+        openQuestions: ["Do we support PayPal?"],
+      }}
+    />,
+  );
+  // Questions wait on the reader, so they show even without a next step.
+  expect(screen.getByText("Do we support PayPal?")).toBeInTheDocument();
+  expect(screen.queryByText("Use React Query")).not.toBeInTheDocument();
+
+  const toggle = screen.getByRole("button", { name: /Decisions made\s*2/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("Use React Query")).toBeInTheDocument();
+  expect(screen.getByText("Skip the caching layer")).toBeInTheDocument();
+
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(screen.queryByText("Use React Query")).not.toBeInTheDocument(),
+  );
 });
 
 test("LeftOffPanel omits headers for missing sections (partial state)", () => {

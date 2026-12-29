@@ -45,11 +45,6 @@ afterEach(() => {
 });
 
 describe("AppHeader", () => {
-  test("renders the EQNX wordmark", () => {
-    renderHeader();
-    expect(screen.getByText("EQNX")).toBeInTheDocument();
-  });
-
   test("wordmark opens the task browser on mobile", () => {
     renderHeader();
     const link = screen.getByRole("link", { name: "EQNX" });

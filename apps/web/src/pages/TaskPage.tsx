@@ -28,7 +28,7 @@ import {
   docDate,
 } from "../components/LatestDocs.tsx";
 import { TaskUsage } from "../components/TaskUsage.tsx";
-import { TaskSection } from "../components/TaskSection.tsx";
+import { Reveal, TaskSection } from "../components/TaskSection.tsx";
 import { ToolMark, TOOL_LABELS } from "../components/ToolMark.tsx";
 import { CopyPromptButton } from "../components/CopyPromptButton.tsx";
 import { DocViewer } from "../components/DocViewer.tsx";
@@ -1164,7 +1164,7 @@ export function LeftOffPanel({
   const hasSource = Boolean(
     updatedAt || stateAuthor || lastWorkedOn || changedSince,
   );
-  const showNext = Boolean(state.nextStep);
+  const { openQuestions } = state;
   const { changedBy } = state;
   const author = stateAuthor
     ? TOOL_LABELS[stateAuthor.tool]
@@ -1195,28 +1195,7 @@ export function LeftOffPanel({
             }}
           />
         )}
-        {(
-          [
-            ["Decisions made", state.decisions],
-            ["Open questions", state.openQuestions],
-          ] as const
-        ).map(
-          ([label, entries]) =>
-            entries.length > 0 && (
-              <div key={label}>
-                <h3 className="mb-1 font-semibold text-text">{label}</h3>
-                <ul className="list-disc space-y-1 pl-4 marker:text-subtle">
-                  {entries.map((entry, i) => (
-                    <li
-                      key={i}
-                      className="state-inline"
-                      dangerouslySetInnerHTML={{ __html: entry }}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ),
-        )}
+        {state.decisions.length > 0 && <Decisions entries={state.decisions} />}
         {hasSource && (
           <div
             data-testid="state-context"
@@ -1271,19 +1250,78 @@ export function LeftOffPanel({
           </div>
         )}
       </div>
-      {showNext && (
-        <div className="flex flex-col gap-2.5 border-t border-line pt-4 @min-[820px]:w-[280px] @min-[820px]:shrink-0 @min-[820px]:border-t-0 @min-[820px]:border-l @min-[820px]:pt-0 @min-[820px]:pl-6">
-          <h3 className="m-0 text-[12px] font-medium leading-4 text-highlight">
-            Next
-          </h3>
-          <div
-            data-testid="state-next-step"
-            className="left-off-prose min-w-0 text-[15px] font-medium leading-[22px]"
-            dangerouslySetInnerHTML={{ __html: state.nextStep ?? "" }}
-          />
+      {(state.nextStep || openQuestions.length > 0) && (
+        <div className="flex flex-col gap-6 border-t border-line pt-4 @min-[820px]:w-[280px] @min-[820px]:shrink-0 @min-[820px]:border-t-0 @min-[820px]:border-l @min-[820px]:pt-0 @min-[820px]:pl-6">
+          {state.nextStep && (
+            <div className="flex flex-col gap-2.5">
+              <h3 className="m-0 text-[12px] font-medium leading-4 text-highlight">
+                Next
+              </h3>
+              <div
+                data-testid="state-next-step"
+                className="left-off-prose min-w-0 text-[15px] font-medium leading-[22px]"
+                dangerouslySetInnerHTML={{ __html: state.nextStep }}
+              />
+            </div>
+          )}
+          {openQuestions.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="m-0 text-[12px] font-medium leading-4 text-subtle">
+                Open questions
+              </h3>
+              <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] leading-5 text-secondary">
+                {openQuestions.map((entry, i) => (
+                  <li
+                    key={i}
+                    className="state-inline wrap-anywhere"
+                    dangerouslySetInnerHTML={{ __html: entry }}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+/** Settled already, so they wait behind one line until someone asks why. */
+function Decisions({ entries }: { entries: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <h3 className="m-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="group inline-flex cursor-pointer items-center gap-2 rounded-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight"
+        >
+          Decisions made
+          <span className="font-normal text-subtle">{entries.length}</span>
+          <ChevronRight
+            size={12}
+            aria-hidden="true"
+            className={cn(
+              "text-subtle transition-transform duration-(--dur-reveal) ease-out group-hover:text-text motion-reduce:transition-none",
+              open && "rotate-90",
+            )}
+          />
+        </button>
+      </h3>
+      <Reveal open={open}>
+        <ul className="m-0 list-disc space-y-1 pt-1 pl-4 marker:text-subtle">
+          {entries.map((entry, i) => (
+            <li
+              key={i}
+              className="state-inline"
+              dangerouslySetInnerHTML={{ __html: entry }}
+            />
+          ))}
+        </ul>
+      </Reveal>
+    </div>
   );
 }
 

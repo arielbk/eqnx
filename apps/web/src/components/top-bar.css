@@ -41,8 +41,14 @@ html:has(.top-bar) {
   /* Puts the text at x=28, over the sidebar's. */
   padding: 0 10px;
   color: var(--color-heading);
-  font: 700 13px/16px var(--font-mono);
-  text-decoration: none;
+}
+
+/* The Q hangs below the line, so the drawing sits lower for the capitals to be
+   centered. */
+.top-bar-wordmark > svg {
+  display: block;
+  width: 48px;
+  margin-top: 3.14px;
 }
 
 .top-bar-tools {
