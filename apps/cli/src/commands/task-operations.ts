@@ -1,4 +1,9 @@
-import { resolveTaskDocsDir, type Task } from "@trace/core";
+import {
+  DOC_POINTER_SUFFIX,
+  resolveTaskDocsDir,
+  type Task,
+  type TaskDoc,
+} from "@trace/core";
 import {
   copyFileSync,
   existsSync,
@@ -10,7 +15,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import {
   parseAddDocOptions,
   parseMoveDocOptions,
@@ -218,7 +223,11 @@ export function taskCaptureOperation(
       : ctx.stdin || readFileSync(0, "utf8");
     const docFileName = parsed.docPath ? basename(parsed.docPath) : "capture.md";
 
-    const task = store.createTask(parsed.title, projectRoot);
+    const task = store.createTask(
+      parsed.title,
+      projectRoot,
+      parsed.description,
+    );
     const docsDir = resolveTaskDocsDir(databasePath, task.slug);
     mkdirSync(docsDir, { recursive: true });
     const docPath = join(docsDir, docFileName);
@@ -228,9 +237,10 @@ export function taskCaptureOperation(
       writeFileSync(docPath, contents);
     }
 
+    const docDescription = parsed.docDescription ?? parsed.description;
     store.addTaskDoc(task.id, docPath, {
       title: parsed.docTitle ?? parsed.title,
-      description: parsed.description,
+      description: docDescription,
     });
 
     if (parsed.link) {
@@ -238,10 +248,14 @@ export function taskCaptureOperation(
     }
 
     if (parsed.description === undefined) {
+      const docReminder =
+        docDescription === undefined
+          ? `, and its doc with \`eqnx task update-doc ${task.slug} "${docPath}" --description "<text>"\``
+          : "";
       return {
         exitCode: 0,
         stdout: `${task.id}\n`,
-        stderr: `${formatProjectResolution(resolution)}Reminder: no --description given; add one with \`task update-doc\` so the doc reads well in the manifest.\n`,
+        stderr: `${formatProjectResolution(resolution)}Reminder: no --description given; describe the task with \`eqnx task update ${task.slug} --description "<text>"\`${docReminder}.\n`,
       };
     }
 
@@ -396,12 +410,46 @@ export function taskUpdateDocOperation(
   const result = withStore(ctx.env, (store, databasePath) => {
     const task = store.getTaskByRef(taskId);
     if (!task) return failure(`Task not found: ${taskId}`, 1);
-    const doc = store.updateTaskDoc(task.id, resolve(ctx.cwd, path), options);
+    const docsDir = resolveTaskDocsDir(databasePath, task.slug);
+    const docs = store.listDocsForTask(task.id);
+    const docPath = findDocToUpdate(docs, docsDir, ctx.cwd, path);
+    if (!docPath) {
+      return failure(
+        `Doc not found: ${resolve(ctx.cwd, path)}${isAbsolute(path) ? "" : ` (also looked in ${docsDir})`}`,
+        1,
+      );
+    }
+    const doc = store.updateTaskDoc(task.id, docPath, options);
     renderTaskDocManifest(store, databasePath, task);
     return success(formatTaskDocSummary(task.slug, doc));
   });
   if (result.exitCode === 0) (ctx.triggerSync ?? requestAutomaticSync)(ctx.env);
   return result;
+}
+
+/** The existing doc `path` names, from the current folder or else from the
+ * task's docs folder. A doc moved to the repository counts even while its file
+ * is not on this machine: the task still holds its title and description. */
+function findDocToUpdate(
+  docs: TaskDoc[],
+  docsDir: string,
+  cwd: string,
+  path: string,
+): string | undefined {
+  const inDocs = resolve(docsDir, path);
+  const candidates = [resolve(cwd, path)];
+  if (inDocs.startsWith(docsDir + sep)) candidates.push(inDocs);
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+    const moved = docs.find(
+      ({ path: repoPath, promoted }) =>
+        promoted &&
+        (repoPath === candidate ||
+          promoted.pointerPath === `${candidate}${DOC_POINTER_SUFFIX}`),
+    );
+    if (moved) return moved.path;
+  }
+  return undefined;
 }
 
 export function taskMoveDocOperation(

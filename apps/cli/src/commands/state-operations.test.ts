@@ -21,6 +21,7 @@ import {
   stateCheckOperation,
   stateReflectOperation,
 } from "./state-operations.ts";
+import { CURRENT_STATE_WORD_LIMIT } from "./state-length.ts";
 import type { Env } from "./seam.ts";
 
 function withoutSessionEnv(env: Env): Env {
@@ -314,5 +315,203 @@ test("state reflect re-stamps the prose-write time on every run", () => {
     expect(
       Date.parse(second?.writtenAt as string),
     ).toBeGreaterThanOrEqual(Date.parse(first?.writtenAt as string));
+  });
+});
+
+function words(count: number, word = "word"): string {
+  return Array.from({ length: count }, () => word).join(" ");
+}
+
+// A bound task whose prose is written and stamped, so nothing has drifted and
+// only the section's length can ask for a rewrite.
+function withReflectedState(
+  run: (input: {
+    ctx: { env: Env; cwd: string; stdin: string };
+    slug: string;
+    statePath: string;
+    write: (body: string) => void;
+    check: () => Record<string, unknown>;
+  }) => void,
+): void {
+  withTempContext((ctx) => {
+    const slug = taskCreateOperation(["Checkout flow"], ctx).stdout.trim();
+    const statePath = seedNativeDoc(ctx, slug, "spec.md", "Spec body.\n");
+    bindSession(ctx, slug, "session-length");
+    const write = (body: string) => {
+      writeFileSync(statePath, `# Checkout flow\n\n${body}\n`);
+      stateReflectOperation([slug], ctx);
+    };
+    const check = () => {
+      const result = stateCheckOperation([slug], ctx);
+      expect(result.exitCode).toBe(0);
+      return JSON.parse(result.stdout) as Record<string, unknown>;
+    };
+    run({ ctx, slug, statePath, write, check });
+  });
+}
+
+test.each([
+  ["under", CURRENT_STATE_WORD_LIMIT - 1],
+  ["at", CURRENT_STATE_WORD_LIMIT],
+])(
+  "state check accepts a Current state section %s the limit",
+  (_name, count) => {
+    withReflectedState(({ write, check }) => {
+      // The section comes last, so the stamp and docs footer sit right below it.
+      write(`## Current state\n\n${words(count)}`);
+
+      const verdict = check();
+
+      expect(verdict.currentStateWords).toBe(count);
+      expect(verdict.needsCondense).toBeUndefined();
+      expect(verdict.reason).toBeUndefined();
+    });
+  },
+);
+
+test("state check asks for a rewrite when Current state is over the limit", () => {
+  withReflectedState(({ slug, write, check }) => {
+    const count = CURRENT_STATE_WORD_LIMIT + 1;
+    write(`## Current state\n\n${words(count)}\n\n## Next step\n\nShip it.`);
+
+    const verdict = check();
+
+    expect(verdict.currentStateWords).toBe(count);
+    expect(verdict.needsCondense).toBe(true);
+    // Length is not drift: the docs and the prose still agree.
+    expect(verdict.needsProsePass).toBe(false);
+    expect(verdict.reason).toContain(`${count} words`);
+    expect(verdict.reason).toContain(`${CURRENT_STATE_WORD_LIMIT}-word limit`);
+    expect(verdict.reason).toContain("`eqnx-state` skill");
+    expect(verdict.reason).toContain("task doc");
+    expect(verdict.reason).toContain(`eqnx state reflect ${slug}`);
+    expect(verdict.reason).not.toContain("docs also changed");
+  });
+});
+
+test("state check does not count long text outside Current state", () => {
+  withReflectedState(({ write, check }) => {
+    const long = words(CURRENT_STATE_WORD_LIMIT * 2);
+    write(
+      `${long}\n\n## Decisions made\n\n${long}\n\n## Current state\n\nAll good here.\n\n## Next step\n\n${long}`,
+    );
+
+    const verdict = check();
+
+    expect(verdict.currentStateWords).toBe(3);
+    expect(verdict.needsCondense).toBeUndefined();
+  });
+});
+
+test("state check ignores length when there is no Current state section", () => {
+  withReflectedState(({ write, check }) => {
+    write(words(CURRENT_STATE_WORD_LIMIT * 2));
+
+    const verdict = check();
+
+    expect(verdict.currentStateWords).toBeUndefined();
+    expect(verdict.needsCondense).toBeUndefined();
+  });
+});
+
+test("state check measures a CRLF file, and new line endings alone do not ask again", () => {
+  withReflectedState(({ statePath, write, check }) => {
+    const count = CURRENT_STATE_WORD_LIMIT + 1;
+    write(`## Current state\n\n${words(count)}\n\n## Next step\n\nShip it.`);
+    const unix = readFileSync(statePath, "utf8");
+    writeFileSync(statePath, unix.replaceAll("\n", "\r\n"));
+
+    expect(check()).toMatchObject({
+      currentStateWords: count,
+      needsCondense: true,
+    });
+
+    writeFileSync(statePath, unix);
+    expect(check().needsCondense).toBeUndefined();
+  });
+});
+
+test("state check combines drift and length into one message", () => {
+  withReflectedState(({ slug, statePath, write, check }) => {
+    write(`## Current state\n\n${words(CURRENT_STATE_WORD_LIMIT + 1)}`);
+    writeFileSync(join(statePath, "..", "spec.md"), "Spec body, revised.\n");
+
+    const verdict = check();
+
+    expect(verdict).toMatchObject({
+      needsProsePass: true,
+      mode: "refresh",
+      needsCondense: true,
+    });
+    const reason = verdict.reason as string;
+    expect(reason).toContain(`${CURRENT_STATE_WORD_LIMIT}-word limit`);
+    expect(reason).toContain("docs also changed");
+    expect(reason.split(`eqnx state reflect ${slug}`)).toHaveLength(2);
+
+    // The length part was said once; the drift nudge carries on as before.
+    const next = check();
+    expect(next.needsCondense).toBeUndefined();
+    expect(next.needsProsePass).toBe(true);
+    expect(next.reason).toContain("Use your judgment");
+  });
+});
+
+test("state check asks about the same Current state text only once", () => {
+  withReflectedState(({ write, check }) => {
+    const section = `## Current state\n\n${words(CURRENT_STATE_WORD_LIMIT + 1)}`;
+    write(section);
+    expect(check().needsCondense).toBe(true);
+
+    // Still measured, no longer asked for — even when another section changes.
+    const repeat = check();
+    expect(repeat.currentStateWords).toBe(CURRENT_STATE_WORD_LIMIT + 1);
+    expect(repeat.needsCondense).toBeUndefined();
+    write(`${section}\n\n## Next step\n\nShip it.`);
+    expect(check().needsCondense).toBeUndefined();
+
+    write(`${section} more`);
+    expect(check().needsCondense).toBe(true);
+  });
+});
+
+test("state check stays quiet about length when it cannot remember having asked", () => {
+  withReflectedState(({ ctx, write, check }) => {
+    write(`## Current state\n\n${words(CURRENT_STATE_WORD_LIMIT + 1)}`);
+    // A directory in the record's place makes every write fail.
+    mkdirSync(join(ctx.cwd, "state-length.json"));
+
+    expect(check().needsCondense).toBeUndefined();
+  });
+});
+
+test("an unbound state check neither asks about length nor uses up the reminder", () => {
+  withReflectedState(({ ctx, slug, write, check }) => {
+    write(`## Current state\n\n${words(CURRENT_STATE_WORD_LIMIT + 1)}`);
+    const unbound = JSON.parse(
+      stateCheckOperation([slug], { ...ctx, env: withoutSessionEnv(ctx.env) })
+        .stdout,
+    );
+    expect(unbound.needsCondense).toBeUndefined();
+    expect(unbound.reason).toBeUndefined();
+
+    expect(check().needsCondense).toBe(true);
+  });
+});
+
+test("state check measures a task whose only doc is state.md", () => {
+  withTempContext((ctx) => {
+    const slug = taskCreateOperation(["Checkout flow"], ctx).stdout.trim();
+    bindSession(ctx, slug, "session-state-only");
+    const docsDir = resolveTaskDocsDir(ctx.env.TRACE_DB as string, slug);
+    mkdirSync(docsDir, { recursive: true });
+    writeFileSync(
+      join(docsDir, "state.md"),
+      `# Checkout flow\n\n## Current state\n\n${words(CURRENT_STATE_WORD_LIMIT + 1)}\n`,
+    );
+
+    const verdict = JSON.parse(stateCheckOperation([slug], ctx).stdout);
+
+    expect(verdict.needsCondense).toBe(true);
+    expect(verdict.needsProsePass).toBeUndefined();
   });
 });

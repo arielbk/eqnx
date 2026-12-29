@@ -53,6 +53,15 @@ export function readNextStepText(text: string): string | undefined {
   return splitBlocks(lines).find(isMeaningfulValue);
 }
 
+/**
+ * The raw markdown of the Current state section, or undefined when it is
+ * absent or empty.
+ */
+export function readCurrentStateText(text: string): string | undefined {
+  const lines = collectSections(text).sections.get("currentState") ?? [];
+  return lines.join("\n").trim() || undefined;
+}
+
 function collectSections(text: string): {
   summary: string | undefined;
   sections: Map<StateSection, string[]>;

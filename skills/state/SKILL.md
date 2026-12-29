@@ -24,9 +24,9 @@ The skill captures where things stand into a single living `state.md` in the
 bound task's docs dir. Running it a second time updates the same file in
 place; there is never a second file.
 
-You do not need to debounce this yourself — the drift trigger only fires on a
-real docs change (a fingerprint gate), so this is not a per-turn note-taking
-verb. Write `state.md` whenever a trigger above asks for it.
+You do not need to debounce this yourself — the trigger only fires on a real
+docs change (a fingerprint gate), or once for each version of a `Current state`
+that runs too long, so this is not a per-turn note-taking verb. Write `state.md` whenever a trigger above asks for it.
 
 ## Flow
 
@@ -85,6 +85,7 @@ below your prose already points at every one of them. So:
 
 - **`## Current state` is one paragraph.** Not two, not three. If it will not
   fit, that is the signal that something in it belongs in a doc.
+  `eqnx state check` asks for a rewrite when it passes 200 words.
 - **Point, don't restate.** When a defect, decision, or plan is already written
   up in a task doc, name it in a clause and link the doc — never re-narrate its
   reasoning, file paths, or line numbers here.

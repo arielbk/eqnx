@@ -2,6 +2,7 @@ export { openTraceStore, resolveTaskDocsDir } from "./store.ts";
 export {
   DOC_POINTER_SUFFIX,
   isDocPointerPath,
+  moveFileAcrossDevices,
   parseDocPointer,
 } from "./doc-pointer.ts";
 export {
@@ -97,7 +98,7 @@ export {
 export { resolveStateAuthor } from "./state-author.ts";
 export { generatePlaceholderSlug, slugify } from "./slug.ts";
 export { resolveDatabasePath } from "./db-path.ts";
-export { parseStateMd } from "./state-parser.ts";
+export { parseStateMd, readCurrentStateText } from "./state-parser.ts";
 export { declaresDone, suggestsArchive } from "./archive-suggestion.ts";
 export type { ArchiveSuggestionInput } from "./archive-suggestion.ts";
 export type { ParsedStateMd } from "./state-parser.ts";

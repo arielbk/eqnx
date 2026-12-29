@@ -31,6 +31,7 @@ import {
   taskUnarchiveOperation,
   taskUpdateOperation,
 } from "./commands/task-operations.ts";
+import { taskRemoveDocOperation } from "./commands/remove-doc.ts";
 import {
   sessionActiveTaskOperation,
   sessionAssignOperation,
@@ -222,6 +223,13 @@ export function buildTraceCittyRoot(
             },
             run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
               return taskMoveDocOperation(args, { env, cwd, stdin });
+            },
+          }),
+
+          "remove-doc": defineCommand({
+            meta: { description: "Take a document off a task" },
+            run({ rawArgs: args }: { rawArgs: string[] }): CommandResult {
+              return taskRemoveDocOperation(args, { env, cwd, stdin });
             },
           }),
         },

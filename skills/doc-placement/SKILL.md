@@ -82,7 +82,22 @@ eqnx task update-doc <slug> <path> --description "<one-line description>"
 ```
 
 Pass `--title`/`--description` to set a field, `--title ""`/`--description ""`
-to clear it; omitted flags are left untouched.
+to clear it; omitted flags are left untouched. The file must exist: a relative
+path is read from the current folder, then from the task's docs folder.
+
+### Removing a document from a task
+
+```sh
+eqnx task remove-doc <slug> <path>
+eqnx task remove-doc <slug> <path> --delete-file
+```
+
+A file outside the task's docs folder is only taken off the list; it stays where
+it is. Use this to undo registering the wrong path, even when no file is there.
+Every file in the docs folder is listed, so removing one needs `--delete-file`,
+which moves it to the trash folder in the EQNX home. Sync then removes it from
+the user's other machines, so pass it only when the user wants the doc gone.
+`state.md` cannot be removed.
 
 ### Moving a document between task storage and the repository
 

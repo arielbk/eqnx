@@ -241,7 +241,7 @@ function failure(stderr: string, exitCode = 2): CommandResult {
 }
 
 const COMPACT_USAGE =
-  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
+  "Usage: eqnx init | eqnx setup --tool claude [--yes] | eqnx update [--yes] | eqnx board [--local] | eqnx serve | eqnx export [task] [--include-transcripts] [--out <path>] | eqnx login | eqnx logout | eqnx whoami | eqnx sync | eqnx config <get|set|unset> <server-url|auto-sync|keep-conversations> ... | eqnx hook <session-start|subagent-stop> | eqnx task <create|update|capture|show|list|archive|unarchive|add-doc|update-doc|move-doc|remove-doc|timeline> ... | eqnx project merge <duplicate-slug> <canonical-slug> | eqnx session <register|assign|active-task|list|scan> ... | eqnx skill <work-on-task|re-enter|docs-dir> ...";
 
 function usage(): CommandResult {
   return failure(COMPACT_USAGE);

@@ -2,12 +2,19 @@ import {
   computeStateFreshness,
   inferSessionIdentity,
   partitionStateDocument,
+  readCurrentStateText,
+  readStateDocument,
   resolveTaskDocsDir,
   stampStateDocumentProse,
   type StateFreshness,
 } from "@trace/core";
 import { recordSessionWorkContext } from "./bind.ts";
 import { buildManifestEntries, renderTaskDocManifest } from "./state-footer.ts";
+import {
+  claimLengthReminder,
+  countWords,
+  CURRENT_STATE_WORD_LIMIT,
+} from "./state-length.ts";
 import { requestAutomaticSync } from "./sync.ts";
 import {
   failure,
@@ -53,6 +60,10 @@ export function computeTaskStateFreshness(
 // (`needsProsePass`, `mode`, `reason`, `changedDocs`). Without an explicit
 // binding the prose-pass fields are omitted (the session abstains), so an
 // unbound chat turn is never asked to reflect.
+//
+// `currentStateWords` measures the "Current state" section. Over the limit, a
+// bound session is also told to condense it (`needsCondense`), once per version
+// of that text.
 export function stateCheckOperation(
   rawArgs: string[],
   ctx: CommandContext,
@@ -83,7 +94,11 @@ export function stateCheckOperation(
 
     const freshness = computeTaskStateFreshness(store, databasePath, task);
 
-    const verdict: StateFreshness & { reason?: string } = {
+    const verdict: StateFreshness & {
+      reason?: string;
+      currentStateWords?: number;
+      needsCondense?: boolean;
+    } = {
       stateExists: freshness.stateExists,
       statePath: freshness.statePath,
       fingerprint: freshness.fingerprint,
@@ -100,6 +115,26 @@ export function stateCheckOperation(
         verdict.reason = proseDriftReason(
           freshness.mode as "seed" | "refresh",
           task.slug,
+        );
+      }
+    }
+
+    const currentState = readCurrentStateText(
+      readStateDocument(resolveTaskDocsDir(databasePath, task.slug), "").prose,
+    );
+    if (currentState) {
+      const words = countWords(currentState);
+      verdict.currentStateWords = words;
+      if (
+        words > CURRENT_STATE_WORD_LIMIT &&
+        boundSessionId &&
+        claimLengthReminder(databasePath, task.id, currentState)
+      ) {
+        verdict.needsCondense = true;
+        verdict.reason = condenseReason(
+          words,
+          task.slug,
+          verdict.needsProsePass === true,
         );
       }
     }
@@ -121,6 +156,15 @@ export function proseDriftReason(
   return mode === "seed"
     ? `state.md has no prose yet — invoke the \`eqnx-state\` skill to write the living-state prose (it stamps via \`eqnx state reflect ${slug}\` when done).`
     : `state.md prose may be stale — the docs changed since it was last written. Use your judgment: if the changes carry meaningful new context (not just routine appends like logs), invoke the \`eqnx-state\` skill to refresh it (it stamps via \`eqnx state reflect ${slug}\` when done); otherwise no refresh is needed.`;
+}
+
+// The directive for an overlong "Current state" section. When the docs have
+// drifted too, it covers both: the rewrite it asks for is the refresh.
+function condenseReason(words: number, slug: string, drifted: boolean): string {
+  const refresh = drifted
+    ? " The docs also changed since the prose was last written, so take in any meaningful new context in the same rewrite."
+    : "";
+  return `state.md's "Current state" section is ${words} words, over the ${CURRENT_STATE_WORD_LIMIT}-word limit — invoke the \`eqnx-state\` skill to rewrite it as one short paragraph (it stamps via \`eqnx state reflect ${slug}\` when done). Move any history worth keeping into a task doc first; don't just delete it.${refresh}`;
 }
 
 // `eqnx state reflect <task>` — recompute the current docs fingerprint and

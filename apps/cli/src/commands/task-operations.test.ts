@@ -380,52 +380,169 @@ test("task update-doc triggers sync after updating a document (handoff path)", (
   });
 });
 
-test("task capture --title and --description persist on the doc", () => {
+test("task update-doc rejects a path that does not exist and changes nothing", () => {
   withTempContext((ctx) => {
-    const docPath = join(ctx.cwd, "notes.md");
-    writeFileSync(docPath, "some captured body\n");
+    const { slug, docsDir } = seedPromotable(ctx);
+    const triggerSync = vi.fn();
+    const shownBefore = taskShowOperation([slug], ctx).stdout;
 
-    const result = taskCaptureOperation(
-      [
-        "Captured task",
-        "--doc",
-        docPath,
-        "--title",
-        "Spec sketch",
-        "--description",
-        "First cut",
-      ],
-      ctx,
-    );
-    expect(result.exitCode).toBe(0);
-    const taskId = result.stdout.trim();
-
-    const store = openTraceStore(ctx.env.TRACE_DB as string);
-    try {
-      const [doc] = store.listDocsForTask(taskId);
-      expect(doc?.title).toBe("Spec sketch");
-      expect(doc?.description).toBe("First cut");
-    } finally {
-      store.close();
+    for (const path of ["findings.md", join(ctx.cwd, "findings.md")]) {
+      const result = taskUpdateDocOperation([slug, path, "--title", "Findings"], {
+        ...ctx,
+        triggerSync,
+      });
+      expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+      expect(result.stderr).toContain(
+        `Doc not found: ${join(ctx.cwd, "findings.md")}`,
+      );
     }
+
+    expect(taskShowOperation([slug], ctx).stdout).toBe(shownBefore);
+    expect(existsSync(join(docsDir, "state.md"))).toBe(false);
+    expect(triggerSync).not.toHaveBeenCalled();
   });
 });
 
-test("task capture without --description still exits 0 but prints a reminder", () => {
+test("task update-doc finds a doc by its name in the task's docs folder", () => {
   withTempContext((ctx) => {
-    const docPath = join(ctx.cwd, "notes.md");
-    writeFileSync(docPath, "some captured body\n");
+    const { slug, docPath } = seedPromotable(ctx);
+    const context = { ...ctx, triggerSync: vi.fn() };
+    const update = () =>
+      taskUpdateDocOperation(
+        [slug, "checkout.prd.md", "--title", "PRD"],
+        context,
+      ).stdout;
 
-    const result = taskCaptureOperation(["Captured task", "--doc", docPath], ctx);
-    expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("--description");
-    // The reminder must point at `update-doc`: `add-doc` no-ops on the doc
-    // capture just created (existing (task_id, path) row returns early).
-    expect(result.stderr).toContain("task update-doc");
+    expect(update()).toBe(`${slug}\t${docPath}\n`);
+
+    // A file of that name in the current folder still comes first.
+    const here = join(ctx.cwd, "checkout.prd.md");
+    writeFileSync(here, "# Here\n");
+    expect(update()).toBe(`${slug}\t${here}\n`);
+  });
+});
+
+test("task update-doc never looks above the task's docs folder", () => {
+  withTempContext((ctx) => {
+    const { slug, docsDir } = seedPromotable(ctx);
+    writeFileSync(join(docsDir, "..", "other.md"), "# Other\n");
+    expect(
+      taskUpdateDocOperation([slug, "../other.md", "--title", "Other"], ctx),
+    ).toMatchObject({ exitCode: 1 });
+  });
+});
+
+test("task update-doc still labels a moved doc whose repository file is not here", () => {
+  withTempContext((ctx) => {
+    const { slug, docPath } = seedPromotable(ctx);
+    const context = { ...ctx, triggerSync: vi.fn() };
+    taskMoveDocOperation([slug, docPath, "--to", "repo"], context);
+    const repoPath = join(ctx.cwd, "docs", "checkout.prd.md");
+    rmSync(repoPath);
+
+    for (const path of ["checkout.prd.md", repoPath]) {
+      expect(
+        taskUpdateDocOperation([slug, path, "--title", "PRD"], context),
+      ).toMatchObject({ exitCode: 0 });
+    }
+    expect(
+      withStoreDocs(ctx.env, slug).map((doc) => [doc.path, doc.title]),
+    ).toContainEqual([repoPath, "PRD"]);
+  });
+});
+
+function captureWithFlags(
+  ctx: { env: Env; cwd: string; stdin: string },
+  flags: string[],
+) {
+  const docPath = join(ctx.cwd, "notes.md");
+  writeFileSync(docPath, "some captured body\n");
+
+  const result = taskCaptureOperation(
+    ["Captured task", "--doc", docPath, ...flags],
+    ctx,
+  );
+  expect(result.exitCode).toBe(0);
+
+  const store = openTraceStore(ctx.env.TRACE_DB as string);
+  try {
+    const task = store.getTaskByRef(result.stdout.trim());
+    const [doc] = store.listDocsForTask(result.stdout.trim());
+    return { result, task, doc };
+  } finally {
+    store.close();
+  }
+}
+
+test("task capture --description describes the task and falls back to the doc", () => {
+  withTempContext((ctx) => {
+    const { task, doc } = captureWithFlags(ctx, [
+      "--title",
+      "Spec sketch",
+      "--description",
+      "First cut",
+    ]);
+
+    expect(task?.title).toBe("Captured task");
+    expect(task?.description).toBe("First cut");
+    expect(doc?.title).toBe("Spec sketch");
+    expect(doc?.description).toBe("First cut");
+  });
+});
+
+test("task capture --doc-description describes the doc separately", () => {
+  withTempContext((ctx) => {
+    const { result, task, doc } = captureWithFlags(ctx, [
+      "--description",
+      "Why the task exists",
+      "--doc-description",
+      "What the doc holds",
+    ]);
+
+    expect(task?.description).toBe("Why the task exists");
+    expect(doc?.description).toBe("What the doc holds");
+    expect(result.stderr).not.toContain("Reminder:");
+  });
+});
+
+test("task capture with only --doc-description reminds about the task alone", () => {
+  withTempContext((ctx) => {
+    const { result, task, doc } = captureWithFlags(ctx, [
+      "--doc-description",
+      "What the doc holds",
+    ]);
+
+    expect(task?.description ?? null).toBeNull();
+    expect(doc?.description).toBe("What the doc holds");
+    expect(result.stderr).toContain(
+      "eqnx task update captured-task --description",
+    );
+    expect(result.stderr).not.toContain("update-doc");
+  });
+});
+
+test("task capture without a description still exits 0 but prints a reminder", () => {
+  withTempContext((ctx) => {
+    const { result, task, doc } = captureWithFlags(ctx, []);
+
+    expect(task?.description ?? null).toBeNull();
+    expect(doc?.description ?? null).toBeNull();
+    expect(result.stderr).toContain(
+      "eqnx task update captured-task --description",
+    );
+    // The doc's reminder must point at `update-doc`: `add-doc` no-ops on the
+    // doc capture just created (existing (task_id, path) row returns early).
+    expect(result.stderr).toContain("eqnx task update-doc");
     expect(result.stderr).not.toContain("task add-doc");
+  });
+});
 
-    const taskId = result.stdout.trim();
-    expect(taskId.length).toBeGreaterThan(0);
+test("task capture --doc-description without a value is a usage error", () => {
+  withTempContext((ctx) => {
+    const result = taskCaptureOperation(["Captured task", "--doc-description"], ctx);
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain("[--doc-description <text>]");
   });
 });
 
@@ -453,6 +570,15 @@ test("task show reports a missing ref with exit code 1", () => {
     });
   });
 });
+
+function withStoreDocs(env: Env, slug: string) {
+  const store = openTraceStore(env.TRACE_DB as string);
+  try {
+    return store.listDocsForTask(slug);
+  } finally {
+    store.close();
+  }
+}
 
 function seedPromotable(ctx: { env: Env; cwd: string; stdin: string }) {
   const slug = taskCreateOperation(["Checkout flow"], ctx).stdout.trim();

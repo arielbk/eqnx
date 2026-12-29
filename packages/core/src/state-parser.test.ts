@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseStateMd } from "./index.ts";
+import { parseStateMd, readCurrentStateText } from "./index.ts";
 
 test("parseStateMd extracts a structured handoff state", () => {
   const state = parseStateMd(`# Ready to wire the detail page
@@ -225,4 +225,22 @@ test("parseStateMd renders inline markdown and neutralizes unsafe link protocols
     "Neutralize bad links.",
     "Neutralize ftp links too.",
   ]);
+});
+
+test("readCurrentStateText returns only the Current state section, with either line ending", () => {
+  const text =
+    "# Title\n\nIntro.\n\n## Current state\n\nFirst part.\n\n- Second part.\n\n## Next step\n\nShip it.\n";
+
+  for (const input of [text, text.replaceAll("\n", "\r\n")]) {
+    expect(readCurrentStateText(input)).toBe("First part.\n\n- Second part.");
+  }
+});
+
+test("readCurrentStateText is undefined when the section is absent or empty", () => {
+  expect(readCurrentStateText("# Title\n\nJust prose.\n")).toBeUndefined();
+  expect(
+    readCurrentStateText(
+      "# Title\n\n## Current state\n\n## Next step\n\nGo.\n",
+    ),
+  ).toBeUndefined();
 });

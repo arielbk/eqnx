@@ -27,9 +27,11 @@ import {
   signInDirectly,
   type Machine,
 } from "../second-machine-fixtures.ts";
+import { taskRemoveDocOperation } from "./remove-doc.ts";
 import type { Store } from "./seam.ts";
 import { pullQuietly, runSyncCommand } from "./sync.ts";
 
+const POINTER = '{"eqnxDocPointer":1,"repoPath":"docs/plan.md"}\n';
 const CHAT = { kind: "chat", label: "Claude" } as const;
 
 let root: string;
@@ -85,6 +87,15 @@ class Device {
 
   remove(name: string): void {
     rmSync(this.path(name));
+  }
+
+  removeDoc(...args: string[]) {
+    return taskRemoveDocOperation([taskId, ...args], {
+      env: this.machine.env,
+      cwd: root,
+      stdin: "",
+      triggerSync: () => {},
+    });
   }
 
   files(): string[] {
@@ -443,6 +454,51 @@ describe("removals", () => {
       removed: true,
       content: "",
     });
+  });
+
+  test("a doc taken out with remove-doc stays gone on every machine", async () => {
+    laptop.label("spec.md", { title: "Spec" });
+    await laptop.sync();
+    await desktop.sync();
+    const result = laptop.removeDoc("spec.md", "--delete-file");
+    expect(result).toMatchObject({ exitCode: 0 });
+
+    // Twice round, so neither machine nor the cloud hands it back.
+    for (let round = 0; round < 2; round += 1) {
+      expect(await laptop.sync()).toMatchObject({ exitCode: 0 });
+      expect(await desktop.sync()).toMatchObject({ exitCode: 0 });
+    }
+
+    for (const device of [laptop, desktop]) {
+      expect(device.has("spec.md")).toBe(false);
+      expect(device.listed()).not.toContain("spec.md");
+    }
+    expect(inCloud("spec.md")).toMatchObject({ removed: true });
+  });
+
+  test("a doc moved to the repository and then unlisted stays gone too", async () => {
+    laptop.write("plan.md.eqnx-pointer.json", POINTER);
+    await laptop.sync();
+    await desktop.sync();
+    expect(desktop.has("plan.md.eqnx-pointer.json")).toBe(true);
+
+    expect(laptop.removeDoc("plan.md")).toMatchObject({ exitCode: 0 });
+    for (let round = 0; round < 2; round += 1) {
+      await laptop.sync();
+      await desktop.sync();
+    }
+    expect(laptop.has("plan.md.eqnx-pointer.json")).toBe(false);
+    expect(desktop.has("plan.md.eqnx-pointer.json")).toBe(false);
+  });
+
+  test("remove-doc waits until a conflict in the doc is settled", async () => {
+    laptop.write("spec.md", "here");
+    chat("spec.md", "there");
+    await laptop.sync();
+    const result = laptop.removeDoc("spec.md", "--delete-file");
+    expect(result).toMatchObject({ exitCode: 1 });
+    expect(result.stderr).toContain("spec.eqnx-cloud-conflict.md");
+    expect(laptop.read("spec.md")).toBe("here");
   });
 
   test("a renamed doc moves", async () => {

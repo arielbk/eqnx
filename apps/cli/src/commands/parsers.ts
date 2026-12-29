@@ -133,7 +133,7 @@ export function parseTaskUpdateArgs(args: string[]): {
 }
 
 export function taskCaptureUsage(): string {
-  return "Usage: eqnx task capture <title> [--doc <path>] [--title <doc-title>] [--description <text>] [--link] [--project <slug|dir>]";
+  return "Usage: eqnx task capture <title> [--doc <path>] [--title <doc-title>] [--description <text>] [--doc-description <text>] [--link] [--project <slug|dir>]";
 }
 
 export function parseTaskCaptureArgs(args: string[]): {
@@ -141,6 +141,7 @@ export function parseTaskCaptureArgs(args: string[]): {
   docPath?: string;
   docTitle?: string;
   description?: string;
+  docDescription?: string;
   link: boolean;
   project?: string;
 } {
@@ -148,6 +149,7 @@ export function parseTaskCaptureArgs(args: string[]): {
   let docPath: string | undefined;
   let docTitle: string | undefined;
   let description: string | undefined;
+  let docDescription: string | undefined;
   let link = false;
   let project: string | undefined;
 
@@ -173,6 +175,11 @@ export function parseTaskCaptureArgs(args: string[]): {
       if (!value) throw new Error(taskCaptureUsage());
       description = value;
       index += 2;
+    } else if (flag === "--doc-description") {
+      const value = args[index + 1];
+      if (!value) throw new Error(taskCaptureUsage());
+      docDescription = value;
+      index += 2;
     } else if (flag === "--link") {
       link = true;
       index += 1;
@@ -188,7 +195,15 @@ export function parseTaskCaptureArgs(args: string[]): {
 
   const title = titleWords.join(" ");
   if (title.length === 0) throw new Error(taskCaptureUsage());
-  return { title, docPath, docTitle, description, link, project };
+  return {
+    title,
+    docPath,
+    docTitle,
+    description,
+    docDescription,
+    link,
+    project,
+  };
 }
 
 export function addDocUsage(): string {
@@ -255,7 +270,25 @@ export function parseMoveDocOptions(flags: string[]): {
 }
 
 export function updateDocUsage(): string {
-  return "Usage: eqnx task update-doc <ref> <path> [--title <text>] [--description <text>]";
+  return "Usage: eqnx task update-doc <ref> <path> [--title <text>] [--description <text>]\n\nThe file must exist. A relative path is read from the current folder, then from the task's docs folder.";
+}
+
+export function removeDocUsage(): string {
+  return "Usage: eqnx task remove-doc <ref> <path> [--delete-file]\n\nTakes a document off a task. A file outside the task's docs folder is left where it is. Every file in the docs folder is listed, so removing one needs --delete-file, which moves it to the trash folder in the EQNX home. If the task is synced, it is removed from your other machines too. The task's state.md cannot be removed.";
+}
+
+export function parseRemoveDocArgs(args: string[]): {
+  ref: string;
+  path: string;
+  deleteFile: boolean;
+} {
+  const unknown = args.find(
+    (arg) => arg.startsWith("-") && arg !== "--delete-file",
+  );
+  if (unknown) throw new Error(`Unknown option: ${unknown}`);
+  const [ref, path, ...rest] = args.filter((arg) => arg !== "--delete-file");
+  if (!ref || !path || rest.length > 0) throw new Error(removeDocUsage());
+  return { ref, path, deleteFile: args.includes("--delete-file") };
 }
 
 export function parseUpdateDocOptions(flags: string[]): {
