@@ -13,6 +13,14 @@ subsequent planning or execution. Also use when the user asks to bind the
 current session to a task, or when session-start context reports there is no
 active task for this session.
 
+## Use the CLI when it is installed
+
+If you can run `eqnx` in a shell, use it for every EQNX read and change, even
+when the EQNX MCP tools are also connected. The CLI works on this machine's
+tasks directly and can link this session to one; an MCP change goes to EQNX
+Cloud and reaches this machine only at the next sync. Use the MCP tools only
+where there is no `eqnx` command.
+
 ## First, follow your host's binding flow
 
 EQNX runs in Claude Code, Codex, Cursor, and GitHub Copilot CLI. The hosts differ only in how a

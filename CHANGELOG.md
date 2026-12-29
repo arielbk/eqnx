@@ -1,5 +1,24 @@
 # Changelog
 
+## @eqnx/cli 0.28.0
+
+- Take a doc off a task with `eqnx task remove-doc <task> <path>`. A file kept
+  outside the task's docs folder stays where it is. One inside it needs
+  `--delete-file`, which moves it to the EQNX trash.
+- `eqnx task update-doc` refuses a path that does not exist, instead of adding it
+  to the task.
+- `eqnx task capture --description` now describes the task. It used to describe
+  only the attached doc. Use `--doc-description` to give the doc its own.
+- When a task's Current state runs over 200 words, EQNX asks your agent once to
+  condense it.
+- The `eqnx` skill tells agents to use the CLI when it is installed, even when the
+  EQNX MCP tools are connected too.
+- On the board, tasks untouched for over a week keep their next step in the list.
+- On a task's page, decisions fold to one line with a count, and open questions
+  sit under Next.
+- The board always opens on the task list, and a task shows its title,
+  description and next step at once while the rest loads.
+
 ## @eqnx/cli 0.27.2
 
 - Show costs for sessions on newer Claude and GPT models, such as Opus 5.6 and
