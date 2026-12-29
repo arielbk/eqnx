@@ -2,9 +2,9 @@
 
 ## @eqnx/cli 0.28.0
 
-- Take a doc off a task with `eqnx task remove-doc <task> <path>`. The file
-  stays where it is. Add `--delete-file` to move a file in the task's folder to
-  the EQNX trash as well.
+- Take a doc off a task with `eqnx task remove-doc <task> <path>`. A file kept
+  outside the task's docs folder stays where it is. One inside it needs
+  `--delete-file`, which moves it to the EQNX trash.
 - `eqnx task update-doc` refuses a path that does not exist, instead of adding it
   to the task.
 - `eqnx task capture --description` now describes the task. It used to describe
