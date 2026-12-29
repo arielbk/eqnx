@@ -11,6 +11,8 @@
   only the attached doc. Use `--doc-description` to give the doc its own.
 - When a task's Current state runs over 200 words, EQNX asks your agent once to
   condense it.
+- The `eqnx` skill tells agents to use the CLI when it is installed, even when the
+  EQNX MCP tools are connected too.
 - On the board, tasks untouched for over a week keep their next step in the list.
 - On a task's page, decisions fold to one line with a count, and open questions
   sit under Next.
