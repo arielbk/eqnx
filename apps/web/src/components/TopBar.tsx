@@ -5,6 +5,7 @@ import { AccountControl } from "./AccountControl.tsx";
 import { CloudFreshness } from "./CloudFreshness.tsx";
 import { ThemeButton } from "./ThemeButton.tsx";
 import { TopBarShell } from "./TopBarShell.tsx";
+import { Wordmark } from "./Wordmark.tsx";
 
 /**
  * The board's desktop bar, the same on every screen: the wordmark goes to the
@@ -24,7 +25,7 @@ export function TopBar({
     <TopBarShell
       wordmark={
         <Link className="top-bar-wordmark" to="/tasks">
-          EQNX
+          <Wordmark />
         </Link>
       }
       sidebarButton={

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { AccountControl } from "./AccountControl.tsx";
 import { ThemeButton } from "./ThemeButton.tsx";
 import { CloudFreshness } from "./CloudFreshness.tsx";
+import { Wordmark } from "./Wordmark.tsx";
 
 export function AppHeader({
   project,
@@ -32,11 +33,8 @@ export function AppHeader({
         }`}
       >
         <nav className="flex items-center gap-2.5 min-w-0" aria-label="Primary">
-          <Link
-            to="/tasks"
-            className="shrink-0 font-mono font-extrabold text-base no-underline text-text hover:text-accent"
-          >
-            EQNX
+          <Link to="/tasks" className="shrink-0 text-heading hover:text-accent">
+            <Wordmark className="mt-[3.14px] block w-12" />
           </Link>
           {project ? (
             <>

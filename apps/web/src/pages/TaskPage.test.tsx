@@ -14,6 +14,7 @@ import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import {
   createMemoryRouter,
+  Link,
   MemoryRouter,
   RouterProvider,
   Route,
@@ -29,7 +30,7 @@ import {
   test,
   vi,
 } from "vitest";
-import type { TaskTimeline } from "@trace/core";
+import type { TaskSummary, TaskTimeline } from "@trace/core";
 import type { ParsedStateMd } from "@trace/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LeftOffPanel, TaskPage, TaskTimelineView } from "./TaskPage.tsx";
@@ -1818,8 +1819,6 @@ test("LeftOffPanel renders all sections when full state is present", () => {
 
   expect(html).toContain("Current state");
   expect(html).toContain("Working on the checkout redesign");
-  expect(html).toContain("Use React Query for data fetching");
-  expect(html).toContain("Skip caching layer");
   expect(html).toContain("Auth flow is done");
   expect(html).toContain("Payment step is blocked");
   expect(html).toContain("Wire up the Stripe webhook handler");
@@ -1829,6 +1828,35 @@ test("LeftOffPanel renders all sections when full state is present", () => {
   expect(html).toContain("Decisions made");
   expect(html).toContain(">Next<");
   expect(html).toContain("Open questions");
+});
+
+test("LeftOffPanel keeps decisions behind their count until asked", async () => {
+  render(
+    <LeftOffPanel
+      state={{
+        summary: "Checkout",
+        decisions: ["Use React Query", "Skip the caching layer"],
+        currentState: [],
+        nextStep: undefined,
+        openQuestions: ["Do we support PayPal?"],
+      }}
+    />,
+  );
+  // Questions wait on the reader, so they show even without a next step.
+  expect(screen.getByText("Do we support PayPal?")).toBeInTheDocument();
+  expect(screen.queryByText("Use React Query")).not.toBeInTheDocument();
+
+  const toggle = screen.getByRole("button", { name: /Decisions made\s*2/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("Use React Query")).toBeInTheDocument();
+  expect(screen.getByText("Skip the caching layer")).toBeInTheDocument();
+
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(screen.queryByText("Use React Query")).not.toBeInTheDocument(),
+  );
 });
 
 test("LeftOffPanel omits headers for missing sections (partial state)", () => {
@@ -2495,6 +2523,41 @@ describe("TaskPage", () => {
         0,
       );
     });
+  });
+
+  test("moving to a task that is slow to load shows what the list knew of it", async () => {
+    const known = {
+      ...makeTimeline("slow-task").task,
+      title: "Slow task",
+      nextStep: "Finish the slow part",
+    } as TaskSummary;
+    const first = makeTimeline("my-task");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) =>
+        String(url).includes("slow-task")
+          ? new Promise(() => {})
+          : Promise.resolve(
+              new Response(JSON.stringify(first), { status: 200 }),
+            ),
+      ),
+    );
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <MemoryRouter initialEntries={["/task/my-task"]}>
+          <Link to="/task/slow-task">Switch</Link>
+          <Routes>
+            <Route path="/task/:id" element={<TaskPage known={known} />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("heading", { name: "My task" });
+
+    fireEvent.click(screen.getByText("Switch"));
+    expect(screen.getByText("Slow task")).toBeInTheDocument();
+    expect(screen.getByText("Finish the slow part")).toBeInTheDocument();
+    expect(screen.queryByText("My task")).not.toBeInTheDocument();
   });
 
   test("carries the same global account control as the task list", async () => {

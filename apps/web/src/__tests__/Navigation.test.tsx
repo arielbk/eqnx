@@ -138,32 +138,20 @@ function queryNavigation() {
   return screen.queryByRole("navigation", { name: "Task navigation" });
 }
 
-test("a document link remembers just its task, and a project bookmark takes priority", async () => {
-  const page = open("/task/record/docs/%2Fplan.md");
-  await waitFor(() =>
-    expect(localStorage.getItem("eqnx.lastTask:same-origin")).toBe(current.id),
-  );
-  expect(location.pathname).toBe("/task/record/docs/%2Fplan.md");
+test("the app opens on the list, whichever task was open before", async () => {
+  const page = open("/task/record");
+  await findNavigation();
   page.unmount();
 
-  const resumed = open("/");
-  await waitFor(() => expect(location.pathname).toBe("/task/record"));
-  resumed.unmount();
+  const reopened = open("/");
+  await waitFor(() => expect(location.pathname).toBe("/tasks"));
+  reopened.unmount();
 
   open("/?project=web");
   await waitFor(() =>
     expect(location.pathname + location.search).toBe("/tasks?project=web"),
   );
 });
-
-test.each([archived.id, "missing"])(
-  "an unavailable last task (%s) opens the directory",
-  async (id) => {
-    localStorage.setItem("eqnx.lastTask:same-origin", id);
-    open("/");
-    await waitFor(() => expect(location.pathname).toBe("/tasks"));
-  },
-);
 
 test("the sidebar is open on wide screens with pins first, then the current task and recent work", async () => {
   const { request } = open("/task/record");

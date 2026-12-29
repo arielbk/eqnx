@@ -24,6 +24,7 @@ import {
 import {
   ARCHIVE_EXIT_MS,
   ARCHIVE_SUCCESS_HOLD_MS,
+  TaskRow,
 } from "../components/TaskRow.tsx";
 
 let phone = false;
@@ -1007,6 +1008,38 @@ describe("TaskList rendering", () => {
     expect(html).toContain("Ship A");
     expect(html).not.toContain("What A is");
     expect(html).toContain("What B is");
+  });
+
+  test("an older task keeps its next step, an archived one does not", () => {
+    const old = "2020-01-01T00:00:00.000Z";
+    render(
+      <MemoryRouter>
+        <TaskList
+          tasks={[
+            summary({
+              id: "a",
+              title: "A",
+              description: "What A is",
+              nextStep: "Ship A",
+              lastActivityAt: old,
+            }),
+          ]}
+        />
+        <TaskRow
+          compact
+          task={summary({
+            id: "b",
+            title: "B",
+            nextStep: "Ship B",
+            lastActivityAt: old,
+            archivedAt: old,
+          })}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("Ship A")).toBeInTheDocument();
+    expect(screen.queryByText("What A is")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ship B")).not.toBeInTheDocument();
   });
 
   test("renders no description element when description is absent", () => {

@@ -52,6 +52,23 @@ describe("useSkeletonReveal", () => {
     expect(result.current.revealing).toBe(false);
   });
 
+  test("an immediate layer shows at once, and a quick load never fades", async () => {
+    const { result, rerender } = renderHook(
+      ({ ready }) => useSkeletonReveal(ready, { ...OPTS, immediate: true }),
+      { initialProps: { ready: false } },
+    );
+    expect(result.current.showSkeleton).toBe(true);
+
+    await act(async () => vi.advanceTimersByTime(OPTS.delayMs - 1));
+    rerender({ ready: true });
+    await act(async () => vi.advanceTimersByTime(0));
+    expect(result.current).toEqual({
+      showSkeleton: false,
+      showContent: true,
+      revealing: false,
+    });
+  });
+
   test("mounting already-ready shows content immediately without a skeleton", () => {
     const { result } = renderHook(() => useSkeletonReveal(true, OPTS));
 
@@ -137,7 +154,6 @@ describe("SkeletonReveal", () => {
     );
 
     const skeleton = container.querySelector(".t-skel-skeleton")!;
-    expect(skeleton).toHaveClass("is-pulsing");
     expect(skeleton).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector(".t-skel")).toHaveAttribute("aria-busy", "true");
     expect(container.querySelector(".t-skel-content")).toBeNull();
@@ -154,7 +170,6 @@ describe("SkeletonReveal", () => {
     );
 
     expect(container.querySelector(".t-skel")).toHaveClass("is-revealed");
-    expect(container.querySelector(".t-skel-skeleton")).not.toHaveClass("is-pulsing");
     expect(container.querySelector(".t-skel-content")).not.toBeNull();
   });
 

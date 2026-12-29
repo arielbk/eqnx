@@ -64,9 +64,9 @@ function PhoneTaskRow({
   const shownAt = task.archivedAt ?? task.lastActivityAt;
   const subtitle = current
     ? "You’re here"
-    : compact || untitled
+    : untitled
       ? null
-      : task.nextStep?.trim() || task.description;
+      : rowSubtitle(task, compact);
   // Grouped by project, only the merged group leaves a row's project unsaid.
   const project = showPinnedTag && showProject ? task.projectSlug : null;
   const titleClass = cn(
@@ -154,7 +154,7 @@ function DesktopTaskRow({
   onDismissArchiveSuggestion?: (task: TaskSummary) => void | Promise<void>;
   /** False where the data source exposes no task detail view to link into. */
   linkToDetail?: boolean;
-  /** Single-line, slightly dimmer row for tasks untouched for over a week. */
+  /** Tighter, slightly dimmer row for tasks untouched for over a week. */
   compact?: boolean;
   /** Whether to show the project lane; off where the group names the project. */
   showProject?: boolean;
@@ -170,8 +170,7 @@ function DesktopTaskRow({
   // Sends the change the row is still showing, before its time is up.
   const pendingCommit = useRef<(() => void) | null>(null);
   const untitled = isUntitled(task.title);
-  // What to do next says more than what the task is, once there is one.
-  const subtitle = task.nextStep?.trim() || task.description;
+  const subtitle = rowSubtitle(task, compact);
   const archived = task.archivedAt !== null;
   const pinned = task.pinnedAt !== null;
   const suggestion = useExit(
@@ -314,13 +313,18 @@ function DesktopTaskRow({
               text while the hover surface bleeds past it. */}
           <div
             className={cn(
-              "flex gap-x-5 border-t max-sm:flex-wrap",
+              "flex items-start gap-x-5 border-t max-sm:flex-wrap",
               compact
-                ? "items-center border-row-rule-quiet py-2"
-                : "items-start border-row-rule py-[11px]",
+                ? "border-row-rule-quiet py-2"
+                : "border-row-rule py-[11px]",
             )}
           >
-            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col",
+                compact ? "gap-px" : "gap-[3px]",
+              )}
+            >
               <div className="task-row-heading flex min-w-0 items-baseline gap-chip-gap">
                 {linkToDetail ? (
                   <Link
@@ -348,9 +352,14 @@ function DesktopTaskRow({
                   />
                 ) : null}
               </div>
-              {!compact && !untitled && subtitle ? (
+              {!untitled && subtitle ? (
                 <p
-                  className="task-row-description m-0 truncate text-caption leading-[18px] text-subtle"
+                  className={cn(
+                    "task-row-description m-0 truncate text-subtle",
+                    compact
+                      ? "text-lane leading-4"
+                      : "text-caption leading-[18px]",
+                  )}
                   title={subtitle}
                 >
                   {subtitle}
@@ -476,6 +485,16 @@ function DesktopTaskRow({
       </div>
     </li>
   );
+}
+
+/**
+ * What to do next says more than what the task is, once there is one. An older
+ * row keeps only that, for coming back to; an archived one is done with it.
+ */
+function rowSubtitle(task: TaskSummary, compact: boolean) {
+  const nextStep = task.nextStep?.trim();
+  if (compact) return task.archivedAt === null ? nextStep : undefined;
+  return nextStep || task.description;
 }
 
 function isUntitled(title: string): boolean {

@@ -209,6 +209,8 @@
   --shadow-menu:
     inset 0 1px 0 rgb(255 255 255 / 0.6), 0 12px 36px rgb(17 24 32 / 0.16);
   --color-heading: #111820;
+  /* The wordmark below its horizon */
+  --color-wordmark-low: #8a95a2;
   --color-subtle: #606c7a;
   --color-secondary: #485666;
   --color-highlight: #116c55;
@@ -304,9 +306,9 @@
   --row-collapse-ease: var(--ease-out);
 
   /* transitions-dev: skeleton reveal */
-  --skel-pulse-dur: 1000ms;
-  --skel-pulse-count: 1;
-  --skel-pulse-min: 0.5;
+  --skel-pulse-dur: 1800ms;
+  --skel-pulse-min: 0.45;
+  --skel-in-dur: 200ms;
   --skel-reveal-dur: 250ms;
   --skel-reveal-ease: var(--ease-out);
 }
@@ -332,6 +334,7 @@
   --shadow-menu:
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 36px rgb(0 0 0 / 0.5);
   --color-heading: #f1f3f5;
+  --color-wordmark-low: #8a95a2;
   --color-subtle: #7d8794;
   --color-secondary: #aeb7c2;
   --color-highlight: #5fd3ae;
@@ -607,11 +610,21 @@
 .t-skel-content {
   transition: opacity var(--skel-reveal-dur) var(--skel-reveal-ease);
 }
+/* Only the placeholders fade. A title that was already known stays solid under
+   the same title fading in, so it never dips. */
 .t-skel.is-revealed .t-skel-skeleton {
   position: absolute;
   inset: 0;
-  opacity: 0;
   pointer-events: none;
+}
+.t-skel-bar,
+.t-skel-fade {
+  transition: opacity var(--skel-reveal-dur) var(--skel-reveal-ease);
+}
+.t-skel.is-revealed .t-skel-bar,
+.t-skel.is-revealed .t-skel-fade {
+  animation: none;
+  opacity: 0;
 }
 /* The content layer mounts already in its final state; @starting-style gives
    the browser a first-frame value to fade in from, replacing a JS double-rAF
@@ -625,12 +638,14 @@
   display: block;
   border-radius: var(--radius-sm);
   background: var(--color-chip-bg);
+  /* Breathes for as long as the wait lasts, so a slow load never looks stuck. */
+  animation:
+    t-skel-in var(--skel-in-dur) ease-out var(--skel-delay, 0ms) backwards,
+    t-skel-pulse var(--skel-pulse-dur) ease-in-out
+      calc(var(--skel-delay, 0ms) + var(--skel-in-dur)) infinite;
 }
-/* Pulse the skeleton's direct child (the whole placeholder — one animated
-   element, not one per bar), not .t-skel-skeleton itself, so the layer's own
-   opacity stays free for the reveal cross-fade above. */
-.t-skel-skeleton.is-pulsing > * {
-  animation: t-skel-pulse var(--skel-pulse-dur) ease-in-out var(--skel-pulse-count);
+@keyframes t-skel-in {
+  from { opacity: 0; }
 }
 @keyframes t-skel-pulse {
   0%, 100% { opacity: 1; }
@@ -652,7 +667,7 @@
   }
   .t-success-check { animation: none !important; opacity: 1; }
   .t-success-check svg path { animation: none !important; stroke-dashoffset: 0 !important; }
-  .t-skel-skeleton.is-pulsing > * { animation: none !important; }
+  .t-skel-bar { animation: none !important; }
   .t-sync-spinner { animation: none !important; }
   .t-row-collapse { transition: none !important; }
 }
