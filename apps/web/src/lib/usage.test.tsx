@@ -12,8 +12,9 @@ import { useBoardUsage, useCountUsage } from "./usage.ts";
 
 const ada: CloudAccount = {
   session: new CloudSession("https://sync.test"),
-  user: { id: "account-1", name: "Ada", email: "ada@example.com" },
+  user: { id: "account-1", name: "Ada", email: "ada@example.com", usageCounted: true },
 };
+const optedOut = { ...ada, user: { ...ada.user, usageCounted: false } };
 const send = vi.fn(async () => new Response("{}"));
 
 beforeEach(() => {
@@ -100,6 +101,7 @@ test("a tab left open counts again when it is used another day", () => {
 
 test.each([
   ["the local board", null, {}, {}],
+  ["an account with counts turned off", optedOut, {}, {}],
   ["Do Not Track", ada, { doNotTrack: "1" }, {}],
   ["Global Privacy Control", ada, { globalPrivacyControl: true }, {}],
   ["a build without a key", ada, {}, { VITE_USAGE_KEY: "" }],

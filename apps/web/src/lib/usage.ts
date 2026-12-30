@@ -39,9 +39,15 @@ function countUsage(accountId: string, event: UsageEvent): void {
   }).catch(() => {});
 }
 
+/** The signed-in account's id, unless it has turned usage counts off. */
+function useCountedAccount(): string | undefined {
+  const user = useCloudAccount()?.user;
+  return user?.usageCounted ? user.id : undefined;
+}
+
 /** Counts an event for the signed-in account, and does nothing without one. */
 export function useCountUsage(): (event: UsageEvent) => void {
-  const accountId = useCloudAccount()?.user.id;
+  const accountId = useCountedAccount();
   return (event) => {
     if (accountId) countUsage(accountId, event);
   };
@@ -49,7 +55,7 @@ export function useCountUsage(): (event: UsageEvent) => void {
 
 /** Counts opening the board, and each task and doc opened on it. */
 export function useBoardUsage(taskRef?: string, docPath?: string): void {
-  const accountId = useCloudAccount()?.user.id;
+  const accountId = useCountedAccount();
 
   // A tab can stay open for weeks, so coming back on another day counts too.
   const lastDay = useRef("");

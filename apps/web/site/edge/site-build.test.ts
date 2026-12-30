@@ -61,6 +61,14 @@ test("the product page ships the redirect, for / only", async () => {
   expect(html).toContain('<link rel="canonical" href="https://eqnx.ai/" />');
   expect(html).not.toContain("_worker");
 
+  // The policy is a plain page: no scripts, and so no counting.
+  const policy = await readFile(path.join(outDir, "privacy.html"), "utf8");
+  expect(policy).toContain('href="https://eqnx.ai/privacy"');
+  expect(policy).toMatch(/<link rel="stylesheet"[^>]+href="\/assets\//);
+  expect(policy).not.toContain("<script");
+  // Nothing may be left to fill in.
+  expect(policy).not.toMatch(/\[[A-Z ]+\]/);
+
   // Analytics loads after the page, from its own file, and only from here.
   const entry = html.match(/src="\/(assets\/[^"]+\.js)"/)?.[1] ?? "";
   const scripts = await scriptsIn(outDir);
