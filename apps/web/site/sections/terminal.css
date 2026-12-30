@@ -3,17 +3,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 318px;
+  min-height: 342px;
   padding: 22px 20px 48px;
-  border: 1px solid #35404b;
-  border-radius: 12px;
   background: #000;
   color: #c3cbd4;
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 24px;
   cursor: text;
-  transition: border-color var(--dur-hover) ease;
   @media (width >= 768px) {
     min-height: 330px;
     padding: 28px 32px 30px;
@@ -21,7 +18,10 @@
     line-height: 28px;
   }
 }
-.terminal:has(textarea:focus) {
+.window:has(> .terminal) {
+  transition: border-color var(--dur-hover) ease;
+}
+.window:has(> .terminal textarea:focus) {
   border-color: #5a6572;
 }
 .terminal p {

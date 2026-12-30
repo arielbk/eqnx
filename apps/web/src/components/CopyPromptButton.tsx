@@ -15,11 +15,13 @@ export function CopyPromptButton({
   copyLabel,
   value,
   className,
+  onPress,
 }: {
   label: string;
   copyLabel: string;
   value: string;
   className?: string;
+  onPress?: () => void;
 }) {
   const { copied, copy } = useClipboardCopy();
   return (
@@ -35,7 +37,10 @@ export function CopyPromptButton({
       }}
       aria-label={copied ? "Copied" : copyLabel}
       title={value}
-      onClick={() => void copy(value)}
+      onClick={() => {
+        void copy(value);
+        onPress?.();
+      }}
     >
       <span
         className="t-icon-swap inline-grid size-icon-inline place-items-center"

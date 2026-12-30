@@ -10,18 +10,16 @@ import {
   useDemoTimelines,
   type DemoTask,
 } from "../demo/task-store.ts";
+import { ResizablePanel } from "./ResizablePanel.tsx";
 import { Row } from "./Row.tsx";
+import { Window } from "./Window.tsx";
 import { shortState } from "./short-state.ts";
-import { useHeightGlide } from "./use-height-glide.ts";
 import "./tasks-section.css";
 
 export function TasksSection() {
   const [shown, setShown] = useState<DemoTask>();
-  // Only once something was opened: the first view is just there.
-  const [moved, setMoved] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string>(undefined);
-  useHeightGlide(panel, shown?.slug);
 
   // The view that had the focus is gone, so its counterpart takes it.
   useEffect(() => {
@@ -34,7 +32,6 @@ export function TasksSection() {
 
   function open(task: DemoTask) {
     focusNext.current = "[data-back]";
-    setMoved(true);
     setShown(task);
   }
 
@@ -48,36 +45,40 @@ export function TasksSection() {
       }
       text="Every task, and what’s next on it. Come back after a week and you’ll know where you were."
     >
-      <div
-        ref={panel}
-        className="piece app-piece tasks-piece @container"
-        onClickCapture={(event) => {
-          const link = (event.target as Element).closest("a");
-          if (!link) return;
-          event.preventDefault();
-          event.stopPropagation();
-          const task = findDemoTask(link.pathname.split("/").pop()!);
-          if (task) open(task);
-        }}
-      >
-        {shown ? (
-          <OpenTask
-            key={shown.slug}
-            task={shown}
-            onBack={() => {
-              focusNext.current = `a[href$="${shown.slug}"]`;
-              setShown(undefined);
-            }}
-          />
-        ) : (
-          <List entered={moved} />
-        )}
-      </div>
+      <Window title="Example tasks">
+        <ResizablePanel
+          ref={panel}
+          view={shown?.slug ?? "list"}
+          from={shown ? "right" : "left"}
+          className="tasks-piece"
+          onClickCapture={(event) => {
+            const link = (event.target as Element).closest("a");
+            if (!link) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const task = findDemoTask(link.pathname.split("/").pop()!);
+            if (task) open(task);
+          }}
+        >
+          {shown ? (
+            <OpenTask
+              key={shown.slug}
+              task={shown}
+              onBack={() => {
+                focusNext.current = `a[href$="${shown.slug}"]`;
+                setShown(undefined);
+              }}
+            />
+          ) : (
+            <List />
+          )}
+        </ResizablePanel>
+      </Window>
     </Row>
   );
 }
 
-function List({ entered }: { entered: boolean }) {
+function List() {
   const all = summarize(useDemoTimelines());
   const tasks = all.filter(({ archivedAt }) => archivedAt === null);
   const archived = all.length - tasks.length;
@@ -93,7 +94,7 @@ function List({ entered }: { entered: boolean }) {
   );
 
   return (
-    <div className="view" data-from={entered ? "left" : undefined}>
+    <div>
       <div className="flex items-baseline gap-3.5 pb-[18px]">
         <h3 className="m-0 text-page-title leading-[34px] font-bold tracking-[-0.02em] text-heading">
           Tasks
@@ -133,7 +134,7 @@ function List({ entered }: { entered: boolean }) {
 function OpenTask({ task, onBack }: { task: DemoTask; onBack: () => void }) {
   const { timeline, archived } = useDemoTask(task);
   return (
-    <div className="view open-task flex flex-col gap-5" data-from="right">
+    <div className="open-task flex flex-col gap-5">
       <button
         type="button"
         data-back
