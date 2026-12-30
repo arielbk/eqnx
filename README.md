@@ -228,6 +228,8 @@ offers to bind it, so you don't have to remember to.
 
 Sign in with `eqnx login` to keep your tasks and their docs the same on every
 machine you sign in on. Without an account EQNX stays local and sends nothing.
+With one, it counts a few things such as signing up and syncing, never what is in
+your tasks: see [what EQNX counts](PRIVACY.md).
 
 `eqnx login` prints a code and opens a page in your browser. Check that the page
 shows the same code, then approve the machine. A second machine needs only the same command. To use

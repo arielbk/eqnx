@@ -18,7 +18,11 @@ export default defineConfig(({ command, mode }) => {
   if (styleNonce) {
     const env = loadEnv(mode, import.meta.dirname, "");
     plugins.push(
-      hostedContentSecurityPolicy(env.VITE_TRACE_API_ORIGIN, styleNonce),
+      hostedContentSecurityPolicy(
+        env.VITE_TRACE_API_ORIGIN,
+        env.VITE_USAGE_ORIGIN,
+        styleNonce,
+      ),
       vaulStyleNonce(styleNonce),
     );
   }
@@ -44,6 +48,7 @@ export default defineConfig(({ command, mode }) => {
 
 function hostedContentSecurityPolicy(
   apiOriginValue: string | undefined,
+  usageOrigin: string | undefined,
   styleNonce: string,
 ): Plugin {
   const apiOrigin = resolveHostedApiOrigin(apiOriginValue);
@@ -72,7 +77,9 @@ function hostedContentSecurityPolicy(
           "style-src-attr 'unsafe-inline'",
           "img-src 'self'",
           "font-src 'self'",
-          `connect-src 'self' ${apiOrigin}`,
+          ["connect-src 'self'", apiOrigin, usageOrigin]
+            .filter(Boolean)
+            .join(" "),
         ].join("; ");
         contentSecurityPolicy = policy;
 

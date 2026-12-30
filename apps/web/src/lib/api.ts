@@ -14,6 +14,7 @@ import {
   useTraceDataSource,
   type TraceDataSource,
 } from "./trace-data-source.ts";
+import { useCountUsage } from "./usage.ts";
 
 export { HttpError } from "./trace-data-source.ts";
 
@@ -447,9 +448,11 @@ export function useDocContents(ref: string, docPath: string) {
 export function useArchiveTask() {
   const qc = useQueryClient();
   const source = useTraceDataSource();
+  const countUsage = useCountUsage();
   return useMutation({
     mutationFn: (ref: string) => postArchive(ref, source),
     onSuccess: (_data, ref) => {
+      countUsage("task_archived");
       void qc.invalidateQueries({ queryKey: traceQueryKey(source, "tasks") });
       void qc.invalidateQueries({
         queryKey: traceQueryKey(source, "task-timeline", ref),

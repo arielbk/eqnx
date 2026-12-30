@@ -1,5 +1,6 @@
 import { TextSwapLabel } from "../../src/components/TextSwapLabel.tsx";
 import { useClipboardCopy } from "../../src/components/useClipboardCopy.ts";
+import { track } from "../analytics.ts";
 import { INSTALL_COMMAND } from "../links.ts";
 import "./install.css";
 
@@ -8,9 +9,11 @@ import "./install.css";
  * text, and the line under it says what to do next.
  */
 export function InstallCommand({
+  from,
   note,
   large = false,
 }: {
+  from: "hero" | "closer";
   note: string;
   large?: boolean;
 }) {
@@ -22,7 +25,10 @@ export function InstallCommand({
         className="install"
         data-copied={copied || undefined}
         aria-label={`Copy ${INSTALL_COMMAND}`}
-        onClick={() => void copy(INSTALL_COMMAND)}
+        onClick={() => {
+          void copy(INSTALL_COMMAND);
+          track("install_command_copied", { from });
+        }}
       >
         <span className="text-highlight">$ </span>
         <span className="install-text">

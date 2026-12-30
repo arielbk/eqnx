@@ -409,7 +409,7 @@ test("a doc opens in a drawer over its task, and closing it returns to the task"
 test("connected apps are listed in plain words and can be disconnected", async () => {
   openBoard();
   await openMenu();
-  fireEvent.click(screen.getByRole("link", { name: "Connected apps" }));
+  fireEvent.click(screen.getByRole("link", { name: "Account settings" }));
   expect(await screen.findByText("Can read and change tasks")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Disconnect Claude" }));
@@ -419,6 +419,53 @@ test("connected apps are listed in plain words and can be disconnected", async (
     screen.getByRole("button", { name: "Copy the address" }),
   ).toBeVisible();
   expect(server.calls("/api/connected-apps/app-1/disconnect")).toBe(1);
+});
+
+test("usage counts can be turned off and on, and a failure leaves them as they were", async () => {
+  openBoard("/connected-apps");
+  const setting = await screen.findByRole("switch", {
+    name: "Count how I use EQNX",
+  });
+  expect(setting).toBeChecked();
+  fireEvent.click(setting);
+  await waitFor(() => expect(setting).toBeEnabled());
+  expect(setting).not.toBeChecked();
+  expect(server.usageCounted).toBe(false);
+
+  server.failure = "offline";
+  fireEvent.click(setting);
+  expect(
+    await screen.findByText("Couldn’t change this setting. Try again."),
+  ).toBeVisible();
+  expect(setting).not.toBeChecked();
+});
+
+test("deleting the account asks first, then leaves nothing of it in the browser", async () => {
+  const { session } = openBoard("/connected-apps");
+  const button = await screen.findByRole("button", { name: "Delete account" });
+  const { queryClient } = signedIn(session);
+  const confirm = async () =>
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Delete account",
+      }),
+    );
+  fireEvent.click(button);
+  expect(await screen.findByText(/This can’t be undone/)).toBeVisible();
+  expect(server.calls("/api/me/delete")).toBe(0);
+
+  server.failure = "broken";
+  await confirm();
+  expect(await screen.findByText(/Couldn’t delete your account/)).toBeVisible();
+  expect(signedIn(session).user.id).toBe("ada");
+
+  server.failure = null;
+  fireEvent.click(button);
+  await confirm();
+  expect(await screen.findByRole("link", { name: "Sign in" })).toBeVisible();
+  expect(queryClient.getQueryCache().getAll()).toEqual([]);
+  expect(rememberedSignIn()).toBeNull();
+  expect(window.location.pathname).toBe("/");
 });
 
 test("an answer named for another account is dropped, even before the session is asked", async () => {
@@ -637,7 +684,7 @@ test("the account menu offers three things and no more", async () => {
   const menu = screen.getByRole("dialog", { name: "Account" });
   expect(
     [...menu.querySelectorAll("a, button")].map((item) => item.textContent),
-  ).toEqual(["Connected apps", "About EQNX", "Sign out"]);
+  ).toEqual(["Account settings", "About EQNX", "Privacy", "Sign out"]);
 });
 
 test("the bar links to a doc with two versions, until refreshing fails", async () => {

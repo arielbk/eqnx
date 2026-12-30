@@ -1,10 +1,12 @@
-import { Unplug } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Trash2, Unplug } from "lucide-react";
 import { useState } from "react";
 import { AppHeader } from "../components/AppHeader.tsx";
-import { ABOUT_URL } from "../components/CloudAccountMenu.tsx";
+import { ABOUT_URL, PRIVACY_URL } from "../components/CloudAccountMenu.tsx";
 import { TextSwapLabel } from "../components/TextSwapLabel.tsx";
 import { ThemeSwitch } from "../components/ThemeSwitch.tsx";
 import { ConfirmationDialog } from "../components/ui/ConfirmationDialog.tsx";
+import { Switch } from "../components/ui/Switch.tsx";
 import { useClipboardCopy } from "../components/useClipboardCopy.ts";
 import { formatLaneTime, formatRelativeTime } from "../format.ts";
 import {
@@ -12,11 +14,14 @@ import {
   useDisconnectApp,
   type ConnectedApp,
 } from "../lib/api.ts";
-import { useCloudAccount } from "../lib/cloud-session.ts";
+import { useCloudAccount, type CloudAccount } from "../lib/cloud-session.ts";
 import { SIGN_OUT_FAILED, useCloudSignOut } from "../lib/use-cloud-sign-out.ts";
 
 const QUIET_ACTION =
   "-m-3 shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-3 text-[13px]/5 text-text-muted hover:text-heading focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60";
+
+const QUIET_LINK =
+  "text-[13px]/[18px] text-text-muted! no-underline hover:text-heading!";
 
 /** What an app may do, in the order that matters to whoever let it in. */
 function describeAccess(scopes: readonly string[]): string {
@@ -151,12 +156,17 @@ export function ConnectedAppsPage() {
           </div>
         </div>
 
-        <a
-          href={ABOUT_URL}
-          className="self-start text-[13px]/[18px] text-text-muted! no-underline hover:text-heading!"
-        >
-          About EQNX
-        </a>
+        <UsageSetting account={account} />
+        <DeleteAccount account={account} />
+
+        <div className="flex gap-6">
+          <a href={ABOUT_URL} className={QUIET_LINK}>
+            About EQNX
+          </a>
+          <a href={PRIVACY_URL} className={QUIET_LINK}>
+            Privacy policy
+          </a>
+        </div>
       </div>
 
       <ConfirmationDialog
@@ -171,6 +181,87 @@ export function ConnectedAppsPage() {
         onConfirm={() => asking && disconnect.mutate(asking.app.id)}
       />
     </main>
+  );
+}
+
+function UsageSetting({ account }: { account: CloudAccount }) {
+  const change = useMutation({
+    mutationFn: (counted: boolean) => account.session.setUsageCounted(counted),
+  });
+  const counted = change.isPending
+    ? change.variables
+    : account.user.usageCounted;
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-6">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor="usage-counted" className="text-[14px]/5 text-text">
+            Count how I use EQNX
+          </label>
+          <p id="usage-counted-note" className="m-0 text-[13px]/5 text-subtle">
+            Counts things like opening a task or syncing, under a random id.
+            Never what your tasks and docs say.
+          </p>
+        </div>
+        <Switch
+          id="usage-counted"
+          aria-describedby="usage-counted-note"
+          checked={counted}
+          disabled={change.isPending}
+          onCheckedChange={(next) => change.mutate(next)}
+        />
+      </div>
+      {change.isError ? (
+        <p role="alert" className="mt-2 mb-0 text-caption text-danger">
+          Couldn’t change this setting. Try again.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DeleteAccount({ account }: { account: CloudAccount }) {
+  const [asking, setAsking] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => account.session.deleteAccount(),
+  });
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-6">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-[14px]/5 text-text">Delete account</span>
+          <p className="m-0 text-[13px]/5 text-subtle">
+            Removes your account and everything synced to it.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Delete account"
+          className={QUIET_ACTION}
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.reset();
+            setAsking(true);
+          }}
+        >
+          {remove.isPending ? "Deleting…" : "Delete"}
+        </button>
+      </div>
+      {remove.isError ? (
+        <p role="alert" className="mt-2 mb-0 text-caption text-danger">
+          Couldn’t delete your account. Check your connection and try again.
+        </p>
+      ) : null}
+      <ConfirmationDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Delete your account?"
+        description="Your account, its tasks and docs, and every connected app are removed from EQNX Cloud. This can’t be undone. Tasks and docs on your computers stay there."
+        icon={<Trash2 size={16} aria-hidden="true" />}
+        confirmLabel="Delete account"
+        onConfirm={() => remove.mutate()}
+      />
+    </div>
   );
 }
 

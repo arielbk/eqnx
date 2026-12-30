@@ -55,7 +55,7 @@ test("hosted production build emits a strict CSP for the sync server", async () 
       `style-src-elem 'self' 'nonce-${styleNonce}'; ` +
       "style-src-attr 'unsafe-inline'; " +
       "img-src 'self'; font-src 'self'; " +
-      "connect-src 'self' https://api.eqnx.ai",
+      "connect-src 'self' https://api.eqnx.ai https://eu.i.posthog.com",
   );
   const headers = await readFile(path.join(outputDirectory, "_headers"), "utf8");
   expect(headers).toContain(`Content-Security-Policy: ${policy}; frame-ancestors 'none'`);

@@ -13,6 +13,8 @@ export type CloudUser = {
   id: string;
   name: string;
   email: string;
+  /** Off unless the server says so, so not knowing never counts anyone. */
+  usageCounted: boolean;
 };
 
 /** What the sync server says about who this browser is signed in as. */
@@ -272,6 +274,28 @@ export class CloudSession {
     this.#tell({ type: "signed-out" });
   }
 
+  async setUsageCounted(counted: boolean): Promise<void> {
+    await this.#change("/api/me/usage", { counted });
+    await this.check();
+  }
+
+  /** Deletes the account on the server, then leaves it here as signing out does. */
+  async deleteAccount(): Promise<void> {
+    await this.#change("/api/me/delete");
+    // Clears the cookies. The account is gone whether or not this works.
+    await this.signOut().catch(() => this.check());
+  }
+
+  async #change(path: string, body?: object): Promise<void> {
+    if (this.#state.status !== "signed-in") throw new AccountChangedError();
+    const response = await this.#state.source.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (!response.ok) throw new Error(`${path} failed: ${response.status}`);
+  }
+
   #apply(identity: CloudIdentity): void {
     const state = this.#state;
     if (identity.kind === "user") {
@@ -294,7 +318,11 @@ export class CloudSession {
   #enter(user: CloudUser): void {
     const state = this.#state;
     if (state.status === "signed-in" && state.user.id === user.id) {
-      if (state.user.name !== user.name || state.user.email !== user.email) {
+      if (
+        state.user.name !== user.name ||
+        state.user.email !== user.email ||
+        state.user.usageCounted !== user.usageCounted
+      ) {
         this.#set({ ...state, user });
       }
       return;
@@ -414,6 +442,7 @@ async function fetchIdentity(origin: string): Promise<CloudIdentity> {
       id: user.id,
       name: typeof user.name === "string" ? user.name : "",
       email: typeof user.email === "string" ? user.email : "",
+      usageCounted: user.usageCounted === true,
     },
   };
 }

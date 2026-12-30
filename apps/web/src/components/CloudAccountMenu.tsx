@@ -8,6 +8,7 @@ import "./project-menu.css";
 import "./account-menu.css";
 
 export const ABOUT_URL = "https://eqnx.ai/home";
+export const PRIVACY_URL = "https://eqnx.ai/privacy";
 
 /** Who is signed in, and what they can do about it. */
 export function CloudAccountMenu({
@@ -49,10 +50,13 @@ export function CloudAccountMenu({
               to="/connected-apps"
               onClick={close}
             >
-              Connected apps
+              Account settings
             </Link>
             <a className="project-menu-item" href={ABOUT_URL}>
               About EQNX
+            </a>
+            <a className="project-menu-item" href={PRIVACY_URL}>
+              Privacy
             </a>
             <button
               type="button"

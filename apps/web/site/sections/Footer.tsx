@@ -1,3 +1,4 @@
+import { track } from "../analytics.ts";
 import { GITHUB_URL, NPM_URL } from "../links.ts";
 import "./footer.css";
 import { Wordmark } from "./Wordmark.tsx";
@@ -22,12 +23,27 @@ export function Footer() {
           <ul className="footer-links">
             {LINKS.map(({ label, href }) => (
               <li key={label}>
-                <a href={href}>{label}</a>
+                <a
+                  href={href}
+                  onClick={
+                    href === GITHUB_URL
+                      ? () => track("github_opened", { from: "footer" })
+                      : undefined
+                  }
+                >
+                  {label}
+                </a>
               </li>
             ))}
           </ul>
         </nav>
-        <p className="footer-note">Open source, MIT. Best on macOS today.</p>
+        <div className="footer-note">
+          <p>Open source, MIT. Best on macOS today.</p>
+          <p>
+            This page counts visits, without cookies.{" "}
+            <a href="/privacy">Privacy policy</a>
+          </p>
+        </div>
       </div>
     </footer>
   );
