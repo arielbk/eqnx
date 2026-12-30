@@ -55,6 +55,7 @@ export class FakeSyncServer {
       scopes: ["tasks:read", "tasks:write"],
     },
   ];
+  usageCounted = true;
   /** Laid over every task's timeline. */
   timeline: Partial<TaskTimeline> = {};
   /** Off for a server that doesn't say whose answer it is. */
@@ -134,8 +135,19 @@ export class FakeSyncServer {
           name: account === "ada" ? "Ada" : "Bob",
           email: `${account}@example.com`,
           image: null,
+          usageCounted: this.usageCounted,
         },
       });
+    }
+    if (pathname === "/api/me/usage" && init?.method === "POST") {
+      const body = JSON.parse(String(init.body)) as { counted: boolean };
+      this.usageCounted = body.counted;
+      return new Response(null, { status: 204 });
+    }
+    if (pathname === "/api/me/delete" && init?.method === "POST") {
+      this.tasks[account] = [];
+      this.account = null;
+      return new Response(null, { status: 204 });
     }
     const tasks = this.tasks[account] ?? [];
     if (pathname === "/api/tasks") return Response.json(tasks);

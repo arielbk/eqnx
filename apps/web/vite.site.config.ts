@@ -13,7 +13,15 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
-  build: { outDir: "../dist-site", emptyOutDir: true },
+  build: {
+    outDir: "../dist-site",
+    emptyOutDir: true,
+    rollupOptions: {
+      input: ["index.html", "privacy.html"].map((page) =>
+        path.resolve(import.meta.dirname, "site", page),
+      ),
+    },
+  },
   server: { port: 3100 },
   preview: { port: 3101 },
 });

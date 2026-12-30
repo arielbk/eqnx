@@ -2,7 +2,8 @@
 
 EQNX counts a few things to learn whether it is useful. The counts go to
 [PostHog](https://posthog.com), on its servers in the EU. This page lists all of
-them.
+them. The [privacy policy](https://eqnx.ai/privacy) covers everything else an
+account stores.
 
 ## On your computer: nothing
 
@@ -22,7 +23,8 @@ nothing is stored in your browser, and the counts are not tied to an account.
 
 ## Your EQNX Cloud account
 
-These are counted only once you sign in:
+These are counted only once you sign in. To stop all of them, turn off "Count how
+I use EQNX" in your account settings:
 
 | Counted                      | When                                            |
 | ---------------------------- | ----------------------------------------------- |
@@ -45,4 +47,4 @@ or content. [The board's code](apps/web/src/lib/usage.ts)
 - There are no session recordings and no automatic click tracking.
 - If your browser sends Do Not Track or Global Privacy Control, nothing you do in
   it is counted. Syncing and using a chat app don't go through your browser, so
-  those still are.
+  those still are, unless you turn counting off in your account settings.

@@ -1,0 +1,57 @@
+@import "./site.css";
+
+.policy {
+  max-width: 680px;
+  margin-inline: auto;
+  padding: 32px var(--site-gutter) 96px;
+  color: var(--color-text);
+  font-size: 16px;
+  line-height: 26px;
+}
+.policy-home {
+  color: var(--color-heading);
+  font-weight: 600;
+  text-decoration: none;
+}
+.policy h1 {
+  margin: 56px 0 8px;
+  color: var(--color-heading);
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.policy h2 {
+  margin: 48px 0 12px;
+  color: var(--color-heading);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.policy p,
+.policy ul {
+  margin: 0 0 16px;
+}
+.policy ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+.policy li {
+  margin-bottom: 8px;
+}
+.policy strong {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+.policy a:not(.policy-home) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.policy a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.policy-date {
+  color: var(--color-secondary);
+}
