@@ -3,7 +3,7 @@ import { GITHUB_URL, NPM_URL } from "../links.ts";
 import "./footer.css";
 import { Wordmark } from "./Wordmark.tsx";
 
-const ANALYTICS_URL = `${GITHUB_URL}/blob/main/apps/web/site/analytics.ts`;
+const PRIVACY_URL = `${GITHUB_URL}/blob/main/PRIVACY.md`;
 
 const LINKS = [
   { label: "GitHub", href: GITHUB_URL },
@@ -43,7 +43,7 @@ export function Footer() {
           <p>Open source, MIT. Best on macOS today.</p>
           <p>
             This page counts visits, without cookies.{" "}
-            <a href={ANALYTICS_URL}>What it counts</a>
+            <a href={PRIVACY_URL}>What it counts</a>
           </p>
         </div>
       </div>

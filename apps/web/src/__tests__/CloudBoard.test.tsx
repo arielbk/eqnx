@@ -637,7 +637,7 @@ test("the account menu offers three things and no more", async () => {
   const menu = screen.getByRole("dialog", { name: "Account" });
   expect(
     [...menu.querySelectorAll("a, button")].map((item) => item.textContent),
-  ).toEqual(["Connected apps", "About EQNX", "Sign out"]);
+  ).toEqual(["Connected apps", "About EQNX", "What EQNX counts", "Sign out"]);
 });
 
 test("the bar links to a doc with two versions, until refreshing fails", async () => {

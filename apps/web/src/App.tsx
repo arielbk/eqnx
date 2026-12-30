@@ -19,6 +19,7 @@ import {
 } from "./lib/cloud-session.ts";
 import { createQueryClient, queryClient } from "./lib/query-client.ts";
 import { useServerSyncOnFocus, useTasks } from "./lib/api.ts";
+import { useBoardUsage } from "./lib/usage.ts";
 import { usePanel, usePanelPace } from "./lib/motion.ts";
 import {
   useDesktopRail,
@@ -49,6 +50,7 @@ function Board() {
   const taskRef = (detail ?? document)?.params.id;
   const { taskDetails, sync } = source.capabilities;
   useServerSyncOnFocus(sync);
+  useBoardUsage(taskRef, document?.params["*"]);
 
   // Share one polling query between the sidebar and the directory.
   const tasksQuery = useTasks();

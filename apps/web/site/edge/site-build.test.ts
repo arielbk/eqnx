@@ -72,16 +72,22 @@ test("the product page ships the redirect, for / only", async () => {
 
 // "Without an account EQNX stays local and sends nothing": the local board is
 // the build the CLI carries.
-test.each(["production", "hosted"])(
-  "the %s board has no analytics in it",
-  async (mode) => {
-    const outDir = await buildWith("vite.config.ts", app, mode);
+test("the local board can send no usage counts", async () => {
+  const outDir = await buildWith("vite.config.ts", app, "production");
 
-    const scripts = await scriptsIn(outDir);
-    expect(scripts.size).toBeGreaterThan(0);
-    for (const code of scripts.values()) expect(code).not.toMatch(/posthog/i);
-  },
-);
+  const scripts = await scriptsIn(outDir);
+  expect(scripts.size).toBeGreaterThan(0);
+  for (const code of scripts.values())
+    expect(code).not.toMatch(/posthog|phc_/i);
+});
+
+test("the hosted board sends its own counts, without PostHog's library", async () => {
+  const outDir = await buildWith("vite.config.ts", app, "hosted");
+
+  const code = [...(await scriptsIn(outDir)).values()].join();
+  expect(code).toContain("https://eu.i.posthog.com");
+  expect(code).not.toContain("$device_id");
+});
 
 test("the hosted app never ships it", async () => {
   const outDir = await buildWith("vite.config.ts", app, "hosted");

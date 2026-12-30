@@ -6,7 +6,8 @@
 // size, language and timezone.
 //
 // Nothing loads away from eqnx.ai, or when the browser asks not to be tracked.
-// The board, local or hosted, has no part in this.
+// The board has no part in this. The hosted one counts a few things of its own,
+// in src/lib/usage.ts, and the local one nothing. PRIVACY.md describes it all.
 import type { PostHog } from "posthog-js/dist/module.slim.no-external";
 
 /** PostHog's public, write-only project key. */
