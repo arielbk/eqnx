@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { agentAfter } from "./agent-run-script.ts";
+import { SCENES } from "./agent-run-script.ts";
 import { RECALL_TASKS } from "./recall.ts";
 import { demoTask, demoTasks, STEPS } from "./task-store.ts";
 
@@ -19,10 +19,8 @@ describe("demoTask", () => {
   });
 });
 
-it("hands the task to a different agent than the last one", () => {
-  expect(agentAfter(undefined)).toBe("claude");
-  expect(agentAfter("codex")).toBe("cursor");
-  expect(agentAfter("cursor")).toBe("claude");
+it("has words in the hero for every point in the plan", () => {
+  expect(SCENES).toHaveLength(STEPS.length + 1);
 });
 
 describe("the other tasks", () => {

@@ -1,0 +1,46 @@
+.window {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border: 1px solid #3b4753;
+  border-radius: 12px;
+}
+.window-bar {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-bottom: 1px solid #2a313a;
+  background: #1a2129;
+  color: #c3cbd4;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.window-dots {
+  position: absolute;
+  left: 12px;
+  display: flex;
+  gap: 7px;
+  @media (width >= 768px) {
+    left: 14px;
+    gap: 8px;
+  }
+}
+.window-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #46525e;
+  @media (width >= 768px) {
+    width: 12px;
+    height: 12px;
+  }
+}
+.window-action {
+  position: absolute;
+  right: 14px;
+  font-weight: 400;
+}

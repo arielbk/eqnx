@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { DocViewer } from "../../src/components/DocViewer.tsx";
 import { LatestDocs } from "../../src/components/LatestDocs.tsx";
 import { useDemoTask } from "../demo/task-store.ts";
+import { ResizablePanel } from "./ResizablePanel.tsx";
 import { Row } from "./Row.tsx";
+import { Window } from "./Window.tsx";
 import { useCheckboxFocus } from "./use-checkbox-focus.ts";
-import { useHeightGlide } from "./use-height-glide.ts";
 
 /** The app's document reader. Closed, it shows the list the document is in. */
 export function DocsSection() {
@@ -15,7 +16,6 @@ export function DocsSection() {
   const [moved, setMoved] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const keepCheckboxFocus = useCheckboxFocus(panel);
-  useHeightGlide(panel, path);
 
   function show(next: string | undefined) {
     if (next) setLast(next);
@@ -53,17 +53,15 @@ export function DocsSection() {
       }
       text="Plans, decisions and notes stay with the task, and open right in the app."
     >
-      <div
-        ref={panel}
-        className="piece app-piece docs-piece @container wrap-anywhere"
-        onClickCapture={keepCheckboxFocus}
-      >
-        {path ? (
-          <div
-            key={path}
-            className="view"
-            data-from={moved ? "right" : undefined}
-          >
+      <Window title="Example document">
+        <ResizablePanel
+          ref={panel}
+          view={path ?? "list"}
+          from={path ? "right" : "left"}
+          className="docs-piece wrap-anywhere"
+          onClickCapture={keepCheckboxFocus}
+        >
+          {path ? (
             <DocViewer
               taskRef={timeline.task.slug}
               docPath={path}
@@ -75,16 +73,14 @@ export function DocsSection() {
                 show(decodeURIComponent(route.split("/").pop()!))
               }
             />
-          </div>
-        ) : (
-          <div className="view" data-from="left">
+          ) : (
             <LatestDocs
               timeline={timeline}
               onOpenDoc={(_, next) => show(next)}
             />
-          </div>
-        )}
-      </div>
+          )}
+        </ResizablePanel>
+      </Window>
     </Row>
   );
 }

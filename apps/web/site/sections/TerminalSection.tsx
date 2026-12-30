@@ -9,6 +9,8 @@ import { ask, DEFAULT_PROMPT, type Job, type Reply } from "../demo/ask.ts";
 import { demoTasks } from "../demo/task-store.ts";
 import { Row } from "./Row.tsx";
 import "./terminal.css";
+import { Swap } from "./Swap.tsx";
+import { Window } from "./Window.tsx";
 import { useTypedEntrance } from "./use-typed-entrance.ts";
 
 /** How long the first job takes, and how far apart they finish. */
@@ -26,7 +28,9 @@ export function TerminalSection() {
       }
       text="A new session already knows what to do. Point it at one task, or let it work through the list."
     >
-      <Terminal />
+      <Window title="Your coding agent">
+        <Terminal />
+      </Window>
     </Row>
   );
 }
@@ -95,8 +99,6 @@ function Terminal() {
     <div
       ref={root}
       className="terminal"
-      role="group"
-      aria-label="Example agent in a terminal"
       onClick={(event) => {
         // A terminal takes the focus wherever it is clicked, but its text can
         // still be selected.
@@ -139,47 +141,49 @@ function Terminal() {
           />
         </div>
       </div>
-      <div
-        key={turn}
-        className="terminal-reply"
-        data-waiting={waiting || undefined}
-        data-live={turn > 0 || typing || undefined}
-        role="status"
-      >
-        {reply.did && (
-          <p className="terminal-dim" style={order()}>
-            {reply.did}
-          </p>
-        )}
-        <div>
-          {reply.says.map((says) => (
-            <p key={says} style={order()}>
-              {says}
-            </p>
-          ))}
-        </div>
-        {reply.jobs.length > 0 && (
-          <div>
-            {reply.jobs.map((job) => {
-              const done = finished.includes(job);
-              return (
-                <p
-                  key={job.name}
-                  className="terminal-job"
-                  data-done={done || undefined}
-                  style={order()}
-                >
-                  <span className="terminal-job-name">{job.name}</span>
-                  {turn > 0 && (
-                    <span className="terminal-job-note">
-                      {done ? job.done : job.doing}
-                    </span>
-                  )}
+      <div role="status">
+        <Swap view={String(turn)}>
+          <div
+            className="terminal-reply"
+            data-waiting={waiting || undefined}
+            data-live={turn > 0 || typing || undefined}
+          >
+            {reply.did && (
+              <p className="terminal-dim" style={order()}>
+                {reply.did}
+              </p>
+            )}
+            <div>
+              {reply.says.map((says) => (
+                <p key={says} style={order()}>
+                  {says}
                 </p>
-              );
-            })}
+              ))}
+            </div>
+            {reply.jobs.length > 0 && (
+              <div>
+                {reply.jobs.map((job) => {
+                  const done = finished.includes(job);
+                  return (
+                    <p
+                      key={job.name}
+                      className="terminal-job"
+                      data-done={done || undefined}
+                      style={order()}
+                    >
+                      <span className="terminal-job-name">{job.name}</span>
+                      {turn > 0 && (
+                        <span className="terminal-job-note">
+                          {done ? job.done : job.doing}
+                        </span>
+                      )}
+                    </p>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </Swap>
       </div>
       <button type="button" className="terminal-run quiet" onClick={submit}>
         Run <kbd aria-hidden="true">↵</kbd>

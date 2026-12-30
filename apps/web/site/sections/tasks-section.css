@@ -1,4 +1,4 @@
-.tasks-piece {
+.tasks-piece > .piece-content {
   padding-block: 24px 12px;
   @media (width >= 768px) {
     padding-block: 32px;

@@ -1,0 +1,339 @@
+/*
+ * The one place with color: a dawn that gets brighter downwards and ends in a
+ * hard line behind the windows. The line is measured from the bottom, where the
+ * heights are fixed, so it stays put however the words above it wrap.
+ */
+.hero {
+  --below-line: 202px;
+  --colors: in oklab 100deg, #f0905f 0%, #a8566b 45%, #35365f 100%;
+  position: relative;
+  isolation: isolate;
+  @media (width >= 1024px) {
+    --below-line: 62px;
+  }
+  @media (width >= 768px) {
+    --colors:
+      in oklab 90deg, #f0905f 0%, #a8566b 20%, #35365f 42%, #1b2f4c 58%,
+      #2a7c80 80%, #7be3be 100%;
+  }
+}
+/* The ground clears in small, uneven steps, so the fade has no visible start. */
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 var(--below-line);
+  background:
+    linear-gradient(
+      in oklab 180deg,
+      rgb(11 16 21) 30%,
+      rgb(11 16 21 / 0.97) 41%,
+      rgb(11 16 21 / 0.9) 52%,
+      rgb(11 16 21 / 0.78) 63%,
+      rgb(11 16 21 / 0.6) 75%,
+      rgb(11 16 21 / 0.34) 87%,
+      rgb(11 16 21 / 0) 100%
+    ),
+    linear-gradient(var(--colors));
+}
+
+.hero-inner {
+  display: grid;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 56px var(--site-gutter) 0;
+  @media (width >= 768px) {
+    padding-top: 88px;
+  }
+  @media (width >= 1024px) {
+    grid-template-columns: minmax(0, 640px) auto;
+    column-gap: 40px;
+    justify-content: space-between;
+  }
+}
+.hero-title {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: clamp(34px, calc(22px + 4.58vw), 88px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  @media (width >= 768px) {
+    line-height: 1.068;
+  }
+  @media (width >= 1024px) {
+    grid-column: 1 / -1;
+  }
+}
+.hero-text {
+  max-width: 640px;
+  margin: 24px 0 0;
+  color: #c3cbd4;
+  font-size: 18px;
+  line-height: 28px;
+  @media (width >= 768px) {
+    margin-top: 32px;
+    font-size: 20px;
+    line-height: 32px;
+  }
+}
+.hero-install {
+  margin-top: 24px;
+  @media (width >= 1024px) {
+    grid-area: 2 / 2;
+    align-self: end;
+    margin-top: 0;
+  }
+}
+
+/*
+ * The agent's window is a little in front, and has one height throughout: a run
+ * never moves the page. Side by side, it takes the wide column of the rows
+ * below, so its edges line up with theirs.
+ */
+.hero-windows {
+  display: grid;
+  margin: 40px -8px 0;
+  @media (width >= 768px) {
+    margin: 64px 0 0;
+  }
+  @media (width >= 1024px) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 440fr) minmax(0, 720fr);
+    column-gap: clamp(40px, 8.33vw, 120px);
+    margin-top: 108px;
+  }
+}
+.hero-windows > .window {
+  width: calc(100% - 26px);
+  @media (768px <= width < 1024px) {
+    width: 82%;
+  }
+}
+.hero-windows > .task-window {
+  grid-area: 1 / 1;
+  height: 222px;
+  background: var(--color-bg);
+  box-shadow: 0 16px 48px rgb(5 8 11 / 0.4);
+  /* The title and where it stands can both take a second line. */
+  @media (width < 350px) {
+    height: 246px;
+  }
+  @media (768px <= width < 1024px) {
+    height: 246px;
+  }
+  @media (width >= 1024px) {
+    grid-column: 1 / -1;
+    width: 50%;
+    height: 230px;
+  }
+}
+.hero-windows > .agent-window {
+  grid-area: 1 / 1;
+  justify-self: end;
+  height: 180px;
+  margin-top: 196px;
+  background: #000;
+  box-shadow: 0 16px 48px rgb(5 8 11 / 0.6);
+  @media (width < 350px) {
+    margin-top: 220px;
+  }
+  @media (768px <= width < 1024px) {
+    margin-top: 220px;
+  }
+  @media (width >= 1024px) {
+    grid-column: 2;
+    width: 100%;
+    height: 204px;
+    margin-top: 114px;
+  }
+}
+
+.task-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 16px 0;
+  @media (width >= 768px) {
+    gap: 24px;
+    padding: 28px 32px 0;
+  }
+}
+.task-window-body :is(h2, h3, p) {
+  margin: 0;
+}
+.task-window-top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  @media (width >= 768px) {
+    gap: 8px 24px;
+  }
+}
+.task-window h2 {
+  color: var(--color-heading);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  @media (width < 375px) {
+    font-size: 17px;
+    line-height: 22px;
+  }
+  @media (width >= 768px) {
+    font-size: 28px;
+    line-height: 34px;
+  }
+}
+/* Lit like the menu's button: it is the one thing to press here. */
+.task-window .t-control {
+  height: 32px;
+  padding-block: 0;
+  border-color: #3ba88c !important;
+  border-radius: 6px;
+  color: var(--color-highlight);
+  font-size: 13px;
+}
+/* A dot on the button shows where to press, until the first time. */
+.press-here {
+  position: relative;
+  display: flex;
+}
+.press-here::before,
+.press-here::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-highlight);
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+.press-here::before {
+  animation: press-here 2s var(--ease-out) infinite;
+}
+.press-here[data-pressed]::before,
+.press-here[data-pressed]::after {
+  opacity: 0;
+}
+.press-here[data-pressed]::before {
+  animation: none;
+}
+@keyframes press-here {
+  from {
+    opacity: 0.6;
+    transform: none;
+  }
+  80%,
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+.task-window-stands {
+  grid-column: 1 / -1;
+  color: var(--color-secondary);
+  font-size: 15px;
+  line-height: 22px;
+}
+.task-window-next {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  @media (width >= 768px) {
+    gap: 6px;
+  }
+}
+.task-window h3 {
+  color: var(--color-highlight);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.task-window-next p {
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.agent-lines {
+  position: relative;
+  --rise: 4px;
+  padding: 18px 16px 0;
+  color: #c3cbd4;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 24px;
+  @media (width < 375px) {
+    font-size: 12px;
+  }
+  @media (width >= 768px) {
+    padding: 26px 32px 0;
+    font-size: 17px;
+    line-height: 28px;
+  }
+}
+.agent-session {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  @media (width >= 768px) {
+    gap: 10px;
+  }
+}
+.agent-session p {
+  margin: 0;
+  padding-left: 2ch;
+}
+.agent-session p[data-old] {
+  color: #96a1ae;
+}
+.agent-session .agent-prompt {
+  color: var(--color-heading);
+  text-indent: -2ch;
+}
+.agent-prompt > * {
+  text-indent: 0;
+}
+
+/* Each thing said arrives on its own. The page's first view is just there. */
+.agent-session[data-new] p,
+.agent-session p:not([data-old], [data-old] + p) {
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+  /* The old lines are nearly gone by then. */
+  transition-delay: 100ms;
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+.agent-session:not([data-new]) p + p {
+  transition-delay: 500ms;
+}
+.agent-lines[data-working] .agent-doing {
+  animation: agent-working 700ms ease-in-out infinite alternate;
+}
+@keyframes agent-working {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .press-here::before {
+    animation: none;
+  }
+  .agent-lines {
+    --rise: 0px;
+  }
+  .agent-lines[data-working] .agent-doing {
+    animation: none;
+  }
+}

@@ -28,17 +28,18 @@
   }
 }
 
-/* A piece of the app in its own frame. Its height holds still on a desktop, so
+/* A piece of the app in its window. Its height holds still on a desktop, so
    whatever happens inside, the page below stays where it is. */
 .piece {
   position: relative;
   overflow: clip;
-  padding: 20px;
-  border: 1px solid #35404b;
-  border-radius: 12px;
   background: var(--color-bg);
+}
+.piece-content {
+  position: relative;
+  padding: 20px;
   @media (width >= 768px) {
-    height: 404px;
+    height: 402px;
     padding: 26px 36px;
   }
 }
@@ -46,32 +47,6 @@
 /* A little tighter than the app's, so a whole document fits. */
 .docs-piece article {
   gap: 24px;
-}
-
-/*
- * One view of a piece taking another's place. Deeper comes in from the right
- * and back from the left. Nothing waits for the old view to leave.
- */
-.view[data-from] {
-  transition:
-    opacity var(--dur-reveal) var(--ease-out),
-    transform var(--dur-reveal) var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-.view[data-from="left"] {
-  @starting-style {
-    transform: translateX(-16px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .view[data-from] {
-    @starting-style {
-      transform: none;
-    }
-  }
 }
 
 .quiet {

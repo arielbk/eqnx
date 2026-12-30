@@ -1,85 +1,50 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
-import { agentAfter, BEATS, type Beat, type Run } from "./agent-run-script.ts";
-import { swapState } from "./agent-run-swap.ts";
+import { useEffect, useState } from "react";
+import { HOLD } from "./agent-run-script.ts";
 import type { DemoTask } from "./task-store.ts";
 
 /**
- * One agent picking the task up, from the pasted prompt to the updated page.
- * The store only changes at one point. When another section moves the task on,
- * what the run says is no longer true, so its caption goes.
+ * A closed session, the prompt on its way, the prompt sent, the agent's answer,
+ * and the agent at work.
  */
-export function useAgentRun(
-  root: RefObject<HTMLElement | null>,
-  demoTask: DemoTask,
-) {
-  const [run, setRun] = useState<Run | null>(null);
-  const [beat, setBeat] = useState<Beat>("pasted");
-  const [open, setOpen] = useState(false);
-  const finishSwap = useRef<() => void>(undefined);
-  /** How many steps are done, as far as this run knows. */
-  const finished = useRef(0);
+export type Phase = "ended" | "copied" | "prompt" | "answer" | "working";
 
-  useEffect(
-    () =>
-      demoTask.subscribe(() => {
-        if (demoTask.get().runs.length !== finished.current) setOpen(false);
-      }),
-    [demoTask],
-  );
+/**
+ * The agent's side of the hero, one press at a time. The first press starts a
+ * new session, which rests on the agent's answer. The next one lets the agent
+ * finish the step, and only that changes the task.
+ */
+export function useAgentRun(demoTask: DemoTask) {
+  const [phase, setPhase] = useState<Phase>("ended");
 
-  const change = useCallback(
-    (commit: () => void) => {
-      finishSwap.current?.();
-      if (root.current) finishSwap.current = swapState(root.current, commit);
-      else commit();
-    },
-    [root],
-  );
+  // Whoever moves the task on, here or further down the page, the session that
+  // did it is over. What this one was about to do is no longer next.
+  useEffect(() => {
+    let { runs } = demoTask.get();
+    return demoTask.subscribe(() => {
+      const now = demoTask.get().runs;
+      if (now === runs) return;
+      runs = now;
+      setPhase("ended");
+    });
+  }, [demoTask]);
 
   useEffect(() => {
-    if (!open || !run) return;
-    const at = BEATS.findIndex(({ name }) => name === beat);
-    const next = BEATS[at + 1];
-    if (!next) return;
+    if (phase === "ended" || phase === "answer") return;
     const timer = window.setTimeout(() => {
-      setBeat(next.name);
-      if (next.name === "updated")
-        change(() => {
-          // Something else on the page may have moved the task on meanwhile.
-          if (demoTask.nextStep() !== run.step) return;
-          finished.current += 1;
-          demoTask.runNext(run.tool);
-        });
-    }, BEATS[at]!.hold);
+      if (phase === "copied") setPhase("prompt");
+      else if (phase === "prompt") setPhase("answer");
+      else demoTask.runNext("claude");
+    }, HOLD[phase]);
     return () => window.clearTimeout(timer);
-  }, [open, run, beat, change, demoTask]);
-
-  function start() {
-    finishSwap.current?.();
-    const step = demoTask.nextStep();
-    // Pressed again mid-run, the button copies as usual and the run carries on.
-    if (!step || (open && run?.step === step)) return;
-    const { runs } = demoTask.get();
-    finished.current = runs.length;
-    setRun({ step, tool: agentAfter(runs.at(-1)) });
-    setBeat("pasted");
-    setOpen(true);
-  }
+  }, [phase, demoTask]);
 
   return {
-    run,
-    beat,
-    open,
-    start,
-    startOver() {
-      setOpen(false);
-      change(demoTask.reset);
+    phase,
+    /** Pressed halfway, whatever is under way just carries on. */
+    press() {
+      if (phase === "ended") setPhase("copied");
+      // With the plan done, there is nothing left to work on.
+      if (phase === "answer" && demoTask.nextStep()) setPhase("working");
     },
   };
 }
